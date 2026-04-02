@@ -7,5 +7,5 @@ export default function RootLayout() {
     return <Redirect href="/login" />;
   }
 
-  return <Redirect href="/home" />;
+  return <Redirect href="/screens/home" />;
 }

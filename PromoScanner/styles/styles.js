@@ -49,7 +49,7 @@ export const GLOBAL_STYLES = StyleSheet.create({
     paddingHorizontal: 10,
   },
   textForm: {
-    fontSize: FONT_SIZE.medium,
+    fontSize: FONT_SIZE.small,
     fontWeight: "bold",
     color: COLORS.white,
   },
@@ -76,8 +76,8 @@ export const GLOBAL_STYLES = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "flex-end",
     alignItems: "center",
-    bottom: screenHeight * -0.09,
-    right: screenWidth * -0.05,
+    marginBottom: 35,
+    marginLeft: 10
   },
   poweredByText: {
     color: COLORS.white,

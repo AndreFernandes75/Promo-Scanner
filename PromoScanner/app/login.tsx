@@ -3,10 +3,17 @@ import { GLOBAL_STYLES, COLORS, FONT_SIZE } from "../styles/styles";
 
 import { Image, TextInput, Text, View, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useNavigation } from "expo-router";
+import { NavigationProp } from "@react-navigation/native";
+import { RootStackParamList } from "./navigation/types";
+
+type LoginScreenNavigationProp = NavigationProp<RootStackParamList, "login">;
 
 export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
+  const navigation = useNavigation<LoginScreenNavigationProp>();
+  const inputRef = useRef<TextInput>(null);
 
   return (
     <View style={GLOBAL_STYLES.container}>
@@ -86,6 +93,10 @@ export default function Login() {
             />
           </View>
           <Text
+            onPress={() => {
+              inputRef.current?.blur();
+              navigation.navigate("screens/forgotPassword");
+            }}
             style={{
               color: COLORS.white,
               marginLeft: 10,
@@ -117,6 +128,10 @@ export default function Login() {
             Sem conta?
           </Text>
           <Text
+            onPress={() => {
+              inputRef.current?.blur();
+              navigation.navigate("screens/newUser");
+            }}
             style={{
               color: COLORS.primary,
               fontWeight: "bold",
@@ -128,12 +143,14 @@ export default function Login() {
           </Text>
         </View>
       </View>
-      <View style={GLOBAL_STYLES.poweredByView}>
-        <Text style={GLOBAL_STYLES.poweredByText}>POWERED BY</Text>
-        <Image
-          source={require("@/assets/images/level_source.jpg")}
-          style={GLOBAL_STYLES.poweredByLogo}
-        ></Image>
+      <View style={{ flex: 1, justifyContent: "flex-end" }}>
+        <View style={GLOBAL_STYLES.poweredByView}>
+          <Text style={GLOBAL_STYLES.poweredByText}>POWERED BY</Text>
+          <Image
+            source={require("@/assets/images/level_source.jpg")}
+            style={GLOBAL_STYLES.poweredByLogo}
+          ></Image>
+        </View>
       </View>
     </View>
   );
