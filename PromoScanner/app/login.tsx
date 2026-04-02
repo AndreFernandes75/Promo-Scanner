@@ -1,12 +1,12 @@
 import "react-native-reanimated";
 import { GLOBAL_STYLES, COLORS, FONT_SIZE } from "../styles/styles";
-
+import { router } from "expo-router";
 import { Image, TextInput, Text, View, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRef, useState } from "react";
 import { useNavigation } from "expo-router";
 import { NavigationProp } from "@react-navigation/native";
-import { RootStackParamList } from "./navigation/types";
+import { RootStackParamList } from "../types/types";
 
 type LoginScreenNavigationProp = NavigationProp<RootStackParamList, "login">;
 
@@ -107,7 +107,13 @@ export default function Login() {
           </Text>
         </View>
 
-        <TouchableOpacity style={GLOBAL_STYLES.button}>
+        <TouchableOpacity
+          style={[GLOBAL_STYLES.button , {marginTop:70}]}
+          onPress={() => {
+            inputRef.current?.blur();
+            router.replace("/(drawer)/home");
+          }}
+        >
           <Text style={GLOBAL_STYLES.buttonText}>ENTRAR</Text>
         </TouchableOpacity>
         <View

@@ -6,7 +6,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRef, useState } from "react";
 import { useNavigation } from "expo-router";
 import { NavigationProp } from "@react-navigation/native";
-import { RootStackParamList } from "../navigation/types";
+import { RootStackParamList } from "../../types/types";
 
 type NewUserScreenNavigationProp = NavigationProp<RootStackParamList, "screens/newUser">;
 
@@ -133,7 +133,7 @@ export default function NewUser() {
         </View>
 
         <TouchableOpacity
-          style={GLOBAL_STYLES.button}
+          style={[GLOBAL_STYLES.button, {marginTop:70}]}
           onPress={() => {
             inputRef.current?.blur();
             navigation.navigate("login");
