@@ -6,6 +6,7 @@ const screenHeight = Dimensions.get("window").height;
 export const COLORS = {
   primary: "#6B9435",
   secondary: "#8BC43F",
+  darkPrimary: "#253D06",
   white: "#FFFFFF",
   gray: "#888888",
 };
@@ -15,7 +16,7 @@ export const FONT_SIZE = {
   medium: 18,
   large: 20,
   xlarge: 24,
-  xxlarge: 28
+  xxlarge: 28,
 };
 
 // Common reusable styles
@@ -62,7 +63,6 @@ export const GLOBAL_STYLES = StyleSheet.create({
     backgroundColor: COLORS.secondary,
     height: 50,
     width: "90%",
-    marginTop: 70,
     borderRadius: 8,
     justifyContent: "center",
     alignItems: "center",
@@ -151,4 +151,34 @@ export const GLOBAL_STYLES = StyleSheet.create({
     fontWeight: "bold",
     fontSize: 18,
   },
+  card: {
+    width: "90%",
+    alignSelf: "center",
+    marginTop: 30,
+    paddingBottom:20,
+    backgroundColor: COLORS.white,
+    borderRadius: 16,
+    padding: 2,
+
+    // iOS shadow
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+
+    // Android shadow
+    elevation: 5,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: COLORS.gray,
+    marginVertical: 1,
+    width: "80%",
+    alignSelf: "center",
+  },
+  progressBar:{
+    height: "100%",
+    backgroundColor: COLORS.secondary, 
+    borderRadius: 6,
+  }
 });

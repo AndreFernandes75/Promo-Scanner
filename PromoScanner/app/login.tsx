@@ -6,7 +6,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRef, useState } from "react";
 import { useNavigation } from "expo-router";
 import { NavigationProp } from "@react-navigation/native";
-import { RootStackParamList } from "./navigation/types";
+import { RootStackParamList } from "../types/types";
 
 type LoginScreenNavigationProp = NavigationProp<RootStackParamList, "login">;
 
@@ -108,13 +108,13 @@ export default function Login() {
         </View>
 
         <TouchableOpacity
-          style={GLOBAL_STYLES.button}
+          style={[GLOBAL_STYLES.button , {marginTop:70}]}
           onPress={() => {
             inputRef.current?.blur();
             router.replace("/(drawer)/home");
           }}
         >
-          <Text>ENTRAR</Text>
+          <Text style={GLOBAL_STYLES.buttonText}>ENTRAR</Text>
         </TouchableOpacity>
         <View
           style={{
