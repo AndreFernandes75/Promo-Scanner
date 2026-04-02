@@ -1,6 +1,6 @@
 import "react-native-reanimated";
 import { GLOBAL_STYLES, COLORS, FONT_SIZE } from "../styles/styles";
-
+import { router } from "expo-router";
 import { Image, TextInput, Text, View, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRef, useState } from "react";
@@ -107,8 +107,14 @@ export default function Login() {
           </Text>
         </View>
 
-        <TouchableOpacity style={GLOBAL_STYLES.button}>
-          <Text style={GLOBAL_STYLES.buttonText}>ENTRAR</Text>
+        <TouchableOpacity
+          style={GLOBAL_STYLES.button}
+          onPress={() => {
+            inputRef.current?.blur();
+            router.replace("/(drawer)/home");
+          }}
+        >
+          <Text>ENTRAR</Text>
         </TouchableOpacity>
         <View
           style={{
