@@ -7,10 +7,10 @@ import {
   View,
   Image,
   Text,
-  ScrollView,
   FlatList,
 } from "react-native";
 import { DrawerActions, useNavigation } from "@react-navigation/native";
+import { router } from "expo-router";
 
 export default function ListOfProducts() {
   const navigation = useNavigation();
@@ -83,7 +83,7 @@ export default function ListOfProducts() {
             />
             <Text
               style={{
-                color: "black",
+                color: COLORS.black,
                 textAlign: "center",
                 fontSize: FONT_SIZE.xlarge,
               }}
@@ -98,7 +98,9 @@ export default function ListOfProducts() {
           GLOBAL_STYLES.button,
           { alignSelf: "center", marginTop: 30, marginBottom: 30 },
         ]}
-        onPress={() => {}}
+        onPress={() => {
+          router.replace("/brandPage");
+        }}
       >
         <Text style={GLOBAL_STYLES.buttonText}>SELECIONAR LOJA</Text>
       </TouchableOpacity>
