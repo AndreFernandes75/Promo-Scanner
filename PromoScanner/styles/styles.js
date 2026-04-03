@@ -7,6 +7,7 @@ export const COLORS = {
   primary: "#6B9435",
   secondary: "#8BC43F",
   darkPrimary: "#253D06",
+  black: "#000000",
   white: "#FFFFFF",
   gray: "#888888",
 };
@@ -193,5 +194,20 @@ export const GLOBAL_STYLES = StyleSheet.create({
     color: COLORS.white,
     textAlign: "center",
     fontSize: FONT_SIZE.large,
+  },
+  imageSelectStore: {
+    width: 40,
+    height: 40,
+    borderRadius: 40,
+    marginLeft: 15,
+    marginTop: 15,
+  },
+  textSelectStore: {
+    color: COLORS.gray,
+    fontWeight: "bold",
+    textAlign: "center",
+    fontSize: FONT_SIZE.xlarge,
+    marginTop: 15,
+    marginLeft: 30,
   },
 });
