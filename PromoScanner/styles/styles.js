@@ -61,7 +61,7 @@ export const GLOBAL_STYLES = StyleSheet.create({
   },
   button: {
     backgroundColor: COLORS.secondary,
-    height: 50,
+    height: 60,
     width: "90%",
     borderRadius: 8,
     justifyContent: "center",
@@ -155,7 +155,7 @@ export const GLOBAL_STYLES = StyleSheet.create({
     width: "90%",
     alignSelf: "center",
     marginTop: 30,
-    paddingBottom:20,
+    paddingBottom: 20,
     backgroundColor: COLORS.white,
     borderRadius: 16,
     padding: 2,
@@ -176,9 +176,22 @@ export const GLOBAL_STYLES = StyleSheet.create({
     width: "80%",
     alignSelf: "center",
   },
-  progressBar:{
+  progressBar: {
     height: "100%",
-    backgroundColor: COLORS.secondary, 
+    backgroundColor: COLORS.secondary,
     borderRadius: 6,
-  }
+  },
+  viewTitleListOfProducts: {
+    backgroundColor: COLORS.darkPrimary,
+    marginTop: 20,
+    width: "80%",
+    alignSelf: "center",
+    padding: 20,
+    borderRadius: 10,
+  },
+  textTitleListOfProducts: {
+    color: COLORS.white,
+    textAlign: "center",
+    fontSize: FONT_SIZE.large,
+  },
 });

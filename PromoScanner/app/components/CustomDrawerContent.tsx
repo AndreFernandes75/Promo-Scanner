@@ -11,9 +11,9 @@ export default function CustomDrawerContent(props: DrawerContentComponentProps) 
         onPress={() => props.navigation.navigate('Home')}
       />
       <DrawerItem
-        label="Profile"
+        label="Home"
         labelStyle={{ color: 'white' }}
-        onPress={() => alert('Profile')}
+        onPress={() => props.navigation.navigate('ListOfProducts')}
       />
     </DrawerContentScrollView>
   );

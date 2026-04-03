@@ -5,6 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { TouchableOpacity, View, Image, Text, ScrollView } from "react-native";
 import { DrawerActions, useNavigation } from "@react-navigation/native";
 import { VictoryBar, VictoryChart, VictoryAxis } from "victory-native";
+import { router } from "expo-router";
 
 export default function Home() {
   const [week, setWeek] = useState(10);
@@ -54,7 +55,7 @@ export default function Home() {
         </View>
       </SafeAreaView>
       <ScrollView
-        style={{ backgroundColor: "white", marginBottom: 20, flex: 1 }}
+        style={{ backgroundColor: COLORS.white, marginBottom: 20, flex: 1 }}
       >
         <View style={{ backgroundColor: COLORS.white, flex: 1 }}>
           <Text style={GLOBAL_STYLES.textWelcomeHome}>
@@ -205,7 +206,9 @@ export default function Home() {
                 GLOBAL_STYLES.button,
                 { alignSelf: "center", marginTop: 30, marginBottom: 30 },
               ]}
-              onPress={() => {}}
+              onPress={() => {
+                router.replace("/listOfProducts");
+              }}
             >
               <Text style={GLOBAL_STYLES.buttonText}>DESCARREGAR</Text>
             </TouchableOpacity>
