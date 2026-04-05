@@ -4,5 +4,6 @@ export type RootStackParamList = {
   "screens/newUser": undefined;
   "/drawer/home": undefined;
   "/drawer/listOfProducts": undefined;
-  "/drawer/brandPage": undefined;
+  "/drawer/brandPage": undefined
+  "/drawer/locationPage": undefined;
 };
