@@ -18,6 +18,7 @@ export const FONT_SIZE = {
   large: 20,
   xlarge: 24,
   xxlarge: 28,
+  xxxlarge: 35,
 };
 
 // Common reusable styles
@@ -96,7 +97,7 @@ export const GLOBAL_STYLES = StyleSheet.create({
   navbar: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between", // important for spacing
+    justifyContent: "space-between",
     height: 60,
     paddingHorizontal: 10,
     backgroundColor: COLORS.primary,
@@ -185,7 +186,7 @@ export const GLOBAL_STYLES = StyleSheet.create({
   viewTitleListOfProducts: {
     backgroundColor: COLORS.darkPrimary,
     marginTop: 20,
-    width: "80%",
+    width: "85%",
     alignSelf: "center",
     padding: 20,
     borderRadius: 10,
@@ -209,5 +210,12 @@ export const GLOBAL_STYLES = StyleSheet.create({
     fontSize: FONT_SIZE.xlarge,
     marginTop: 15,
     marginLeft: 30,
+  },
+  viewBackgroundSearch: {
+    flexDirection: "row",
+    paddingHorizontal: 10,
+    marginTop: 10,
+    alignItems: "center",
+    justifyContent: "space-around",
   },
 });

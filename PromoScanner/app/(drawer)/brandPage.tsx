@@ -4,6 +4,7 @@ import React from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { TouchableOpacity, View, Image, Text, FlatList } from "react-native";
 import { DrawerActions, useNavigation } from "@react-navigation/native";
+import { router } from "expo-router";
 
 export default function BrandPage() {
   const navigation = useNavigation();
@@ -79,6 +80,9 @@ export default function BrandPage() {
             {item.icon ? (
               <TouchableOpacity
                 style={{ flexDirection: "row", alignItems: "center" }}
+                onPress={() => {
+                  router.replace("/locationPage");
+                }}
               >
                 <Ionicons
                   name={item.icon as any}
@@ -91,6 +95,9 @@ export default function BrandPage() {
             ) : (
               <TouchableOpacity
                 style={{ flexDirection: "row", alignItems: "center" }}
+                onPress={() => {
+                  router.replace("/locationPage");
+                }}
               >
                 <Image
                   source={item.image}
