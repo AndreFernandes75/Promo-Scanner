@@ -207,7 +207,7 @@ export default function Home() {
                 { alignSelf: "center", marginTop: 30, marginBottom: 30 },
               ]}
               onPress={() => {
-                router.replace("/listOfProducts");
+                router.replace("/basketPage");
               }}
             >
               <Text style={GLOBAL_STYLES.buttonText}>DESCARREGAR</Text>
