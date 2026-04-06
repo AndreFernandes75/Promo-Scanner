@@ -11,6 +11,7 @@ import {
   TextInput,
 } from "react-native";
 import { DrawerActions, useNavigation } from "@react-navigation/native";
+import { router } from "expo-router";
 
 export default function BrandPage() {
   const navigation = useNavigation();
@@ -105,6 +106,9 @@ export default function BrandPage() {
         renderItem={({ item }) => (
           <View style={[GLOBAL_STYLES.card, { marginTop: 30 }]}>
             <TouchableOpacity
+              onPress={() => {
+                router.replace("/categoriesPage");
+              }}
               style={{
                 flexDirection: "row",
                 alignItems: "center",
