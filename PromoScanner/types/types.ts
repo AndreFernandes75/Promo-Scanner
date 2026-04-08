@@ -8,4 +8,5 @@ export type RootStackParamList = {
   "/drawer/brandPage": undefined
   "/drawer/locationPage": undefined;
   "/drawer/categoriesPage": undefined;
+  "/drawer/formScan": undefined;
 };
