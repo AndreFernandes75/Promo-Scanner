@@ -59,7 +59,6 @@ export default function FormScan() {
   const handleChange = (item: any) => {
     setSelectedValueProduct(item.value);
 
-    // 👉 Open dialog when Option 2 is selected
     if (item.value === "2") {
       setModalVisible(true);
     }
@@ -347,7 +346,4 @@ export default function FormScan() {
       </ScrollView>
     </View>
   );
-}
-function setModalVisible(arg0: boolean) {
-  throw new Error("Function not implemented.");
 }
