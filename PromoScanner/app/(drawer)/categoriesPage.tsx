@@ -2,13 +2,7 @@ import { COLORS, FONT_SIZE, GLOBAL_STYLES } from "@/styles/styles";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
-import {
-  TouchableOpacity,
-  View,
-  Image,
-  Text,
-  FlatList,
-} from "react-native";
+import { TouchableOpacity, View, Image, Text, FlatList } from "react-native";
 import { DrawerActions, useNavigation } from "@react-navigation/native";
 import { router } from "expo-router";
 
@@ -70,7 +64,12 @@ export default function CategoriesPage() {
         keyExtractor={(item, index) => index.toString()}
         contentContainerStyle={{ padding: 16 }}
         renderItem={({ item }) => (
-          <View style={GLOBAL_STYLES.card}>
+          <TouchableOpacity
+            style={GLOBAL_STYLES.card}
+            onPress={() => {
+              router.replace("/listOfProducts");
+            }}
+          >
             <Image
               source={item.image}
               style={{
@@ -90,7 +89,7 @@ export default function CategoriesPage() {
             >
               {item.name}
             </Text>
-          </View>
+          </TouchableOpacity>
         )}
       />
     </View>
