@@ -209,7 +209,10 @@ export default function FormScan() {
                     GLOBAL_STYLES.button,
                     { marginTop: 20, width: "100%" },
                   ]}
-                  onPress={() => {}}
+                  onPress={() => {
+                    setModalVisible(false);
+                    router.replace("/newProduct");
+                  }}
                 >
                   <Text style={GLOBAL_STYLES.buttonText}>
                     ADICIONAR PRODUTO
