@@ -30,8 +30,8 @@ export default function BrandPage() {
       image: require("../../assets/images/stores/mercadona.jpeg"),
     },
     {
-      name: "ITM",
-      icon: "person",
+      name: "INTERMACHÉ",
+      image: require("../../assets/images/stores/intermache.png"),
     },
   ];
 
@@ -77,35 +77,18 @@ export default function BrandPage() {
         contentContainerStyle={{ padding: 16 }}
         renderItem={({ item }) => (
           <View style={GLOBAL_STYLES.card}>
-            {item.icon ? (
-              <TouchableOpacity
-                style={{ flexDirection: "row", alignItems: "center" }}
-                onPress={() => {
-                  router.replace("/locationPage");
-                }}
-              >
-                <Ionicons
-                  name={item.icon as any}
-                  size={FONT_SIZE.xxlarge}
-                  color={COLORS.gray}
-                  style={{ marginLeft: 15, marginTop: 15 }}
-                />
-                <Text style={GLOBAL_STYLES.textSelectStore}>{item.name}</Text>
-              </TouchableOpacity>
-            ) : (
-              <TouchableOpacity
-                style={{ flexDirection: "row", alignItems: "center" }}
-                onPress={() => {
-                  router.replace("/locationPage");
-                }}
-              >
-                <Image
-                  source={item.image}
-                  style={GLOBAL_STYLES.imageSelectStore}
-                />
-                <Text style={GLOBAL_STYLES.textSelectStore}>{item.name}</Text>
-              </TouchableOpacity>
-            )}
+            <TouchableOpacity
+              style={{ flexDirection: "row", alignItems: "center" }}
+              onPress={() => {
+                router.replace("/locationPage");
+              }}
+            >
+              <Image
+                source={item.image}
+                style={GLOBAL_STYLES.imageSelectStore}
+              />
+              <Text style={GLOBAL_STYLES.textSelectStore}>{item.name}</Text>
+            </TouchableOpacity>
           </View>
         )}
       />
