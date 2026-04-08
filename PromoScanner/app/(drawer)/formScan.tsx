@@ -59,7 +59,6 @@ export default function FormScan() {
   const handleChange = (item: any) => {
     setSelectedValueProduct(item.value);
 
-    // 👉 Open dialog when Option 2 is selected
     if (item.value === "2") {
       setModalVisible(true);
     }
@@ -210,7 +209,10 @@ export default function FormScan() {
                     GLOBAL_STYLES.button,
                     { marginTop: 20, width: "100%" },
                   ]}
-                  onPress={() => {}}
+                  onPress={() => {
+                    setModalVisible(false);
+                    router.replace("/newProduct");
+                  }}
                 >
                   <Text style={GLOBAL_STYLES.buttonText}>
                     ADICIONAR PRODUTO
@@ -347,7 +349,4 @@ export default function FormScan() {
       </ScrollView>
     </View>
   );
-}
-function setModalVisible(arg0: boolean) {
-  throw new Error("Function not implemented.");
 }
