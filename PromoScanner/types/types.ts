@@ -10,4 +10,5 @@ export type RootStackParamList = {
   "/drawer/categoriesPage": undefined;
   "/drawer/formScan": undefined;
   "/drawer/newProduct": undefined;
+  "/drawer/scanOptions": undefined;
 };

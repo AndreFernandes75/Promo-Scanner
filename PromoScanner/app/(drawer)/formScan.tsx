@@ -18,6 +18,7 @@ import { router } from "expo-router";
 import { useSearchParams } from "expo-router/build/hooks";
 
 export default function FormScan() {
+  const [completedItems, setCompletedItems] = useState([]);
   const navigation = useNavigation();
   const params = useSearchParams();
   const name = params.get("name");
@@ -342,7 +343,12 @@ export default function FormScan() {
         </View>
         <TouchableOpacity
           style={[GLOBAL_STYLES.button, { marginTop: 30, width: "100%" }]}
-          onPress={() => {}}
+          onPress={() => {
+            router.replace({
+              pathname: "/listOfProducts",
+              params: { completed: name },
+            });
+          }}
         >
           <Text style={GLOBAL_STYLES.buttonText}>GUARDAR</Text>
         </TouchableOpacity>

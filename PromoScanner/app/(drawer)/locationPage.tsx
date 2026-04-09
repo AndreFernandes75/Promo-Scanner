@@ -107,7 +107,7 @@ export default function BrandPage() {
           <View style={[GLOBAL_STYLES.card, { marginTop: 30 }]}>
             <TouchableOpacity
               onPress={() => {
-                router.replace("/categoriesPage");
+                router.replace("/scanOptions");
               }}
               style={{
                 flexDirection: "row",

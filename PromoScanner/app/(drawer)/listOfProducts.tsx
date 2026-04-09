@@ -1,12 +1,14 @@
 import { COLORS, FONT_SIZE, GLOBAL_STYLES } from "@/styles/styles";
 import { Ionicons } from "@expo/vector-icons";
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { TouchableOpacity, View, Image, Text, FlatList } from "react-native";
 import { DrawerActions, useNavigation } from "@react-navigation/native";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 
 export default function ListOfProducts() {
+  const [completedItems, setCompletedItems] = useState<string[]>([]);
+  const { completed } = useLocalSearchParams();
   const navigation = useNavigation();
   const products = [
     {
@@ -22,6 +24,14 @@ export default function ListOfProducts() {
       image: require("../../assets/images/products/mushrooms.jpeg"),
     },
   ];
+
+  useEffect(() => {
+    if (typeof completed === "string") {
+      setCompletedItems((prev) =>
+        prev.includes(completed) ? prev : [...prev, completed],
+      );
+    }
+  }, [completed]);
 
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.white }}>
@@ -70,16 +80,48 @@ export default function ListOfProducts() {
               router.replace(`/formScan?name=${encodeURIComponent(item.name)}`);
             }}
           >
-            <Image
-              source={item.image}
-              style={{
-                width: "100%",
-                height: 150,
-                marginBottom: 10,
-                borderTopLeftRadius: 16,
-                borderTopRightRadius: 16,
-              }}
-            />
+            <View>
+              <Image
+                source={item.image}
+                style={{
+                  width: "100%",
+                  height: 150,
+                  marginBottom: 10,
+                  borderTopLeftRadius: 16,
+                  borderTopRightRadius: 16,
+                }}
+              />
+              {completedItems.includes(item.name) && (
+                <>
+                  <View
+                    style={{
+                      position: "absolute",
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      backgroundColor: "rgba(0,0,0,0.4)",
+                      borderRadius: 16,
+                      height: 210,
+                    }}
+                  />
+                  <View
+                    style={{
+                      position: "absolute",
+                      top: "50%",
+                      left: "50%",
+                      transform: [{ translateX: -35 }, { translateY: -40 }],
+                    }}
+                  >
+                    <Ionicons
+                      name="checkmark-circle"
+                      size={72}
+                      color={COLORS.secondary}
+                    />
+                  </View>
+                </>
+              )}
+            </View>
             <Text
               style={{
                 color: COLORS.black,
