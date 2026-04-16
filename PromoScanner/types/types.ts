@@ -5,10 +5,11 @@ export type RootStackParamList = {
   "/drawer/home": undefined;
   "/drawer/basketPage": undefined;
   "/drawer/listOfProducts": undefined;
-  "/drawer/brandPage": undefined
+  "/drawer/brandPage": undefined;
   "/drawer/locationPage": undefined;
   "/drawer/categoriesPage": undefined;
   "/drawer/formScan": undefined;
   "/drawer/newProduct": undefined;
   "/drawer/scanOptions": undefined;
+  "/drawer/scanProduct": undefined;
 };

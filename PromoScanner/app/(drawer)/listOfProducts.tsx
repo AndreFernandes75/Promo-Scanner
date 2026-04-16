@@ -5,9 +5,11 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { TouchableOpacity, View, Image, Text, FlatList } from "react-native";
 import { DrawerActions, useNavigation } from "@react-navigation/native";
 import { router, useLocalSearchParams } from "expo-router";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export default function ListOfProducts() {
   const [completedItems, setCompletedItems] = useState<string[]>([]);
+  const [isLoaded, setIsLoaded] = useState(false);
   const { completed } = useLocalSearchParams();
   const navigation = useNavigation();
   const products = [
@@ -25,11 +27,40 @@ export default function ListOfProducts() {
     },
   ];
 
+  const saveCompletedItems = async (items: string[]) => {
+    try {
+      await AsyncStorage.setItem("completedItems", JSON.stringify(items));
+    } catch (e) {
+      console.log("Error saving", e);
+    }
+  };
+  const loadCompletedItems = async () => {
+    try {
+      const data = await AsyncStorage.getItem("completedItems");
+      if (data) {
+        setCompletedItems(JSON.parse(data));
+      }
+    } catch (e) {
+      console.log("Error loading", e);
+    } finally {
+      setIsLoaded(true);
+    }
+  };
+
   useEffect(() => {
+    loadCompletedItems();
+  }, []);
+
+  useEffect(() => {
+    if (!isLoaded) return;
     if (typeof completed === "string") {
-      setCompletedItems((prev) =>
-        prev.includes(completed) ? prev : [...prev, completed],
-      );
+      setCompletedItems((prev) => {
+        if (prev.includes(completed)) return prev;
+
+        const updated = [...prev, completed];
+        saveCompletedItems(updated); // persist here
+        return updated;
+      });
     }
   }, [completed]);
 

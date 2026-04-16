@@ -1,6 +1,6 @@
 import { COLORS, FONT_SIZE, GLOBAL_STYLES } from "@/styles/styles";
 import { Ionicons } from "@expo/vector-icons";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Checkbox from "expo-checkbox";
 import { Dropdown } from "react-native-element-dropdown";
@@ -15,10 +15,11 @@ import {
 } from "react-native";
 import { DrawerActions, useNavigation } from "@react-navigation/native";
 import { router } from "expo-router";
-import { useSearchParams } from "expo-router/build/hooks";
+import { useLocalSearchParams, useSearchParams } from "expo-router/build/hooks";
 
 export default function FormScan() {
   const [completedItems, setCompletedItems] = useState([]);
+  const { ean } = useLocalSearchParams();
   const navigation = useNavigation();
   const params = useSearchParams();
   const name = params.get("name");
@@ -64,6 +65,12 @@ export default function FormScan() {
       setModalVisible(true);
     }
   };
+
+  useEffect(() => {
+    if (ean) {
+      setcodigoEan(ean as string);
+    }
+  }, [ean]);
 
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.white }}>
@@ -127,117 +134,13 @@ export default function FormScan() {
         )}
       </View>
       <ScrollView style={{ padding: 20, width: "95%", marginLeft: 10 }}>
-        <View style={{ flexDirection: "row", alignItems: "center" }}>
-          <Text
-            style={{
-              color: COLORS.black,
-              fontSize: FONT_SIZE.large,
-              marginTop: 10,
-              textAlign: "left",
-              width: "50%",
-            }}
-          >
-            PRODUTO EXISTE
-          </Text>
-          <Dropdown
-            style={{
-              marginTop: 10,
-              width: "50%",
-              borderRadius: 5,
-              height: 30,
-              padding: 8,
-              borderWidth: 1,
-              borderColor: "#ccc",
-
-              backgroundColor: "white",
-            }}
-            placeholderStyle={{ color: "#999", fontSize: 16 }}
-            selectedTextStyle={{ fontSize: 16 }}
-            data={optionsArrayProduct}
-            labelField="label"
-            valueField="value"
-            value={selectedValueProduct}
-            onChange={handleChange}
-          />
-          <Modal
-            transparent={true}
-            visible={modalVisible}
-            animationType="slide"
-          >
-            <View
-              style={{
-                flex: 1,
-                justifyContent: "center",
-                alignItems: "center",
-                backgroundColor: "rgba(0,0,0,0.5)",
-              }}
-            >
-              <View
-                style={{
-                  width: 350,
-                  padding: 20,
-                  backgroundColor: "white",
-                  borderRadius: 10,
-                  alignItems: "center",
-                  position: "relative",
-                }}
-              >
-                <TouchableOpacity
-                  style={{
-                    position: "absolute",
-                    top: 10,
-                    right: 10,
-                    zIndex: 1,
-                  }}
-                  onPress={() => {
-                    setModalVisible(false);
-                    setSelectedValueProduct("1");
-                  }}
-                >
-                  <Ionicons name="close" size={30} color={COLORS.black} />
-                </TouchableOpacity>
-                <Text
-                  style={{
-                    color: COLORS.black,
-                    fontSize: FONT_SIZE.xlarge,
-                    marginTop: 20,
-                  }}
-                >
-                  O PRODUTO NÃO EXISTE
-                </Text>
-                <TouchableOpacity
-                  style={[
-                    GLOBAL_STYLES.button,
-                    { marginTop: 20, width: "100%" },
-                  ]}
-                  onPress={() => {
-                    setModalVisible(false);
-                    router.replace("/newProduct");
-                  }}
-                >
-                  <Text style={GLOBAL_STYLES.buttonText}>
-                    ADICIONAR PRODUTO
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[
-                    GLOBAL_STYLES.button,
-                    { marginTop: 20, width: "100%" },
-                  ]}
-                  onPress={() => {}}
-                >
-                  <Text style={GLOBAL_STYLES.buttonText}>INEXISTENTE</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </Modal>
-        </View>
         <View style={{ flexDirection: "row", width: "100%", marginTop: 20 }}>
           <View
             style={[GLOBAL_STYLES.backgroundFormTextInput, { width: "80%" }]}
           >
             <TextInput
               value={codigoEan}
+              onChangeText={setcodigoEan}
               placeholder="Digite o código EAN"
               placeholderTextColor={COLORS.gray}
               style={[GLOBAL_STYLES.textInputForm, { width: "100%" }]}
@@ -248,6 +151,9 @@ export default function FormScan() {
               GLOBAL_STYLES.button,
               { width: "15%", height: 50, alignSelf: "center", marginLeft: 20 },
             ]}
+            onPress={() => {
+              router.push(`/scanProduct`);
+            }}
           >
             <Ionicons name="barcode-sharp" size={30} color={COLORS.white} />
           </TouchableOpacity>
