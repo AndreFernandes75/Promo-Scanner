@@ -1,15 +1,15 @@
 package com.promoscanner.dto;
 
 public class AuthRequest {
-    public String username;
-    public String password;
+    private String login;
+    private String password;
 
-    public String getUsername() {
-        return username;
+    public String getLogin() {
+        return login;
     }
 
-    public void setUsername(String username) {
-        this.username = username;
+    public void setLogin(String login) {
+        this.login = login;
     }
 
     public String getPassword() {

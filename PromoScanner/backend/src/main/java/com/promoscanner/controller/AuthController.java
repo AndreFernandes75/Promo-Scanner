@@ -2,6 +2,7 @@ package com.promoscanner.controller;
 
 import com.promoscanner.dto.AuthRequest;
 import com.promoscanner.dto.AuthResponse;
+import com.promoscanner.dto.RegisterRequest;
 import com.promoscanner.model.User;
 import com.promoscanner.repository.UserRepository;
 import com.promoscanner.security.JwtService;
@@ -31,16 +32,21 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    public ResponseEntity<String> register(@RequestBody AuthRequest request) {
+    public ResponseEntity<String> register(@RequestBody RegisterRequest request) {
 
         if (userRepository.findByUsername(request.getUsername()).isPresent()) {
             return ResponseEntity.badRequest().body("Username already exists");
         }
 
+        if (userRepository.findByEmail(request.getEmail()).isPresent()) {
+            return ResponseEntity.badRequest().body("Email already exists");
+        }
+
         User user = new User();
         user.setUsername(request.getUsername());
+        user.setEmail(request.getEmail());
         user.setPassword(passwordEncoder.encode(request.getPassword()));
-        user.setRole("USER");
+        user.setRole("Shopper");
 
         userRepository.save(user);
 
@@ -50,12 +56,19 @@ public class AuthController {
     @PostMapping("/login")
     public AuthResponse login(@RequestBody AuthRequest request) {
 
+        // 1. Find user by username OR email
+        User user = userRepository
+                .findByUsernameOrEmail(request.getLogin(), request.getLogin())
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        // 2. Authenticate using Spring Security (must use username internally)
         authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(
-                        request.username,
-                        request.password));
+                        user.getUsername(),
+                        request.getPassword()));
 
-        String token = jwtService.generateToken(request.username);
+        // 3. Generate JWT using real username (or userId if you prefer)
+        String token = jwtService.generateToken(user.getUsername());
 
         return new AuthResponse(token);
     }
