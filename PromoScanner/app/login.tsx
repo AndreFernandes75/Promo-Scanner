@@ -67,7 +67,7 @@ export default function Login() {
       <View style={GLOBAL_STYLES.containerForm}>
         <View style={{ width: "90%" }}>
           <Text style={[GLOBAL_STYLES.textForm, { marginBottom: 8 }]}>
-            NOME
+            NOME OU EMAIL
           </Text>
           <View
             style={[
@@ -83,7 +83,7 @@ export default function Login() {
             />
 
             <TextInput
-              placeholder="Digite o seu Utilizador"
+              placeholder="Digite o seu Utilizador ou Email"
               placeholderTextColor={COLORS.gray}
               style={GLOBAL_STYLES.textInputForm}
               value={username}

@@ -1,5 +1,7 @@
 package com.promoscanner.model;
 
+import java.time.LocalDateTime;
+
 import jakarta.persistence.*;
 
 @Entity
@@ -16,6 +18,9 @@ public class User {
     @Column(unique = true)
     private String email;
     private String role;
+
+    private String resetToken;
+    private LocalDateTime resetCodeExpiry;
 
     public Long getId() {
         return id;
@@ -51,5 +56,21 @@ public class User {
 
     public void setRole(String role) {
         this.role = role;
+    }
+
+    public String getResetToken() {
+        return resetToken;
+    }
+
+    public void setResetToken(String resetToken) {
+        this.resetToken = resetToken;
+    }
+
+    public LocalDateTime getResetCodeExpiry() {
+        return resetCodeExpiry;
+    }
+
+    public void setResetCodeExpiry(LocalDateTime resetCodeExpiry) {
+        this.resetCodeExpiry = resetCodeExpiry;
     }
 }

@@ -4,12 +4,10 @@ import { GLOBAL_STYLES, COLORS, FONT_SIZE } from "../../styles/styles";
 import { Image, TextInput, Text, View, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRef, useState } from "react";
-import { router, useNavigation } from "expo-router";
+import { router } from "expo-router";
 import { NavigationProp } from "@react-navigation/native";
 import { RootStackParamList } from "../../types/types";
 import { register } from "../services/authService";
-import { saveToken } from "../storage/authService";
-import { replace } from "expo-router/build/global-state/routing";
 
 type NewUserScreenNavigationProp = NavigationProp<
   RootStackParamList,
@@ -19,6 +17,7 @@ type NewUserScreenNavigationProp = NavigationProp<
 export default function NewUser() {
   const [showPassword, setShowPassword] = useState(false);
   const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [errorPass, setErrorPass] = useState("");
@@ -31,7 +30,7 @@ export default function NewUser() {
     setError("");
     setErrorPass("");
 
-    if (!username || !password || !confirmPassword) {
+    if (!username || !password || !confirmPassword || !email) {
       setError("Preencha todos os campos");
       return;
     }
@@ -41,7 +40,7 @@ export default function NewUser() {
       return;
     }
 
-    const success = await register(username, password);
+    const success = await register(email, username, password);
 
     if (success) {
       setError("Registo feito com sucesso!");
@@ -67,8 +66,8 @@ export default function NewUser() {
       <Image
         source={require("@/assets/images/pingo_doce_transparent.jpg")}
         style={{
-          width: "70%",
-          height: "10%",
+          width: "60%",
+          height: "7%",
           alignSelf: "center",
           transform: [{ rotate: "4deg" }],
         }}
@@ -82,14 +81,19 @@ export default function NewUser() {
         }}
       ></Image>
 
-      <View style={GLOBAL_STYLES.containerForm}>
+      <View
+        style={{
+          alignItems: "center",
+          marginLeft: 20,
+          marginRight: 20,
+        }}
+      >
         <Text
           style={[
             { fontSize: FONT_SIZE.xlarge },
             { color: COLORS.white },
             { fontWeight: "bold" },
-            { marginBottom: 8 },
-            { textAlign: "center" },
+            { textAlign: "center", marginBottom: 10 },
           ]}
         >
           Crie um novo utilizador
@@ -101,7 +105,7 @@ export default function NewUser() {
           <View
             style={[
               GLOBAL_STYLES.backgroundFormTextInput,
-              error && { borderColor: "red", borderWidth: 2 },
+              error && { borderColor: "red" },
             ]}
           >
             <Ionicons
@@ -123,15 +127,44 @@ export default function NewUser() {
             />
           </View>
         </View>
-        <View style={{ width: "90%", marginTop: 20 }}>
+        <View style={{ width: "90%", marginTop: 10 }}>
+          <Text style={[GLOBAL_STYLES.textForm, { marginBottom: 8 }]}>
+            EMAIL
+          </Text>
+          <View
+            style={[
+              GLOBAL_STYLES.backgroundFormTextInput,
+              error && { borderColor: "red" },
+            ]}
+          >
+            <Ionicons
+              name="mail"
+              size={FONT_SIZE.large}
+              color={COLORS.primary}
+              style={{ marginRight: 8 }}
+            />
+
+            <TextInput
+              placeholder="Digite o seu Email"
+              placeholderTextColor={COLORS.gray}
+              style={GLOBAL_STYLES.textInputForm}
+              value={email}
+              onChangeText={(text) => {
+                setEmail(text);
+                setError("");
+              }}
+            />
+          </View>
+        </View>
+        <View style={{ width: "90%", marginTop: 10 }}>
           <Text style={[GLOBAL_STYLES.textForm, { marginBottom: 8 }]}>
             PALAVRA PASSE
           </Text>
           <View
             style={[
               GLOBAL_STYLES.backgroundFormTextInput,
-              error && { borderColor: "red", borderWidth: 2 },
-              errorPass && { borderColor: "red", borderWidth: 2 },
+              error && { borderColor: "red" },
+              errorPass && { borderColor: "red" },
             ]}
           >
             <Ionicons
@@ -162,15 +195,15 @@ export default function NewUser() {
             />
           </View>
         </View>
-        <View style={{ width: "90%", marginTop: 20 }}>
+        <View style={{ width: "90%", marginTop: 10 }}>
           <Text style={[GLOBAL_STYLES.textForm, { marginBottom: 8 }]}>
             CONFIRMAR PALAVRA PASSE
           </Text>
           <View
             style={[
               GLOBAL_STYLES.backgroundFormTextInput,
-              error && { borderColor: "red", borderWidth: 2 },
-              errorPass && { borderColor: "red", borderWidth: 2 },
+              error && { borderColor: "red" },
+              errorPass && { borderColor: "red" },
             ]}
           >
             <Ionicons
@@ -213,7 +246,7 @@ export default function NewUser() {
         </View>
 
         <TouchableOpacity
-          style={[GLOBAL_STYLES.button, { marginTop: 70 }]}
+          style={[GLOBAL_STYLES.button, { marginTop: 20 }]}
           onPress={handleRegister}
         >
           <Text style={GLOBAL_STYLES.buttonText}>REGISTRAR</Text>
