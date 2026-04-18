@@ -2,10 +2,19 @@ package com.promoscanner.controller;
 
 import com.promoscanner.dto.AuthRequest;
 import com.promoscanner.dto.AuthResponse;
+import com.promoscanner.dto.RegisterRequest;
 import com.promoscanner.model.User;
 import com.promoscanner.repository.UserRepository;
 import com.promoscanner.security.JwtService;
+import com.promoscanner.service.EmailService;
 
+import java.time.LocalDateTime;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -15,6 +24,9 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/auth")
 public class AuthController {
+
+    @Autowired
+    private EmailService emailService;
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -31,16 +43,21 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    public ResponseEntity<String> register(@RequestBody AuthRequest request) {
+    public ResponseEntity<String> register(@RequestBody RegisterRequest request) {
 
         if (userRepository.findByUsername(request.getUsername()).isPresent()) {
             return ResponseEntity.badRequest().body("Username already exists");
         }
 
+        if (userRepository.findByEmail(request.getEmail()).isPresent()) {
+            return ResponseEntity.badRequest().body("Email already exists");
+        }
+
         User user = new User();
         user.setUsername(request.getUsername());
+        user.setEmail(request.getEmail());
         user.setPassword(passwordEncoder.encode(request.getPassword()));
-        user.setRole("USER");
+        user.setRole("Shopper");
 
         userRepository.save(user);
 
@@ -50,13 +67,83 @@ public class AuthController {
     @PostMapping("/login")
     public AuthResponse login(@RequestBody AuthRequest request) {
 
+        User user = userRepository
+                .findByUsernameOrEmail(request.getLogin(), request.getLogin())
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
         authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(
-                        request.username,
-                        request.password));
+                        user.getUsername(),
+                        request.getPassword()));
 
-        String token = jwtService.generateToken(request.username);
+        String token = jwtService.generateToken(user.getUsername());
 
         return new AuthResponse(token);
+    }
+
+    @PostMapping("/forgot-password")
+    public ResponseEntity<?> forgotPassword(@RequestBody Map<String, String> body) {
+
+        String email = body.get("email");
+
+        Optional<User> userOpt = userRepository.findByEmail(email);
+
+        if (userOpt.isEmpty()) {
+            return ResponseEntity
+                    .status(HttpStatus.NOT_FOUND)
+                    .body("Email not found");
+        }
+
+        if (userOpt.isPresent()) {
+            User user = userOpt.get();
+
+            String code = String.valueOf((int) (Math.random() * 900000) + 100000);
+
+            user.setResetToken(code);
+            user.setResetCodeExpiry(LocalDateTime.now().plusMinutes(10));
+
+            userRepository.save(user);
+
+            emailService.sendEmail(
+                    user.getEmail(),
+                    "Your reset code",
+                    "Your password reset code is: " + code);
+        }
+
+        return ResponseEntity.ok("If the email exists, a code was sent.");
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<?> resetPassword(@RequestBody Map<String, String> body) {
+
+        String email = body.get("email");
+        String code = body.get("code");
+        String newPassword = body.get("newPassword");
+
+        Optional<User> userOpt = userRepository.findByEmail(email);
+
+        if (userOpt.isEmpty()) {
+            return ResponseEntity.badRequest().body("Invalid request");
+        }
+
+        User user = userOpt.get();
+
+        if (user.getResetToken() == null ||
+                !user.getResetToken().equals(code)) {
+            return ResponseEntity.badRequest().body("Invalid code");
+        }
+
+        if (user.getResetCodeExpiry().isBefore(LocalDateTime.now())) {
+            return ResponseEntity.badRequest().body("Code expired");
+        }
+
+        user.setPassword(passwordEncoder.encode(newPassword));
+
+        user.setResetToken(null);
+        user.setResetCodeExpiry(null);
+
+        userRepository.save(user);
+
+        return ResponseEntity.ok("Password reset successful");
     }
 }

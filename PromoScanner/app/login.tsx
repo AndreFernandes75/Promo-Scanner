@@ -7,13 +7,31 @@ import { useRef, useState } from "react";
 import { useNavigation } from "expo-router";
 import { NavigationProp } from "@react-navigation/native";
 import { RootStackParamList } from "../types/types";
+import { login } from "./services/authService";
+import { saveToken } from "./storage/authService";
 
 type LoginScreenNavigationProp = NavigationProp<RootStackParamList, "login">;
 
 export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
   const navigation = useNavigation<LoginScreenNavigationProp>();
   const inputRef = useRef<TextInput>(null);
+
+  const handleLogin = async () => {
+    inputRef.current?.blur();
+
+    const token = await login(username, password);
+
+    if (token) {
+      await saveToken(token);
+      router.replace("/(drawer)/home");
+    } else {
+      setError("Credenciais inválidas");
+    }
+  };
 
   return (
     <View style={GLOBAL_STYLES.container}>
@@ -49,9 +67,14 @@ export default function Login() {
       <View style={GLOBAL_STYLES.containerForm}>
         <View style={{ width: "90%" }}>
           <Text style={[GLOBAL_STYLES.textForm, { marginBottom: 8 }]}>
-            NOME
+            NOME OU EMAIL
           </Text>
-          <View style={GLOBAL_STYLES.backgroundFormTextInput}>
+          <View
+            style={[
+              GLOBAL_STYLES.backgroundFormTextInput,
+              error && { borderColor: "red", borderWidth: 2 },
+            ]}
+          >
             <Ionicons
               name="person"
               size={FONT_SIZE.large}
@@ -60,9 +83,14 @@ export default function Login() {
             />
 
             <TextInput
-              placeholder="Digite o seu Utilizador"
+              placeholder="Digite o seu Utilizador ou Email"
               placeholderTextColor={COLORS.gray}
               style={GLOBAL_STYLES.textInputForm}
+              value={username}
+              onChangeText={(text) => {
+                setUsername(text);
+                setError("");
+              }}
             />
           </View>
         </View>
@@ -70,7 +98,12 @@ export default function Login() {
           <Text style={[GLOBAL_STYLES.textForm, { marginBottom: 8 }]}>
             PALAVRA PASSE
           </Text>
-          <View style={GLOBAL_STYLES.backgroundFormTextInput}>
+          <View
+            style={[
+              GLOBAL_STYLES.backgroundFormTextInput,
+              error && { borderColor: "red", borderWidth: 2 },
+            ]}
+          >
             <Ionicons
               name="lock-closed"
               size={FONT_SIZE.large}
@@ -83,6 +116,11 @@ export default function Login() {
               placeholderTextColor={COLORS.gray}
               style={GLOBAL_STYLES.textInputForm}
               secureTextEntry={!showPassword}
+              value={password}
+              onChangeText={(text) => {
+                setPassword(text);
+                setError("");
+              }}
             />
 
             <Ionicons
@@ -107,12 +145,15 @@ export default function Login() {
           </Text>
         </View>
 
+        <View style={{ height: 20, justifyContent: "center", marginTop: 10 }}>
+          <Text style={{ color: "red", textAlign: "center" }}>
+            {error || ""}
+          </Text>
+        </View>
+
         <TouchableOpacity
-          style={[GLOBAL_STYLES.button , {marginTop:70}]}
-          onPress={() => {
-            inputRef.current?.blur();
-            router.replace("/(drawer)/home");
-          }}
+          style={[GLOBAL_STYLES.button, { marginTop: 60 }]}
+          onPress={handleLogin}
         >
           <Text style={GLOBAL_STYLES.buttonText}>ENTRAR</Text>
         </TouchableOpacity>

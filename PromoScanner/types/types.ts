@@ -1,6 +1,7 @@
 export type RootStackParamList = {
   login: undefined;
   "screens/forgotPassword": undefined;
+  "screens/newPassword": undefined;
   "screens/newUser": undefined;
   "/drawer/home": undefined;
   "/drawer/basketPage": undefined;

@@ -4,9 +4,11 @@ import { GLOBAL_STYLES, COLORS, FONT_SIZE } from "../../styles/styles";
 import { Image, TextInput, Text, View, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRef, useState } from "react";
-import { useNavigation } from "expo-router";
+import { router, useNavigation } from "expo-router";
 import { NavigationProp } from "@react-navigation/native";
 import { RootStackParamList } from "../../types/types";
+import { forgotPassword } from "../services/authService";
+import { saveToken } from "../storage/authService";
 
 type ForgotPasswordScreenNavigationProp = NavigationProp<
   RootStackParamList,
@@ -16,6 +18,31 @@ type ForgotPasswordScreenNavigationProp = NavigationProp<
 export default function ForgotPassword() {
   const navigation = useNavigation<ForgotPasswordScreenNavigationProp>();
   const inputRef = useRef<TextInput>(null);
+  const [email, setEmail] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  const handleForgot = async () => {
+    if (loading) return;
+    setLoading(true);
+    setError("");
+    inputRef.current?.blur();
+
+    try {
+      const token = await forgotPassword(email);
+
+      if (token) {
+        await saveToken(token);
+        navigation.navigate("screens/newPassword");
+      } else {
+        setError("Email não registado");
+      }
+    } catch (err) {
+      setError("Erro ao tentar recuperar password");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <View style={GLOBAL_STYLES.container}>
@@ -74,7 +101,12 @@ export default function ForgotPassword() {
           <Text style={[GLOBAL_STYLES.textForm, { marginBottom: 8 }]}>
             EMAIL
           </Text>
-          <View style={GLOBAL_STYLES.backgroundFormTextInput}>
+          <View
+            style={[
+              GLOBAL_STYLES.backgroundFormTextInput,
+              error && { borderColor: "red", borderWidth: 2 },
+            ]}
+          >
             <Ionicons
               name="mail"
               size={FONT_SIZE.large}
@@ -86,19 +118,58 @@ export default function ForgotPassword() {
               placeholder="Digite o seu Email"
               placeholderTextColor={COLORS.gray}
               style={GLOBAL_STYLES.textInputForm}
+              onChangeText={(text) => {
+                setEmail(text);
+                setError("");
+              }}
             />
           </View>
         </View>
 
+        <View style={{ height: 20, justifyContent: "center", marginTop: 10 }}>
+          <Text style={{ color: "red", textAlign: "center" }}>
+            {error || ""}
+          </Text>
+        </View>
+
         <TouchableOpacity
-          style={[GLOBAL_STYLES.button, {marginTop:70}]}
-          onPress={() => {
-            inputRef.current?.blur();
-            navigation.navigate("login");
+          style={[GLOBAL_STYLES.button, { marginTop: 70 }]}
+          onPress={handleForgot}
+          disabled={loading}
+        >
+          <Text style={GLOBAL_STYLES.buttonText}>  {loading ? "A ENVIAR ..." : "ENVIAR EMAIL"}</Text>
+        </TouchableOpacity>
+        <View
+          style={{
+            width: "90%",
+            flexDirection: "row",
+            justifyContent: "center",
           }}
         >
-          <Text style={GLOBAL_STYLES.buttonText}>ENVIAR EMAIL</Text>
-        </TouchableOpacity>
+          <Text
+            style={{
+              color: COLORS.white,
+              marginLeft: 10,
+              marginTop: 10,
+            }}
+          >
+            Já te lembras da Palavra Passe?
+          </Text>
+          <Text
+            onPress={() => {
+              inputRef.current?.blur();
+              router.replace("/login");
+            }}
+            style={{
+              color: COLORS.primary,
+              fontWeight: "bold",
+              marginLeft: 10,
+              marginTop: 10,
+            }}
+          >
+            Iniciar Sessão
+          </Text>
+        </View>
       </View>
       <View style={{ flex: 1, justifyContent: "flex-end" }}>
         <View style={GLOBAL_STYLES.poweredByView}>
