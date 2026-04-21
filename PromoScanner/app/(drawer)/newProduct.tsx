@@ -68,7 +68,9 @@ export default function FormScan() {
       </SafeAreaView>
 
       <View style={GLOBAL_STYLES.viewTitleListOfProducts}>
-        <Text style={GLOBAL_STYLES.textTitleListOfProducts}>ADICIONAR PRODUTO</Text>
+        <Text style={GLOBAL_STYLES.textTitleListOfProducts}>
+          ADICIONAR PRODUTO
+        </Text>
       </View>
       <View style={[GLOBAL_STYLES.card, { width: "85%" }]}>
         <View style={{ alignSelf: "center" }}>
@@ -89,7 +91,10 @@ export default function FormScan() {
           value={codigoEan}
           placeholder="Digite o nome do Produto"
           placeholderTextColor={COLORS.gray}
-          style={[GLOBAL_STYLES.textInputForm, { width: "60%", alignSelf:"center", padding:10, marginLeft: 10 }]}
+          style={[
+            GLOBAL_STYLES.textInputForm,
+            { width: "60%", alignSelf: "center", padding: 10, marginLeft: 10 },
+          ]}
         />
       </View>
       <ScrollView style={{ padding: 20, width: "95%", marginLeft: 10 }}>
@@ -109,6 +114,9 @@ export default function FormScan() {
               GLOBAL_STYLES.button,
               { width: "15%", height: 50, alignSelf: "center", marginLeft: 20 },
             ]}
+            onPress={() => {
+              router.push(`/scanProduct`);
+            }}
           >
             <Ionicons name="barcode-sharp" size={30} color={COLORS.white} />
           </TouchableOpacity>
