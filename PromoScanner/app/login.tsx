@@ -8,7 +8,7 @@ import { useNavigation } from "expo-router";
 import { NavigationProp } from "@react-navigation/native";
 import { RootStackParamList } from "../types/types";
 import { login } from "./services/authService";
-import { saveToken } from "./storage/authService";
+import { getToken, saveToken } from "./storage/authService";
 
 type LoginScreenNavigationProp = NavigationProp<RootStackParamList, "login">;
 

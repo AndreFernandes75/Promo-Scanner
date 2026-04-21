@@ -1,6 +1,7 @@
 package com.promoscanner.controller;
 
 import com.promoscanner.dto.AuthRequest;
+import com.promoscanner.dto.UserInfo;
 import com.promoscanner.dto.AuthResponse;
 import com.promoscanner.dto.RegisterRequest;
 import com.promoscanner.model.User;
@@ -8,6 +9,7 @@ import com.promoscanner.repository.UserRepository;
 import com.promoscanner.security.JwtService;
 import com.promoscanner.service.EmailService;
 
+import java.security.Principal;
 import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.Optional;
@@ -81,6 +83,17 @@ public class AuthController {
         return new AuthResponse(token);
     }
 
+    @GetMapping("/user-info")
+    public ResponseEntity<UserInfo> getUserInfo(Principal principal) {
+       
+        String username = principal.getName();
+        User user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        UserInfo response = new UserInfo(user.getUsername(), user.getEmail());
+        return ResponseEntity.ok(response);
+    }
+
     @PostMapping("/forgot-password")
     public ResponseEntity<?> forgotPassword(@RequestBody Map<String, String> body) {
 
@@ -146,4 +159,5 @@ public class AuthController {
 
         return ResponseEntity.ok("Password reset successful");
     }
+
 }

@@ -7,6 +7,7 @@ export const saveToken = async (token) => {
 };
 
 export const getToken = async () => {
+  console.log(TOKEN_KEY)
   return await AsyncStorage.getItem(TOKEN_KEY);
 };
 

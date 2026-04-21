@@ -36,7 +36,7 @@ export const register = async (email, username, password) => {
       throw new Error("Erro no registo");
     }
 
-    return true; 
+    return true;
   } catch (error) {
     console.error("Register error:", error);
     return false;
@@ -57,7 +57,7 @@ export const forgotPassword = async (email) => {
       throw new Error("Email não encontrado");
     }
 
-    return true; 
+    return true;
   } catch (error) {
     console.error("Register error:", error);
     return false;
@@ -78,7 +78,7 @@ export const resetPassword = async (email, code, newPassword) => {
       throw new Error("Credenciais incorretas!");
     }
 
-    return true; 
+    return true;
   } catch (error) {
     console.error("Register error:", error);
     return false;
