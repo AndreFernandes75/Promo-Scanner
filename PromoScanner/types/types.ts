@@ -4,6 +4,7 @@ export type RootStackParamList = {
   "screens/newPassword": undefined;
   "screens/newUser": undefined;
   "/drawer/home": undefined;
+  "/drawer/profilePage": undefined;
   "/drawer/basketPage": undefined;
   "/drawer/listOfProducts": undefined;
   "/drawer/brandPage": undefined;
@@ -13,4 +14,9 @@ export type RootStackParamList = {
   "/drawer/newProduct": undefined;
   "/drawer/scanOptions": undefined;
   "/drawer/scanProduct": undefined;
+};
+
+export type UserInfo = {
+  username: string;
+  email: string;
 };
