@@ -11,14 +11,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { View, Text, Image } from "react-native";
 import { login } from "../services/authService";
 import { userInfo } from "../services/userInfoService";
+import { UserInfo } from "@/types/types";
 
 export default function CustomDrawerContent(
   props: DrawerContentComponentProps,
 ) {
-  type UserInfo = {
-    username: string;
-    email: string;
-  };
   const [user, setUser] = useState<UserInfo | null>(null);
 
   useEffect(() => {
@@ -82,7 +79,7 @@ export default function CustomDrawerContent(
               </View>
             )}
             onPress={() => {
-              router.push(`/home`);
+              router.push(`/profilePage`);
             }}
             style={{ marginTop: 20 }}
           />
@@ -128,7 +125,7 @@ export default function CustomDrawerContent(
           />
         </View>
       </DrawerContentScrollView>
-      <View style={{ paddingLeft: 30, }}>
+      <View style={{ paddingLeft: 30 }}>
         <DrawerItem
           label={() => (
             <View
