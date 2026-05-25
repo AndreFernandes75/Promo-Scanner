@@ -29,24 +29,7 @@ public class CabazSemanalController {
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
     }
-
-    // GET search by area
-    @GetMapping("/search/area")
-    public List<CabazSemanal> searchByArea(@RequestParam String q) {
-        return repository.findByDescricaoAreaContainingIgnoreCase(q);
-    }
-
-    // GET search by category
-    @GetMapping("/search/categoria")
-    public List<CabazSemanal> searchByCategoria(@RequestParam String q) {
-        return repository.findByDescricaoCategoriaContainingIgnoreCase(q);
-    }
-
-    // GET by category manager
-    @GetMapping("/search/manager")
-    public List<CabazSemanal> searchByManager(@RequestParam String q) {
-        return repository.findByNomeCategoryManagerIgnoreCase(q);
-    }
+  
 
     // POST create
     @PostMapping

@@ -219,7 +219,7 @@ export default function FormScan() {
         </Text>
         <View style={GLOBAL_STYLES.backgroundFormTextInput}>
           <TextInput
-            value={preco}
+            
             placeholderTextColor={COLORS.gray}
             style={GLOBAL_STYLES.textInputForm}
             placeholder="Insira o preço"

@@ -4,8 +4,25 @@ CREATE DATABASE pingodoce;
 
 CREATE TABLE cabaz_semanal (
     id SERIAL PRIMARY KEY,
-    nome_director VARCHAR(100),
-    nome_category_manager VARCHAR(100),
+    idGestor_Diretor INT,
+    idArtigo INT,
+    idSemana INT,
+    idLoja INT,
+    idInsignia INT,
+    pvp_prateleira float,
+    pvp_promo float,
+    observacoes VARCHAR(255),
+    promo BOOLEAN
+);
+
+CREATE TABLE gestor_Diretor (
+    id SERIAL PRIMARY KEY,
+    nome_director VARCHAR(255),
+    nome_category_manager VARCHAR(255)
+);
+
+CREATE TABLE artigo (
+    id SERIAL PRIMARY KEY,
     codigo_area INT,
     descricao_area VARCHAR(255),
     codigo_divisao INT,
@@ -15,13 +32,41 @@ CREATE TABLE cabaz_semanal (
     codigo_categoria INT,
     descricao_categoria VARCHAR(255),
     codigo_sub_categoria INT,
-    descricao_sub_categoria VARCHAR(255)
+    descricao_sub_categoria VARCHAR(255),
+    tipo_marca VARCHAR(255),
+    umv VARCHAR(255)
 );
 
-INSERT INTO cabaz_semanal (
-    nome_director, nome_category_manager, codigo_area, descricao_area,
-    codigo_divisao, descricao_divisao, codigo_familia, descricao_familia,
-    codigo_categoria, descricao_categoria, codigo_sub_categoria, descricao_sub_categoria
-) VALUES
-('JOSÉ LOURO', 'DIANA GOMES', 1002, 'PERECIVEIS ESPECIALIZADOS', 2011, 'FRUTAS E VEGETAIS', 3028, 'LEGUMES FRESCOS', 4128, 'ABOBORA', 5746, 'ABOBORA EMBALADA'),
-('JOSÉ ALMEIDA', 'TIAGO RODRIGUES', 1005, 'DETERG. E PROD. LIMPEZA', 2028, 'HIGIENE LAR', 3066, 'LIMPEZA CASA', 4259, 'ABRASIVOS', 6446, 'ABRASIVO SANITAR LIQ');
+CREATE TABLE semana (
+    id SERIAL PRIMARY KEY,
+    diaSemana VARCHAR,
+    dia INT,
+    semana INT,
+    mes INT,
+    ano INT
+);
+
+CREATE TABLE insignia (
+    id SERIAL PRIMARY KEY,
+    nome VARCHAR(255),
+    code VARCHAR(255)
+);
+
+CREATE TABLE loja ( id SERIAL PRIMARY KEY, nome Varchar(255) );
+
+CREATE TABLE ponderador ( id SERIAL PRIMARY KEY, peso float );
+
+ALTER TABLE cabaz_semanal
+ADD CONSTRAINT fk_semana FOREIGN KEY (idSemana) REFERENCES semana (id);
+
+ALTER TABLE cabaz_semanal
+ADD CONSTRAINT fk_gestor FOREIGN KEY (idGestor_Diretor) REFERENCES gestor_Diretor (id);
+
+ALTER TABLE cabaz_semanal
+ADD CONSTRAINT fk_artigo FOREIGN KEY (idArtigo) REFERENCES artigo (id);
+
+ALTER TABLE cabaz_semanal
+ADD CONSTRAINT fk_loja FOREIGN KEY (idLoja) REFERENCES loja (id);
+
+ALTER TABLE cabaz_semanal
+ADD CONSTRAINT fk_insignia FOREIGN KEY (idInsignia) REFERENCES insignia (id);

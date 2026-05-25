@@ -58,7 +58,7 @@ export default function ListOfProducts() {
         if (prev.includes(completed)) return prev;
 
         const updated = [...prev, completed];
-        saveCompletedItems(updated); // persist here
+        saveCompletedItems(updated); 
         return updated;
       });
     }

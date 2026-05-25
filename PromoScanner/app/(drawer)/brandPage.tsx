@@ -68,7 +68,7 @@ export default function BrandPage() {
 
       <View style={GLOBAL_STYLES.viewTitleListOfProducts}>
         <Text style={GLOBAL_STYLES.textTitleListOfProducts}>
-          SELECIONE A LOJA
+          SELECIONE A MARCA
         </Text>
       </View>
       <FlatList

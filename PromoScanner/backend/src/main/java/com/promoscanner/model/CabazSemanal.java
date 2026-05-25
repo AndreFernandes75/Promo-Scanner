@@ -10,79 +10,77 @@ public class CabazSemanal {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "nome_director")
-    private String nomeDirector;
+    @ManyToOne
+    @JoinColumn(name = "idgestor_diretor")
+    private GestorDiretor gestorDiretor;
 
-    @Column(name = "nome_category_manager")
-    private String nomeCategoryManager;
+    @ManyToOne
+    @JoinColumn(name = "idartigo")
+    private Artigo artigo;
 
-    @Column(name = "codigo_area")
-    private Integer codigoArea;
+    @ManyToOne
+    @JoinColumn(name = "idsemana")
+    private Semana semana;
 
-    @Column(name = "descricao_area")
-    private String descricaoArea;
+    @ManyToOne
+    @JoinColumn(name = "idloja")
+    private Loja loja;
 
-    @Column(name = "codigo_divisao")
-    private Integer codigoDivisao;
+    @ManyToOne
+    @JoinColumn(name = "idinsignia")
+    private Insignia insignia;
 
-    @Column(name = "descricao_divisao")
-    private String descricaoDivisao;
+    @Column(name = "pvp_prateleira")
+    private Float pvp_prateleira;
 
-    @Column(name = "codigo_familia")
-    private Integer codigoFamilia;
+    @Column(name = "pvp_promo")
+    private Float pvp_promo;
 
-    @Column(name = "descricao_familia")
-    private String descricaoFamilia;
+    @Column(name = "observacoes")
+    private String observacoes;
 
-    @Column(name = "codigo_categoria")
-    private Integer codigoCategoria;
-
-    @Column(name = "descricao_categoria")
-    private String descricaoCategoria;
-
-    @Column(name = "codigo_sub_categoria")
-    private Integer codigoSubCategoria;
-
-    @Column(name = "descricao_sub_categoria")
-    private String descricaoSubCategoria;
+    @Column(name = "promo")
+    private Boolean promo;
 
     // Getters and Setters
-    public Long getId() { return id; }
-    public void setId(Long id) { this.id = id; }
+    public Long getId() {
+        return id;
+    }
 
-    public String getNomeDirector() { return nomeDirector; }
-    public void setNomeDirector(String nomeDirector) { this.nomeDirector = nomeDirector; }
+    public void setId(Long id) {
+        this.id = id;
+    }
 
-    public String getNomeCategoryManager() { return nomeCategoryManager; }
-    public void setNomeCategoryManager(String nomeCategoryManager) { this.nomeCategoryManager = nomeCategoryManager; }
+    public Float getPvpPrateleira() {
+        return pvp_prateleira;
+    }
 
-    public Integer getCodigoArea() { return codigoArea; }
-    public void setCodigoArea(Integer codigoArea) { this.codigoArea = codigoArea; }
+    public void setPvpPrateleira(Float pvp_prateleira) {
+        this.pvp_prateleira = pvp_prateleira;
+    }
 
-    public String getDescricaoArea() { return descricaoArea; }
-    public void setDescricaoArea(String descricaoArea) { this.descricaoArea = descricaoArea; }
+    public Float getPvpPromo() {
+        return pvp_promo;
+    }
 
-    public Integer getCodigoDivisao() { return codigoDivisao; }
-    public void setCodigoDivisao(Integer codigoDivisao) { this.codigoDivisao = codigoDivisao; }
+    public void setPvpPromo(Float pvp_promo) {
+        this.pvp_promo = pvp_promo;
+    }
 
-    public String getDescricaoDivisao() { return descricaoDivisao; }
-    public void setDescricaoDivisao(String descricaoDivisao) { this.descricaoDivisao = descricaoDivisao; }
+    public String getObservacoes() {
+        return observacoes;
+    }
 
-    public Integer getCodigoFamilia() { return codigoFamilia; }
-    public void setCodigoFamilia(Integer codigoFamilia) { this.codigoFamilia = codigoFamilia; }
+    public void setObservacoes(String observacoes) {
+        this.observacoes = observacoes;
+    }
 
-    public String getDescricaoFamilia() { return descricaoFamilia; }
-    public void setDescricaoFamilia(String descricaoFamilia) { this.descricaoFamilia = descricaoFamilia; }
+    public Boolean getPromo() {
+        return promo;
+    }
 
-    public Integer getCodigoCategoria() { return codigoCategoria; }
-    public void setCodigoCategoria(Integer codigoCategoria) { this.codigoCategoria = codigoCategoria; }
+    public void setPromo(Boolean promo) {
+        this.promo = promo;
+    }
 
-    public String getDescricaoCategoria() { return descricaoCategoria; }
-    public void setDescricaoCategoria(String descricaoCategoria) { this.descricaoCategoria = descricaoCategoria; }
-
-    public Integer getCodigoSubCategoria() { return codigoSubCategoria; }
-    public void setCodigoSubCategoria(Integer codigoSubCategoria) { this.codigoSubCategoria = codigoSubCategoria; }
-
-    public String getDescricaoSubCategoria() { return descricaoSubCategoria; }
-    public void setDescricaoSubCategoria(String descricaoSubCategoria) { this.descricaoSubCategoria = descricaoSubCategoria; }
 }
