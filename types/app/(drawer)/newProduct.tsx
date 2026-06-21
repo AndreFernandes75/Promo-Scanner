@@ -1,0 +1,571 @@
+import { COLORS, FONT_SIZE, GLOBAL_STYLES } from "@/styles/styles";
+import { Ionicons } from "@expo/vector-icons";
+import React, { useEffect, useState, useRef } from "react";
+import { SafeAreaView } from "react-native-safe-area-context";
+// @ts-ignore
+import Checkbox from "expo-checkbox";
+import { Keyboard, Alert, Platform } from "react-native";
+import PriceKeyboardModal from "../components/PriceKeyboardModal";
+import {
+  TouchableOpacity,
+  View,
+  Image,
+  Text,
+  TextInput,
+  ScrollView,
+} from "react-native";
+import { DrawerActions, useNavigation } from "@react-navigation/native";
+import { router } from "expo-router";
+import { useLocalSearchParams } from "expo-router/build/hooks";
+import { useFormScan } from "../hooks/useFormScan";
+import { apiFetch } from "../services/api";
+import { getSelectedWeek, getSelectedInsignia, getSelectedLoja, getSelectedCategory, getSelectedCabazType } from "../storage/selectionService";
+import { saveCollectionLocally, getPendingCollections, cacheProducts, getCachedProducts } from "../storage/offlineService";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+export default function NewProduct() {
+  const navigation = useNavigation();
+  const { ean } = useLocalSearchParams<{ ean?: string }>();
+
+  const form = useFormScan();
+  const eanInputRef = useRef<any>(null);
+
+  const [isChecked, setIsChecked] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const [isFoundInDb, setIsFoundInDb] = useState(false);
+  const [tipoMarcaDropdownOpen, setTipoMarcaDropdownOpen] = useState(false);
+  const [umvDropdownOpen, setUmvDropdownOpen] = useState(false);
+
+  useEffect(() => {
+    if (ean) form.setcodigoEan(String(ean));
+  }, [ean]);
+
+  // Check if EAN exists in DB and pre-fill fields
+  useEffect(() => {
+    const fetchByEan = async () => {
+      const trimmedEan = form.codigoEan.trim();
+      if (trimmedEan.length >= 8) {
+        try {
+          const res = await apiFetch(`/api/cabaz/ean/${trimmedEan}`);
+          if (res.ok) {
+            const existing = await res.json();
+            form.setNomeProduto(existing.descricaoArtigo || "");
+            form.setTipoMarca(existing.tipoMarca || "");
+            form.setConteudoLiquido(existing.conteudoLiquido || "");
+            form.setUmv(existing.umv || "");
+            setIsFoundInDb(true);
+          } else {
+            setIsFoundInDb(false);
+          }
+        } catch (e) {
+          console.log("Error searching product by EAN:", e);
+          setIsFoundInDb(false);
+        }
+      } else {
+        setIsFoundInDb(false);
+      }
+    };
+    fetchByEan();
+  }, [form.codigoEan]);
+
+  useEffect(() => {
+    const show = Keyboard.addListener("keyboardDidShow", () =>
+      setKeyboardVisible(true),
+    );
+    const hide = Keyboard.addListener("keyboardDidHide", () =>
+      setKeyboardVisible(false),
+    );
+
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+
+  const handleSubmit = async () => {
+    if (!form.nomeProduto.trim()) {
+      if (Platform.OS === "web") {
+        alert("Nome do produto é obrigatório!");
+      } else {
+        Alert.alert("Erro", "Nome do produto é obrigatório!");
+      }
+      return;
+    }
+
+    const regPrice = form.precoPrateleira ? parseFloat(form.precoPrateleira) : 0;
+    const promoPrice = isChecked && form.precoPromocao ? parseFloat(form.precoPromocao) : 0;
+
+    if (regPrice <= 0.01) {
+      if (Platform.OS === "web") {
+        alert("Preço inválido! O preço de prateleira deve ser maior que 0.01 €.");
+      } else {
+        Alert.alert("Erro", "Preço inválido! O preço de prateleira deve ser maior que 0.01 €.");
+      }
+      return;
+    }
+    if (isChecked && promoPrice <= 0.01) {
+      if (Platform.OS === "web") {
+        alert("Preço inválido! O preço de promoção deve ser maior que 0.01 €.");
+      } else {
+        Alert.alert("Erro", "Preço inválido! O preço de promoção deve ser maior que 0.01 €.");
+      }
+      return;
+    }
+
+    // Validation for new products
+    if (!isFoundInDb) {
+      if (!form.tipoMarca.trim() || !form.conteudoLiquido.trim() || !form.umv.trim()) {
+        if (Platform.OS === "web") {
+          alert("Para novos produtos, todos os campos são obrigatórios!");
+        } else {
+          Alert.alert("Erro", "Para novos produtos, todos os campos são obrigatórios!");
+        }
+        return;
+      }
+      if (!form.observacoes.trim()) {
+        if (Platform.OS === "web") {
+          alert("Para novos produtos, o campo Observações é obrigatório!");
+        } else {
+          Alert.alert("Erro", "Para novos produtos, o campo Observações é obrigatório!");
+        }
+        return;
+      }
+    }
+
+    try {
+      const week = await getSelectedWeek();
+      const insignia = await getSelectedInsignia();
+      const loja = await getSelectedLoja();
+      const category = await getSelectedCategory();
+
+      if (!week || !insignia || !loja) {
+        if (Platform.OS === "web") {
+          alert("Seleção de semana, insígnia ou loja em falta!");
+        } else {
+          Alert.alert("Erro", "Seleção de semana, insígnia ou loja em falta!");
+        }
+        return;
+      }
+
+      const newProductData = {
+        semana: week,
+        insignia: insignia,
+        loja: loja,
+        descricaoArtigo: form.nomeProduto,
+        ean: form.codigoEan,
+        precoRegular: regPrice,
+        precoPromocao: isChecked ? promoPrice : null,
+        temPromocao: isChecked,
+        tipoMarca: form.tipoMarca,
+        conteudoLiquido: form.conteudoLiquido,
+        quantidadeLiquida: form.conteudoLiquido,
+        umv: form.umv,
+        observacoes: form.observacoes,
+        recolhido: true,
+        dataRecolha: new Date().toISOString(),
+        descricaoArea: "PERECIVEIS ESPECIALIZADOS",
+        descricaoCategoria: category || "OUTROS",
+        descricaoSubCategoria: "ADICIONADO MANUALMENTE",
+      };
+
+      const priceMsg = isChecked 
+        ? `Prateleira: ${regPrice.toFixed(2)}€ | Promoção: ${promoPrice.toFixed(2)}€`
+        : `Prateleira: ${regPrice.toFixed(2)}€`;
+
+      const saveAction = async () => {
+        // Generate a temporary ID for offline tracking
+        const tempId = -Date.now();
+        const newProductWithId = { ...newProductData, id: tempId };
+
+        // 1. Save locally offline
+        await saveCollectionLocally(newProductWithId);
+
+        // 2. Attempt immediately to post to backend
+        try {
+          const res = await apiFetch("/api/cabaz", {
+            method: "POST",
+            body: JSON.stringify(newProductData),
+          });
+
+          if (res.ok) {
+            const savedProduct = await res.json();
+            // Remove temporary from sync pending
+            const pending = await getPendingCollections();
+            delete pending[tempId];
+            await AsyncStorage.setItem("pending_sync_collections", JSON.stringify(pending));
+
+            // Add to local cache list
+            const cached = (await getCachedProducts(week, insignia, loja)) || [];
+            cached.push(savedProduct);
+            await cacheProducts(week, insignia, loja, cached);
+          }
+        } catch (e) {
+          console.log("New product saved offline, sync later:", e);
+        }
+
+        if (Platform.OS === "web") {
+          alert("Produto adicionado com sucesso!");
+        } else {
+          Alert.alert("Sucesso", "Produto adicionado com sucesso!");
+        }
+        router.replace("/(drawer)/listOfProducts");
+      };
+
+      if (Platform.OS === "web") {
+        const confirmSave = window.confirm(`Deseja gravar este artigo?\nPreço levantado: ${priceMsg}`);
+        if (confirmSave) {
+          await saveAction();
+        }
+      } else {
+        Alert.alert(
+          "Confirmar Gravação",
+          `Deseja gravar este artigo?\nPreço levantado: ${priceMsg}`,
+          [
+            { text: "Cancelar", style: "cancel" },
+            {
+              text: "Gravar",
+              onPress: saveAction
+            }
+          ]
+        );
+      }
+    } catch (e) {
+      console.error(e);
+      if (Platform.OS === "web") {
+        alert("Não foi possível guardar o produto.");
+      } else {
+        Alert.alert("Erro", "Não foi possível guardar o produto.");
+      }
+    }
+  };
+
+  return (
+    <View style={{ flex: 1, backgroundColor: COLORS.white }}>
+      <SafeAreaView
+        style={{
+          backgroundColor: COLORS.primary,
+        }}
+        edges={["top"]}
+      >
+        <View style={GLOBAL_STYLES.navbar}>
+          <TouchableOpacity
+            style={GLOBAL_STYLES.menuIcon}
+            onPress={async () => {
+              const cabazType = await getSelectedCabazType();
+              if (cabazType === "livre") {
+                router.replace("/(drawer)/locationPage");
+              } else {
+                router.replace("/(drawer)/scanOptions");
+              }
+            }}
+          >
+            <Ionicons
+              name="arrow-back"
+              size={FONT_SIZE.xxlarge}
+              color={COLORS.white}
+            />
+          </TouchableOpacity>
+
+          <View style={GLOBAL_STYLES.logoNavbarContainer}>
+            <Image
+              source={require("@/assets/images/promo_scanner.jpg")}
+              style={GLOBAL_STYLES.logoNavbar}
+            />
+          </View>
+
+          <View style={GLOBAL_STYLES.rightPlaceholderNavbar} />
+        </View>
+      </SafeAreaView>
+      <View style={GLOBAL_STYLES.viewTitleListOfProducts}>
+        <Text style={GLOBAL_STYLES.textTitleListOfProducts}>
+          ADICIONAR PRODUTO
+        </Text>
+      </View>
+      <ScrollView
+        ref={form.scrollRef}
+        keyboardShouldPersistTaps="handled"
+        style={{ padding: 20, width: "95%", marginLeft: 10 }}
+        contentContainerStyle={{
+          paddingBottom: keyboardVisible ? 250 : 40,
+        }}
+      >
+        <Text
+          style={{
+            color: COLORS.black,
+            fontSize: FONT_SIZE.large,
+            marginTop: 20,
+            marginBottom: 10,
+          }}
+        >
+          NOME DO PRODUTO
+        </Text>
+        <TouchableOpacity>
+          <View style={GLOBAL_STYLES.backgroundFormTextInput}>
+            <TextInput
+              value={form.nomeProduto}
+              onChangeText={form.setNomeProduto}
+              placeholder="Insira o nome do Produto"
+              style={GLOBAL_STYLES.textInputForm}
+              returnKeyType="next"
+              onSubmitEditing={() => eanInputRef.current?.focus()}
+            />
+          </View>
+        </TouchableOpacity>
+        <View style={{ flexDirection: "row", width: "100%", marginTop: 20 }}>
+          <View
+            style={[GLOBAL_STYLES.backgroundFormTextInput, { width: "80%" }]}
+          >
+            <TextInput
+              ref={eanInputRef}
+              value={form.codigoEan}
+              onChangeText={form.setcodigoEan}
+              placeholder="Digite o código EAN"
+              placeholderTextColor={COLORS.gray}
+              style={[GLOBAL_STYLES.textInputForm, { width: "100%" }]}
+              returnKeyType="next"
+              onSubmitEditing={() => form.setActivePriceField("prateleira")}
+            />
+          </View>
+          <TouchableOpacity
+            style={[
+              GLOBAL_STYLES.button,
+              { width: "15%", height: 50, alignSelf: "center", marginLeft: 20 },
+            ]}
+            onPress={() => {
+              router.push(`/scanProduct`);
+            }}
+          >
+            <Ionicons name="barcode-sharp" size={30} color={COLORS.white} />
+          </TouchableOpacity>
+        </View>
+
+        <Text
+          style={{
+            color: COLORS.black,
+            fontSize: FONT_SIZE.large,
+            marginTop: 20,
+            marginBottom: 10,
+          }}
+        >
+          PREÇO PRATELEIRA
+        </Text>
+        <TouchableOpacity
+          onPress={() => form.setActivePriceField("prateleira")}
+        >
+          <View style={GLOBAL_STYLES.backgroundFormTextInput}>
+            <TextInput
+              value={form.precoPrateleira}
+              placeholder="Insira o preço"
+              editable={false}
+              pointerEvents="none"
+              style={GLOBAL_STYLES.textInputForm}
+              returnKeyType="next"
+            />
+          </View>
+        </TouchableOpacity>
+
+        <View
+          style={{ flexDirection: "row", alignItems: "center", marginTop: 10 }}
+        >
+          <Text
+            style={{
+              color: COLORS.black,
+              fontSize: FONT_SIZE.large,
+              marginTop: 10,
+            }}
+          >
+            EM PROMOÇÃO?
+          </Text>
+          <Checkbox
+            value={isChecked}
+            onValueChange={setIsChecked}
+            color={isChecked ? COLORS.secondary : undefined}
+            style={{
+              width: 22,
+              height: 22,
+              marginTop: 10,
+              marginLeft: 10,
+            }}
+          />
+        </View>
+
+        {isChecked && (
+          <View>
+            <Text
+              style={{
+                color: COLORS.black,
+                fontSize: FONT_SIZE.large,
+                marginTop: 20,
+                marginBottom: 10,
+              }}
+            >
+              PREÇO PROMOÇÃO
+            </Text>
+            <TouchableOpacity
+              onPress={() => {
+                form.setActivePriceField("promocao");
+                form.scrollToPromocao();
+              }}
+            >
+              <View style={GLOBAL_STYLES.backgroundFormTextInput}>
+                <TextInput
+                  value={form.precoPromocao}
+                  ref={form.promocaoRef}
+                  placeholder="Insira o preço"
+                  onFocus={() => form.focusAndScroll(form.promocaoRef)}
+                  editable={false}
+                  pointerEvents="none"
+                  style={GLOBAL_STYLES.textInputForm}
+                />
+              </View>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        <Text
+          style={{
+            color: COLORS.black,
+            fontSize: FONT_SIZE.large,
+            marginTop: 20,
+            marginBottom: 10,
+          }}
+        >
+          TIPO DE MARCA
+        </Text>
+        <TouchableOpacity onPress={() => setTipoMarcaDropdownOpen(!tipoMarcaDropdownOpen)}>
+          <View style={[GLOBAL_STYLES.backgroundFormTextInput, { justifyContent: "space-between", height: 50, paddingHorizontal: 15 }]}>
+            <Text style={{ fontSize: 16, color: form.tipoMarca ? COLORS.black : COLORS.gray }}>
+              {form.tipoMarca || "Selecione o Tipo de Marca"}
+            </Text>
+            <Ionicons name={tipoMarcaDropdownOpen ? "chevron-up" : "chevron-down"} size={20} color={COLORS.primary} />
+          </View>
+        </TouchableOpacity>
+        {tipoMarcaDropdownOpen && (
+          <View style={{ backgroundColor: "#F9F9F9", borderRadius: 8, borderWidth: 1, borderColor: "#CCC", marginTop: 5, padding: 5 }}>
+            {["Primeiro Preço", "Perecível", "Própria", "Fornecedor"].map((option) => (
+              <TouchableOpacity
+                key={option}
+                style={{ paddingVertical: 12, paddingHorizontal: 15, borderBottomWidth: option !== "Fornecedor" ? 1 : 0, borderBottomColor: "#EEE" }}
+                onPress={() => {
+                  form.setTipoMarca(option);
+                  setTipoMarcaDropdownOpen(false);
+                }}
+              >
+                <Text style={{ fontSize: 16, color: COLORS.black }}>{option}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+
+        <Text
+          style={{
+            color: COLORS.black,
+            fontSize: FONT_SIZE.large,
+            marginTop: 20,
+            marginBottom: 10,
+          }}
+        >
+          CONTEÚDO LÍQUIDO
+        </Text>
+        <TouchableOpacity
+          onPress={() => {
+            form.setActivePriceField("conteudoLiquido");
+            form.scrollToConteudoLiquido();
+          }}
+        >
+          <View style={GLOBAL_STYLES.backgroundFormTextInput}>
+            <TextInput
+              value={form.conteudoLiquido}
+              placeholder="Insira Conteúdo Líquido"
+              editable={false}
+              pointerEvents="none"
+              style={GLOBAL_STYLES.textInputForm}
+            />
+          </View>
+        </TouchableOpacity>
+
+        <Text
+          style={{
+            color: COLORS.black,
+            fontSize: FONT_SIZE.large,
+            marginTop: 20,
+            marginBottom: 10,
+          }}
+        >
+          UMV
+        </Text>
+        <TouchableOpacity onPress={() => setUmvDropdownOpen(!umvDropdownOpen)}>
+          <View style={[GLOBAL_STYLES.backgroundFormTextInput, { justifyContent: "space-between", height: 50, paddingHorizontal: 15 }]}>
+            <Text style={{ fontSize: 16, color: form.umv ? COLORS.black : COLORS.gray }}>
+              {form.umv || "Selecione o UMV"}
+            </Text>
+            <Ionicons name={umvDropdownOpen ? "chevron-up" : "chevron-down"} size={20} color={COLORS.primary} />
+          </View>
+        </TouchableOpacity>
+        {umvDropdownOpen && (
+          <View style={{ backgroundColor: "#F9F9F9", borderRadius: 8, borderWidth: 1, borderColor: "#CCC", marginTop: 5, padding: 5 }}>
+            {["UN", "KG", "R01", "R02", "R03"].map((option) => (
+              <TouchableOpacity
+                key={option}
+                style={{ paddingVertical: 12, paddingHorizontal: 15, borderBottomWidth: option !== "R03" ? 1 : 0, borderBottomColor: "#EEE" }}
+                onPress={() => {
+                  form.setUmv(option);
+                  setUmvDropdownOpen(false);
+                }}
+              >
+                <Text style={{ fontSize: 16, color: COLORS.black }}>{option}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+
+        <Text
+          style={{
+            color: COLORS.black,
+            fontSize: FONT_SIZE.large,
+            marginTop: 20,
+            marginBottom: 10,
+          }}
+        >
+          OBSERVAÇÔES
+        </Text>
+        <View style={GLOBAL_STYLES.backgroundFormTextInput}>
+          <TextInput
+            ref={form.observacoesRef}
+            onChangeText={form.setObservacoes}
+            value={form.observacoes}
+            placeholder="Insira uma observação..."
+            multiline={true}
+            numberOfLines={4}
+            textAlignVertical="top"
+            placeholderTextColor={COLORS.gray}
+            style={[
+              GLOBAL_STYLES.textInputForm,
+              { height: 100, paddingTop: 10 },
+            ]}
+            onFocus={() => form.focusAndScroll(form.observacoesRef)}
+            returnKeyType="done"
+            onSubmitEditing={handleSubmit}
+            onKeyPress={({ nativeEvent }) => {
+              if (nativeEvent.key === "Enter") {
+                handleSubmit();
+              }
+            }}
+          />
+        </View>
+        <TouchableOpacity
+          style={[GLOBAL_STYLES.button, { marginTop: 30, width: "100%" }]}
+          onPress={handleSubmit}
+        >
+          <Text style={GLOBAL_STYLES.buttonText}>GUARDAR</Text>
+        </TouchableOpacity>
+      </ScrollView>
+      <PriceKeyboardModal
+        visible={form.activePriceField !== null}
+        onClose={() => form.setActivePriceField(null)}
+        onKeyPress={form.handlePriceKeyPress}
+      />
+    </View>
+  );
+}
+
