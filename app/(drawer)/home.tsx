@@ -274,7 +274,7 @@ export default function Home() {
             </TouchableOpacity>
             <View style={GLOBAL_STYLES.labelWeek}>
               <Text style={GLOBAL_STYLES.labelTextWeek}>
-                {weeks[currentWeekIndex] || "CARREGANDO..."}
+                {weeks[currentWeekIndex] ? `Semana ${weeks[currentWeekIndex]}` : "CARREGANDO..."}
               </Text>
             </View>
 
@@ -385,7 +385,9 @@ export default function Home() {
                   marginTop: 6,
                 }}
               >
-                {100 - progress}% para completar
+                {progress >= 100 
+                  ? "Parabéns! Completou 100% da recolha desta semana! 🏆🎉" 
+                  : `${100 - progress}% para completar. Força, está quase! 💪🚀`}
               </Text>
               <View
                 style={{

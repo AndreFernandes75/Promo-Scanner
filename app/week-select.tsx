@@ -81,7 +81,7 @@ export default function WeekSelectScreen() {
                   activeOpacity={0.7}
                 >
                   <MaterialIcons name="date-range" size={24} color="#4A7C2F" style={styles.cardIcon} />
-                  <Text style={styles.cardText}>{item}</Text>
+                  <Text style={styles.cardText}>Semana {item}</Text>
                   <MaterialIcons name="chevron-right" size={24} color="#4A7C2F" />
                 </TouchableOpacity>
               )}

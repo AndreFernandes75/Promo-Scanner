@@ -38,10 +38,10 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
     @Query("SELECT COUNT(c) FROM CabazSemanal c WHERE c.semana = :semana AND c.insignia = :insignia AND c.loja = :loja AND c.recolhido = true")
     long countRecolhidosBySemanaAndInsigniaAndLoja(@Param("semana") String semana, @Param("insignia") String insignia, @Param("loja") String loja);
 
-    @Query("SELECT COUNT(DISTINCT c.descricaoArtigo) FROM CabazSemanal c WHERE c.semana = :semana")
+    @Query("SELECT COUNT(c) FROM CabazSemanal c WHERE c.semana = :semana")
     long countBySemana(@Param("semana") String semana);
 
-    @Query("SELECT COUNT(DISTINCT c.descricaoArtigo) FROM CabazSemanal c WHERE c.semana = :semana AND c.recolhido = true")
+    @Query("SELECT COUNT(c) FROM CabazSemanal c WHERE c.semana = :semana AND c.recolhido = true")
     long countRecolhidosBySemana(@Param("semana") String semana);
 
     @Query("SELECT c FROM CabazSemanal c WHERE c.ean = :ean ORDER BY c.id DESC")
