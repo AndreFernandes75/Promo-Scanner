@@ -113,10 +113,10 @@ export default function Home() {
             localChart = JSON.parse(cachedDailyStr);
           }
 
-          // Apply pending local collections to cached stats
-          const adjusted = await adjustStatsWithPending(localStats, weekStr);
-          setStats(adjusted.stats);
-          setProgress(adjusted.progress);
+          // Use the cached stats directly because they are already offline-adjusted and kept in sync
+          setStats(localStats);
+          const progressVal = localStats.total > 0 ? Math.round((localStats.collected / localStats.total) * 100) : 0;
+          setProgress(progressVal);
           if (localChart.length > 0) {
             setChartData(localChart);
           }
@@ -129,9 +129,11 @@ export default function Home() {
           const resStats = await apiFetch(`/api/cabaz/progresso?semana=${encodeURIComponent(weekStr)}`);
           if (resStats.ok) {
             const data = await resStats.json();
-            await AsyncStorage.setItem(cacheKey, JSON.stringify(data));
             
+            // Adjust server stats with pending items before caching/displaying to avoid reverts
             const adjusted = await adjustStatsWithPending({ total: data.total, collected: data.collected }, weekStr);
+            await AsyncStorage.setItem(cacheKey, JSON.stringify(adjusted.stats));
+            
             setStats(adjusted.stats);
             setProgress(adjusted.progress);
           }
@@ -384,7 +386,10 @@ export default function Home() {
                   fontWeight: "bold",
                   marginTop: 6,
                 }}
-              >{100 - progress}% para completar
+              >
+                {progress >= 100
+                  ? "Recolha concluída - Todos os artigos recolhidos!"
+                  : `${Math.max(0, 100 - progress)}% para completar - Continue o bom trabalho.`}
               </Text>
               <View
                 style={{
@@ -396,7 +401,11 @@ export default function Home() {
                 }}
               >
                 <View
-                  style={[GLOBAL_STYLES.progressBar, { width: `${progress}%` }]}
+                  style={[
+                    GLOBAL_STYLES.progressBar,
+                    { width: `${Math.min(Math.max(progress, 0), 100)}%` },
+                    progress >= 100 && { backgroundColor: COLORS.primary }
+                  ]}
                 />
               </View>
             </View>
