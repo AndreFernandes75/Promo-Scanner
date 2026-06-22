@@ -63,6 +63,9 @@ public class ShoppingLivreRecolhaController {
         User user = getAuthenticatedUser(principal);
         recolha.setUser(user);
         recolha.setFinalizado(false);
+        if (recolha.getId() != null && recolha.getId() < 0) {
+            recolha.setId(null);
+        }
         if (recolha.getDataRecolha() == null) {
             recolha.setDataRecolha(LocalDateTime.now());
         }

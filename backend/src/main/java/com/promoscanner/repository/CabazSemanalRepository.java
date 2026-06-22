@@ -12,7 +12,7 @@ import java.util.List;
 @Repository
 public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long> {
 
-    @Query("SELECT DISTINCT c.semana FROM CabazSemanal c ORDER BY c.semana DESC")
+    @Query("SELECT DISTINCT c.semana FROM CabazSemanal c ORDER BY c.semana ASC")
     List<String> findDistinctSemanas();
 
     @Query("SELECT DISTINCT c.insignia, c.loja FROM CabazSemanal c WHERE c.semana = :semana ORDER BY c.insignia, c.loja")
