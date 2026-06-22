@@ -39,8 +39,8 @@ export default function Home() {
             const saved = await getSelectedWeek();
             let idx = weeksData.indexOf(saved || "");
             if (idx === -1) {
-              idx = 0;
-              await saveSelectedWeek(weeksData[0]);
+              idx = weeksData.length - 1;
+              await saveSelectedWeek(weeksData[idx]);
             }
             setCurrentWeekIndex(idx);
           }

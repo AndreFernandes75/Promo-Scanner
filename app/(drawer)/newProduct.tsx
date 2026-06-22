@@ -20,12 +20,12 @@ import { useLocalSearchParams } from "expo-router/build/hooks";
 import { useFormScan } from "../hooks/useFormScan";
 import { apiFetch } from "../services/api";
 import { getSelectedWeek, getSelectedInsignia, getSelectedLoja, getSelectedCategory, getSelectedCabazType } from "../storage/selectionService";
-import { saveCollectionLocally, getPendingCollections, cacheProducts, getCachedProducts, saveShoppingLivreLocally } from "../storage/offlineService";
+import { saveCollectionLocally, getPendingCollections, cacheProducts, getCachedProducts, saveShoppingLivreLocally, getShoppingLivreLocally, updateWeeklyStatsCacheForNew } from "../storage/offlineService";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export default function NewProduct() {
   const navigation = useNavigation();
-  const { ean } = useLocalSearchParams<{ ean?: string }>();
+  const { id, ean } = useLocalSearchParams<{ id?: string; ean?: string }>();
 
   const form = useFormScan();
   const eanInputRef = useRef<any>(null);
@@ -40,8 +40,9 @@ export default function NewProduct() {
     if (ean) form.setcodigoEan(String(ean));
   }, [ean]);
 
-  // Check if EAN exists in DB and pre-fill fields
+  // Check if EAN exists in DB and pre-fill fields (only when not editing an existing item)
   useEffect(() => {
+    if (id) return; // Do not overwrite when editing an existing product
     const fetchByEan = async () => {
       const trimmedEan = form.codigoEan.trim();
       if (trimmedEan.length >= 8) {
@@ -67,6 +68,46 @@ export default function NewProduct() {
     };
     fetchByEan();
   }, [form.codigoEan]);
+
+  // Load product details if editing, otherwise reset form fields
+  useEffect(() => {
+    const initForm = async () => {
+      if (id) {
+        // Load details for editing
+        try {
+          const localList = await getShoppingLivreLocally();
+          const found = localList.find((p: any) => Number(p.id) === Number(id));
+          if (found) {
+            form.setcodigoEan(found.ean || "");
+            form.setNomeProduto(found.descricaoArtigo || "");
+            form.setPrecoPrateleira(found.precoRegular ? String(found.precoRegular) : "");
+            form.setPrecoPromocao(found.precoPromocao ? String(found.precoPromocao) : "");
+            setIsChecked(found.temPromocao || false);
+            form.setTipoMarca(found.tipoMarca || "");
+            form.setConteudoLiquido(found.conteudoLiquido || "");
+            form.setUmv(found.umv || "");
+            form.setObservacoes(found.observacoes || "");
+            setIsFoundInDb(true);
+          }
+        } catch (e) {
+          console.error("Error loading Shopping Livre product details for editing:", e);
+        }
+      } else {
+        // Reset form to blank
+        form.setcodigoEan(ean ? String(ean) : "");
+        form.setNomeProduto("");
+        form.setPrecoPrateleira("");
+        form.setPrecoPromocao("");
+        setIsChecked(false);
+        form.setTipoMarca("");
+        form.setConteudoLiquido("");
+        form.setUmv("");
+        form.setObservacoes("");
+        setIsFoundInDb(false);
+      }
+    };
+    initForm();
+  }, [id, ean]);
 
   useEffect(() => {
     const show = Keyboard.addListener("keyboardDidShow", () =>
@@ -148,6 +189,7 @@ export default function NewProduct() {
       }
 
       const newProductData = {
+        id: id ? Number(id) : undefined,
         semana: week,
         insignia: insignia,
         loja: loja,
@@ -175,8 +217,8 @@ export default function NewProduct() {
       const cabazType = await getSelectedCabazType();
 
       const saveAction = async () => {
-        // Generate a temporary ID for offline tracking
-        const tempId = -Date.now();
+        // Generate a temporary ID for offline tracking if not editing
+        const tempId = id ? Number(id) : -Date.now();
         const newProductWithId = { ...newProductData, id: tempId };
 
         if (cabazType === "livre") {
@@ -205,6 +247,11 @@ export default function NewProduct() {
         } else {
           // 1. Save locally offline
           await saveCollectionLocally(newProductWithId);
+
+          // Update home page stats cache for new product
+          if (!id) {
+            await updateWeeklyStatsCacheForNew(week);
+          }
 
           // 2. Attempt immediately to post to backend
           try {
@@ -280,7 +327,7 @@ export default function NewProduct() {
             onPress={async () => {
               const cabazType = await getSelectedCabazType();
               if (cabazType === "livre") {
-                router.replace("/(drawer)/locationPage");
+                router.replace("/(drawer)/listOfProducts");
               } else {
                 router.replace("/(drawer)/scanOptions");
               }
@@ -305,7 +352,7 @@ export default function NewProduct() {
       </SafeAreaView>
       <View style={GLOBAL_STYLES.viewTitleListOfProducts}>
         <Text style={GLOBAL_STYLES.textTitleListOfProducts}>
-          ADICIONAR PRODUTO
+          {id ? "EDITAR PRODUTO" : "ADICIONAR PRODUTO"}
         </Text>
       </View>
       <ScrollView

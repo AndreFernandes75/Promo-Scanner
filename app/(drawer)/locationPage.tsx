@@ -65,7 +65,7 @@ export default function LocationPage() {
     await saveSelectedLoja(loja);
     const cabazType = await getSelectedCabazType();
     if (cabazType === "livre") {
-      router.replace("/(drawer)/newProduct");
+      router.replace("/(drawer)/listOfProducts");
     } else {
       router.replace("/(drawer)/scanOptions");
     }

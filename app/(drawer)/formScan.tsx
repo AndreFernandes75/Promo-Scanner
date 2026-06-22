@@ -20,7 +20,7 @@ import { useLocalSearchParams } from "expo-router/build/hooks";
 import { useFormScan } from "../hooks/useFormScan";
 import { apiFetch } from "../services/api";
 import { getSelectedWeek, getSelectedInsignia, getSelectedLoja } from "../storage/selectionService";
-import { getCachedProducts, saveCollectionLocally, getPendingCollections } from "../storage/offlineService";
+import { getCachedProducts, saveCollectionLocally, getPendingCollections, updateWeeklyStatsCache } from "../storage/offlineService";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export default function FormScan() {
@@ -172,6 +172,11 @@ export default function FormScan() {
     }
 
     const saveAction = async () => {
+      // Calculate changes for weekly progress stats cache
+      const wasCollected = !!product.recolhido;
+      const isCollected = true; // since it is being saved as collected/naoEncontrado
+      await updateWeeklyStatsCache(product.semana, wasCollected, isCollected);
+
       // 1. Save locally offline first
       await saveCollectionLocally(updatedProduct);
 

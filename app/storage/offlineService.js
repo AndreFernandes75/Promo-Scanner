@@ -189,3 +189,38 @@ export const syncPendingShoppingLivre = async () => {
     return { success: false, error: e.message };
   }
 };
+
+// Update weekly progress stats cache in AsyncStorage directly
+export const updateWeeklyStatsCache = async (semana, wasCollectedBefore, isCollectedNow) => {
+  try {
+    const cacheKey = `home_stats_${semana}`;
+    const cachedStatsStr = await AsyncStorage.getItem(cacheKey);
+    if (cachedStatsStr) {
+      const stats = JSON.parse(cachedStatsStr);
+      if (!wasCollectedBefore && isCollectedNow) {
+        stats.collected = Math.min(stats.total, stats.collected + 1);
+      } else if (wasCollectedBefore && !isCollectedNow) {
+        stats.collected = Math.max(0, stats.collected - 1);
+      }
+      await AsyncStorage.setItem(cacheKey, JSON.stringify(stats));
+    }
+  } catch (e) {
+    console.error("Error updating weekly stats cache:", e);
+  }
+};
+
+// Increment total and collected stats for a newly added product
+export const updateWeeklyStatsCacheForNew = async (semana) => {
+  try {
+    const cacheKey = `home_stats_${semana}`;
+    const cachedStatsStr = await AsyncStorage.getItem(cacheKey);
+    if (cachedStatsStr) {
+      const stats = JSON.parse(cachedStatsStr);
+      stats.total += 1;
+      stats.collected += 1;
+      await AsyncStorage.setItem(cacheKey, JSON.stringify(stats));
+    }
+  } catch (e) {
+    console.error("Error updating weekly stats cache for new product:", e);
+  }
+};
