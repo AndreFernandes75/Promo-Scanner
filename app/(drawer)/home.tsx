@@ -368,48 +368,6 @@ export default function Home() {
               </Text>
             </View>
           </View>
-          <View style={GLOBAL_STYLES.card}>
-            <View style={{ padding: 8 }}>
-              <Text
-                style={{
-                  color: COLORS.gray,
-                  fontSize: FONT_SIZE.large,
-                  fontWeight: "bold",
-                }}
-              >
-                Progresso
-              </Text>
-              <Text
-                style={{
-                  color: COLORS.darkPrimary,
-                  fontSize: FONT_SIZE.medium,
-                  fontWeight: "bold",
-                  marginTop: 6,
-                }}
-              >
-                {progress >= 100
-                  ? "Recolha concluída - Todos os artigos recolhidos!"
-                  : `${Math.max(0, 100 - progress)}% para completar - Continue o bom trabalho.`}
-              </Text>
-              <View
-                style={{
-                  height: 30,
-                  backgroundColor: "#e0e0e0",
-                  borderRadius: 6,
-                  overflow: "hidden",
-                  marginTop: 16,
-                }}
-              >
-                <View
-                  style={[
-                    GLOBAL_STYLES.progressBar,
-                    { width: `${Math.min(Math.max(progress, 0), 100)}%` },
-                    progress >= 100 && { backgroundColor: COLORS.primary }
-                  ]}
-                />
-              </View>
-            </View>
-          </View>
           <View>
             <TouchableOpacity
               style={[
