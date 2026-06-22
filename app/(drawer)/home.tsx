@@ -10,7 +10,7 @@ import { router } from "expo-router";
 import { apiFetch } from "../services/api";
 import { userInfo } from "../services/userInfoService";
 import { getSelectedWeek, saveSelectedWeek } from "../storage/selectionService";
-import { syncPendingCollections, getPendingCollections } from "../storage/offlineService";
+import { syncPendingCollections, getPendingCollections, syncPendingShoppingLivre } from "../storage/offlineService";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export default function Home() {
@@ -154,6 +154,10 @@ export default function Home() {
             console.log(`Auto-synchronized ${syncRes.count} pending items in the background.`);
             await fetchStats();
           }
+          const syncLivreRes = await syncPendingShoppingLivre();
+          if (syncLivreRes.success && syncLivreRes.count && syncLivreRes.count > 0) {
+            console.log(`Auto-synchronized ${syncLivreRes.count} pending Shopping Livre items.`);
+          }
         } catch (e) {
           console.log("Background sync error:", e);
         }
@@ -179,9 +183,12 @@ export default function Home() {
   const handleSyncAndNavigate = async () => {
     try {
       const res = await syncPendingCollections();
-      if (res.success) {
-        if (res.count && res.count > 0) {
-          Alert.alert("Sincronização", `Upload concluído! ${res.count} itens sincronizados.`);
+      const resLivre = await syncPendingShoppingLivre();
+      
+      const totalSynced = (res.count || 0) + (resLivre.count || 0);
+      if (res.success && resLivre.success) {
+        if (totalSynced > 0) {
+          Alert.alert("Sincronização", `Upload concluído! ${totalSynced} itens sincronizados.`);
         }
         
         // Refresh stats
@@ -197,7 +204,8 @@ export default function Home() {
           }
         }
       } else {
-        Alert.alert("Sincronização", `Não foi possível sincronizar: ${res.error}. Redirecionando para cabazes offline.`);
+        const errMsg = res.error || resLivre.error || "Erro desconhecido";
+        Alert.alert("Sincronização", `Não foi possível sincronizar: ${errMsg}. Redirecionando para cabazes offline.`);
       }
     } catch (e) {
       console.error(e);

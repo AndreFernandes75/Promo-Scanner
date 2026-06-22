@@ -20,7 +20,7 @@ import { useLocalSearchParams } from "expo-router/build/hooks";
 import { useFormScan } from "../hooks/useFormScan";
 import { apiFetch } from "../services/api";
 import { getSelectedWeek, getSelectedInsignia, getSelectedLoja, getSelectedCategory, getSelectedCabazType } from "../storage/selectionService";
-import { saveCollectionLocally, getPendingCollections, cacheProducts, getCachedProducts } from "../storage/offlineService";
+import { saveCollectionLocally, getPendingCollections, cacheProducts, getCachedProducts, saveShoppingLivreLocally } from "../storage/offlineService";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export default function NewProduct() {
@@ -172,35 +172,62 @@ export default function NewProduct() {
         ? `Prateleira: ${regPrice.toFixed(2)}€ | Promoção: ${promoPrice.toFixed(2)}€`
         : `Prateleira: ${regPrice.toFixed(2)}€`;
 
+      const cabazType = await getSelectedCabazType();
+
       const saveAction = async () => {
         // Generate a temporary ID for offline tracking
         const tempId = -Date.now();
         const newProductWithId = { ...newProductData, id: tempId };
 
-        // 1. Save locally offline
-        await saveCollectionLocally(newProductWithId);
+        if (cabazType === "livre") {
+          // 1. Save locally offline for Shopping Livre
+          await saveShoppingLivreLocally(newProductWithId);
 
-        // 2. Attempt immediately to post to backend
-        try {
-          const res = await apiFetch("/api/cabaz", {
-            method: "POST",
-            body: JSON.stringify(newProductData),
-          });
+          // 2. Attempt immediately to post to backend
+          try {
+            const res = await apiFetch("/api/shopping-livre", {
+              method: "POST",
+              body: JSON.stringify(newProductData),
+            });
 
-          if (res.ok) {
-            const savedProduct = await res.json();
-            // Remove temporary from sync pending
-            const pending = await getPendingCollections();
-            delete pending[tempId];
-            await AsyncStorage.setItem("pending_sync_collections", JSON.stringify(pending));
-
-            // Add to local cache list
-            const cached = (await getCachedProducts(week, insignia, loja)) || [];
-            cached.push(savedProduct);
-            await cacheProducts(week, insignia, loja, cached);
+            if (res.ok) {
+              // Successfully sent to backend. Filter it out of pending_sync_shopping_livre
+              const pendingStr = await AsyncStorage.getItem("pending_sync_shopping_livre");
+              if (pendingStr) {
+                const pending = JSON.parse(pendingStr);
+                const updatedPending = pending.filter((item: any) => item.id !== tempId);
+                await AsyncStorage.setItem("pending_sync_shopping_livre", JSON.stringify(updatedPending));
+              }
+            }
+          } catch (e) {
+            console.log("New Shopping Livre product saved offline, sync later:", e);
           }
-        } catch (e) {
-          console.log("New product saved offline, sync later:", e);
+        } else {
+          // 1. Save locally offline
+          await saveCollectionLocally(newProductWithId);
+
+          // 2. Attempt immediately to post to backend
+          try {
+            const res = await apiFetch("/api/cabaz", {
+              method: "POST",
+              body: JSON.stringify(newProductData),
+            });
+
+            if (res.ok) {
+              const savedProduct = await res.json();
+              // Remove temporary from sync pending
+              const pending = await getPendingCollections();
+              delete pending[tempId];
+              await AsyncStorage.setItem("pending_sync_collections", JSON.stringify(pending));
+
+              // Add to local cache list
+              const cached = (await getCachedProducts(week, insignia, loja)) || [];
+              cached.push(savedProduct);
+              await cacheProducts(week, insignia, loja, cached);
+            }
+          } catch (e) {
+            console.log("New product saved offline, sync later:", e);
+          }
         }
 
         if (Platform.OS === "web") {

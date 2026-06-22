@@ -36,7 +36,7 @@ public class UserInfoController {
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
-        UserInfo response = new UserInfo(user.getUsername(), user.getEmail());
+        UserInfo response = new UserInfo(user.getUsername(), user.getEmail(), user.getRole());
         return ResponseEntity.ok(response);
     }
 }
