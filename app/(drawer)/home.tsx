@@ -384,10 +384,7 @@ export default function Home() {
                   fontWeight: "bold",
                   marginTop: 6,
                 }}
-              >
-                {progress >= 100 
-                  ? "Parabéns! Completou 100% da recolha desta semana! 🏆🎉" 
-                  : `${100 - progress}% para completar. Força, está quase! 💪🚀`}
+              >{100 - progress}% para completar
               </Text>
               <View
                 style={{
