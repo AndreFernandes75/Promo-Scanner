@@ -46,18 +46,27 @@ public class AuthController {
 
     @PostMapping("/register")
     public ResponseEntity<String> register(@RequestBody RegisterRequest request) {
+        String username = request.getUsername() != null ? request.getUsername().trim() : "";
+        String email = request.getEmail() != null ? request.getEmail().trim().toLowerCase() : "";
 
-        if (userRepository.findByUsername(request.getUsername()).isPresent()) {
+        if (username.isEmpty()) {
+            return ResponseEntity.badRequest().body("Username cannot be empty");
+        }
+        if (email.isEmpty()) {
+            return ResponseEntity.badRequest().body("Email cannot be empty");
+        }
+
+        if (userRepository.findByUsername(username).isPresent()) {
             return ResponseEntity.badRequest().body("Username already exists");
         }
 
-        if (userRepository.findByEmail(request.getEmail()).isPresent()) {
+        if (userRepository.findByEmail(email).isPresent()) {
             return ResponseEntity.badRequest().body("Email already exists");
         }
 
         User user = new User();
-        user.setUsername(request.getUsername());
-        user.setEmail(request.getEmail());
+        user.setUsername(username);
+        user.setEmail(email);
         user.setPassword(passwordEncoder.encode(request.getPassword()));
         user.setRole("Shopper");
 
@@ -90,7 +99,7 @@ public class AuthController {
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
-        UserInfo response = new UserInfo(user.getUsername(), user.getEmail());
+        UserInfo response = new UserInfo(user.getUsername(), user.getEmail(), user.getRole());
         return ResponseEntity.ok(response);
     }
 

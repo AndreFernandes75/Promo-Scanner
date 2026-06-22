@@ -111,3 +111,81 @@ const updateCachedProductStatus = async (id, recolhido, details) => {
     console.error("Error updating cached status:", e);
   }
 };
+
+const PENDING_SHOPPING_LIVRE_KEY = "pending_sync_shopping_livre";
+const SHOPPING_LIVRE_COLLECTIONS_KEY = "shopping_livre_collections";
+
+// Get active local Shopping Livre collections
+export const getShoppingLivreLocally = async () => {
+  try {
+    const data = await AsyncStorage.getItem(SHOPPING_LIVRE_COLLECTIONS_KEY);
+    return data ? JSON.parse(data) : [];
+  } catch (e) {
+    console.error("Error getting local shopping livre collections:", e);
+    return [];
+  }
+};
+
+// Save a Shopping Livre collection locally
+export const saveShoppingLivreLocally = async (item) => {
+  try {
+    // 1. Update active local list
+    const currentList = await getShoppingLivreLocally();
+    currentList.unshift(item); // Add newest first
+    await AsyncStorage.setItem(SHOPPING_LIVRE_COLLECTIONS_KEY, JSON.stringify(currentList));
+
+    // 2. Add to pending sync list
+    const pendingData = await AsyncStorage.getItem(PENDING_SHOPPING_LIVRE_KEY);
+    const pending = pendingData ? JSON.parse(pendingData) : [];
+    pending.push(item);
+    await AsyncStorage.setItem(PENDING_SHOPPING_LIVRE_KEY, JSON.stringify(pending));
+  } catch (e) {
+    console.error("Error saving shopping livre collection locally:", e);
+  }
+};
+
+// Clear active local Shopping Livre session
+export const clearShoppingLivreLocally = async () => {
+  try {
+    await AsyncStorage.removeItem(SHOPPING_LIVRE_COLLECTIONS_KEY);
+    await AsyncStorage.removeItem(PENDING_SHOPPING_LIVRE_KEY);
+  } catch (e) {
+    console.error("Error clearing local shopping livre collections:", e);
+  }
+};
+
+// Get pending sync collections for Shopping Livre
+export const getPendingShoppingLivre = async () => {
+  try {
+    const data = await AsyncStorage.getItem(PENDING_SHOPPING_LIVRE_KEY);
+    return data ? JSON.parse(data) : [];
+  } catch (e) {
+    console.error("Error getting pending shopping livre:", e);
+    return [];
+  }
+};
+
+// Sync pending Shopping Livre collections
+export const syncPendingShoppingLivre = async () => {
+  try {
+    const items = await getPendingShoppingLivre();
+    if (items.length === 0) {
+      return { success: true, count: 0 };
+    }
+
+    const response = await apiFetch("/api/shopping-livre/bulk", {
+      method: "POST",
+      body: JSON.stringify(items),
+    });
+
+    if (response.ok) {
+      await AsyncStorage.removeItem(PENDING_SHOPPING_LIVRE_KEY);
+      return { success: true, count: items.length };
+    } else {
+      throw new Error("Failed to sync Shopping Livre collections to server");
+    }
+  } catch (e) {
+    console.error("Shopping Livre sync error:", e);
+    return { success: false, error: e.message };
+  }
+};

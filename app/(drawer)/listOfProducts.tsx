@@ -2,51 +2,76 @@ import { COLORS, FONT_SIZE, GLOBAL_STYLES } from "@/styles/styles";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useCallback, useState } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { TouchableOpacity, View, Image, Text, FlatList, ActivityIndicator } from "react-native";
+import { TouchableOpacity, View, Image, Text, FlatList, ActivityIndicator, Alert, Platform } from "react-native";
 import { DrawerActions, useNavigation, useFocusEffect } from "@react-navigation/native";
-import { router, useLocalSearchParams } from "expo-router";
+import { router } from "expo-router";
 import { apiFetch } from "../services/api";
-import { getSelectedWeek, getSelectedInsignia, getSelectedLoja, getSelectedCategory } from "../storage/selectionService";
-import { getCachedProducts, cacheProducts } from "../storage/offlineService";
+import { getSelectedWeek, getSelectedInsignia, getSelectedLoja, getSelectedCategory, getSelectedCabazType } from "../storage/selectionService";
+import { getCachedProducts, cacheProducts, getShoppingLivreLocally, clearShoppingLivreLocally } from "../storage/offlineService";
 
 export default function ListOfProducts() {
   const [products, setProducts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [cabazType, setCabazType] = useState<string>("semanal");
   const navigation = useNavigation();
 
   useFocusEffect(
     useCallback(() => {
       const fetchProducts = async () => {
         try {
+          const type = await getSelectedCabazType();
+          setCabazType(type || "semanal");
+
           const week = await getSelectedWeek();
           const insignia = await getSelectedInsignia();
           const loja = await getSelectedLoja();
-          const category = await getSelectedCategory();
 
           if (!week || !insignia || !loja) {
             setLoading(false);
             return;
           }
 
-          // 1. Try to load from offline cache first (since we downloaded them in CategoriesPage)
-          let articles = await getCachedProducts(week, insignia, loja);
+          if (type === "livre") {
+            // --- SHOPPING LIVRE MODE ---
+            // 1. Try to load local Shopping Livre collections
+            let activeCollections = await getShoppingLivreLocally();
 
-          // 2. If not cached, fetch from server
-          if (!articles) {
-            const res = await apiFetch(`/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&size=2000`);
-            if (res.ok) {
-              const data = await res.json();
-              articles = data.content || [];
-              await cacheProducts(week, insignia, loja, articles);
+            // 2. Fetch fresh from server
+            try {
+              const res = await apiFetch("/api/shopping-livre");
+              if (res.ok) {
+                activeCollections = await res.json();
+                // Cache locally
+                const AsyncStorage = (await import("@react-native-async-storage/async-storage")).default;
+                await AsyncStorage.setItem("shopping_livre_collections", JSON.stringify(activeCollections));
+              }
+            } catch (err) {
+              console.log("Offline or error fetching Shopping Livre:", err);
             }
-          }
+            setProducts(activeCollections);
+          } else {
+            // --- CABAZ SEMANAL MODE ---
+            const category = await getSelectedCategory();
+            // 1. Try to load from offline cache first
+            let articles = await getCachedProducts(week, insignia, loja);
 
-          if (articles) {
-            // 3. Filter by category if one is selected
-            if (category) {
-              articles = articles.filter((item: any) => item.descricaoCategoria === category);
+            // 2. If not cached, fetch from server
+            if (!articles) {
+              const res = await apiFetch(`/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&size=2000`);
+              if (res.ok) {
+                const data = await res.json();
+                articles = data.content || [];
+                await cacheProducts(week, insignia, loja, articles);
+              }
             }
-            setProducts(articles);
+
+            if (articles) {
+              // 3. Filter by category if one is selected
+              if (category) {
+                articles = articles.filter((item: any) => item.descricaoCategoria === category);
+              }
+              setProducts(articles);
+            }
           }
         } catch (e) {
           console.error("Error fetching products:", e);
@@ -59,13 +84,67 @@ export default function ListOfProducts() {
   );
 
   const handleProductSelect = (product: any) => {
-    router.replace(`/formScan?id=${product.id}&name=${encodeURIComponent(product.descricaoArtigo)}`);
+    if (cabazType === "livre") {
+      // In Shopping Livre, tapping a product in the session list can view/edit it
+      router.replace(`/newProduct?id=${product.id}&ean=${product.ean}`);
+    } else {
+      router.replace(`/formScan?id=${product.id}&name=${encodeURIComponent(product.descricaoArtigo)}`);
+    }
   };
 
+  const handleCompleteLivre = async () => {
+    const count = products.length;
+    const completeAction = async () => {
+      setLoading(true);
+      try {
+        await clearShoppingLivreLocally();
+        const res = await apiFetch("/api/shopping-livre/completar", { method: "POST" });
+        if (res.ok) {
+          const data = await res.json();
+          const finalCount = data.count || count;
+          if (Platform.OS === "web") {
+            alert(`Recolha concluída com sucesso! Total de itens levantados: ${finalCount}`);
+          } else {
+            Alert.alert("Sucesso", `Recolha concluída com sucesso! Total de itens levantados: ${finalCount}`);
+          }
+        } else {
+          throw new Error("Failed to complete on server");
+        }
+      } catch (e) {
+        console.log("Completed offline:", e);
+        if (Platform.OS === "web") {
+          alert(`Recolha concluída offline! Total de itens levantados: ${count}`);
+        } else {
+          Alert.alert("Sucesso", `Recolha concluída offline! Total de itens levantados: ${count}`);
+        }
+      } finally {
+        setLoading(false);
+      }
+      router.replace("/(drawer)/home");
+    };
+
+    if (Platform.OS === "web") {
+      const confirm = window.confirm(`Deseja finalizar esta sessão de Shopping Livre?\nTotal de itens levantados: ${count}`);
+      if (confirm) {
+        await completeAction();
+      }
+    } else {
+      Alert.alert(
+        "Finalizar Recolha",
+        `Deseja finalizar esta sessão de Shopping Livre?\nTotal de itens levantados: ${count}`,
+        [
+          { text: "Cancelar", style: "cancel" },
+          { text: "Finalizar", onPress: completeAction }
+        ]
+      );
+    }
+  };
+
+  // Stats for Cabaz Semanal
   const totalItems = products.length;
   const collectedItems = products.filter((item: any) => item.recolhido).length;
   const itemsLeft = totalItems - collectedItems;
-  const displayProducts = products.filter((item: any) => !item.recolhido);
+  const displayProducts = cabazType === "livre" ? products : products.filter((item: any) => !item.recolhido);
 
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.white }}>
@@ -79,11 +158,15 @@ export default function ListOfProducts() {
           <TouchableOpacity
             style={GLOBAL_STYLES.menuIcon}
             onPress={async () => {
-              const category = await getSelectedCategory();
-              if (category) {
-                router.replace("/(drawer)/categoriesPage");
+              if (cabazType === "livre") {
+                router.replace("/(drawer)/locationPage");
               } else {
-                router.replace("/(drawer)/scanOptions");
+                const category = await getSelectedCategory();
+                if (category) {
+                  router.replace("/(drawer)/categoriesPage");
+                } else {
+                  router.replace("/(drawer)/scanOptions");
+                }
               }
             }}
           >
@@ -101,89 +184,153 @@ export default function ListOfProducts() {
             />
           </View>
 
-          <View style={GLOBAL_STYLES.rightPlaceholderNavbar} />
+          <TouchableOpacity
+            style={{ width: 50, justifyContent: "center", alignItems: "flex-end" }}
+            onPress={() => navigation.dispatch(DrawerActions.openDrawer())}
+          >
+            <Ionicons
+              name="menu"
+              size={FONT_SIZE.xxlarge}
+              color={COLORS.white}
+            />
+          </TouchableOpacity>
         </View>
       </SafeAreaView>
 
       <View style={GLOBAL_STYLES.viewTitleListOfProducts}>
         <Text style={GLOBAL_STYLES.textTitleListOfProducts}>
-          LISTA DE PRODUTOS
+          {cabazType === "livre" ? "RECOLHA LIVRE" : "LISTA DE PRODUTOS"}
         </Text>
       </View>
 
-      <View style={{ paddingHorizontal: 20, paddingVertical: 10, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-        <Text style={{ fontSize: FONT_SIZE.medium, fontWeight: "bold", color: COLORS.gray }}>
-          Itens por levantar: {itemsLeft} de {totalItems}
-        </Text>
-      </View>
-      <View style={{ height: 8, backgroundColor: "#E0E0E0", borderRadius: 4, marginHorizontal: 20, marginBottom: 15, overflow: "hidden" }}>
-        <View style={{ height: "100%", width: `${totalItems > 0 ? (collectedItems / totalItems) * 100 : 0}%`, backgroundColor: COLORS.secondary }} />
-      </View>
+      {cabazType === "livre" ? (
+        <View style={{ paddingHorizontal: 20, paddingVertical: 15 }}>
+          <Text style={{ fontSize: FONT_SIZE.medium, fontWeight: "bold", color: COLORS.gray, textAlign: "center" }}>
+            Artigos levantados nesta sessão: {products.length}
+          </Text>
+          <TouchableOpacity
+            style={[
+              GLOBAL_STYLES.button,
+              { alignSelf: "center", width: "100%", height: 50, marginTop: 15, flexDirection: "row", justifyContent: "center", alignItems: "center" }
+            ]}
+            onPress={() => router.push("/(drawer)/newProduct")}
+          >
+            <Ionicons name="scan-outline" size={24} color={COLORS.white} style={{ marginRight: 10 }} />
+            <Text style={GLOBAL_STYLES.buttonText}>ADICIONAR PRODUTO (SCAN)</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <>
+          <View style={{ paddingHorizontal: 20, paddingVertical: 10, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+            <Text style={{ fontSize: FONT_SIZE.medium, fontWeight: "bold", color: COLORS.gray }}>
+              Itens por levantar: {itemsLeft} de {totalItems}
+            </Text>
+          </View>
+          <View style={{ height: 8, backgroundColor: "#E0E0E0", borderRadius: 4, marginHorizontal: 20, marginBottom: 15, overflow: "hidden" }}>
+            <View style={{ height: "100%", width: `${totalItems > 0 ? (collectedItems / totalItems) * 100 : 0}%`, backgroundColor: COLORS.secondary }} />
+          </View>
+        </>
+      )}
 
       {loading ? (
         <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
           <ActivityIndicator size="large" color={COLORS.primary} />
         </View>
       ) : (
-        <FlatList
-          data={displayProducts}
-          keyExtractor={(item, index) => index.toString()}
-          contentContainerStyle={{ padding: 16 }}
-          renderItem={({ item }) => (
-            <TouchableOpacity
-              style={[
-                GLOBAL_STYLES.card2,
-                {
-                  flexDirection: "row",
-                  justifyContent: "space-between",
-                  paddingHorizontal: 20,
-                  height: "auto",
-                  minHeight: 80,
-                  paddingVertical: 12,
-                }
-              ]}
-              onPress={() => handleProductSelect(item)}
-            >
-              <View style={{ flex: 1, marginRight: 10 }}>
-                <Text
-                  style={{
-                    color: item.recolhido ? COLORS.gray : COLORS.black,
-                    fontSize: FONT_SIZE.medium,
-                    fontWeight: "600",
-                  }}
-                >
-                  {item.descricaoArtigo}
-                </Text>
-                {item.descricaoArtigoConcorrente && (
+        <View style={{ flex: 1 }}>
+          <FlatList
+            data={displayProducts}
+            keyExtractor={(item, index) => index.toString()}
+            contentContainerStyle={{ padding: 16, paddingBottom: 100 }}
+            renderItem={({ item }) => (
+              <TouchableOpacity
+                style={[
+                  GLOBAL_STYLES.card2,
+                  {
+                    flexDirection: "row",
+                    justifyContent: "space-between",
+                    paddingHorizontal: 20,
+                    height: "auto",
+                    minHeight: 80,
+                    paddingVertical: 12,
+                  }
+                ]}
+                onPress={() => handleProductSelect(item)}
+              >
+                <View style={{ flex: 1, marginRight: 10 }}>
                   <Text
                     style={{
-                      color: COLORS.gray,
-                      fontSize: FONT_SIZE.small,
-                      marginTop: 4,
+                      color: item.recolhido ? COLORS.gray : COLORS.black,
+                      fontSize: FONT_SIZE.medium,
+                      fontWeight: "600",
                     }}
                   >
-                    {item.descricaoArtigoConcorrente}
+                    {item.descricaoArtigo}
                   </Text>
+                  {item.descricaoArtigoConcorrente && (
+                    <Text
+                      style={{
+                        color: COLORS.gray,
+                        fontSize: FONT_SIZE.small,
+                        marginTop: 4,
+                      }}
+                    >
+                      {item.descricaoArtigoConcorrente}
+                    </Text>
+                  )}
+                  {cabazType === "livre" && item.precoRegular && (
+                    <Text
+                      style={{
+                        color: COLORS.primary,
+                        fontSize: FONT_SIZE.small,
+                        fontWeight: "bold",
+                        marginTop: 4,
+                      }}
+                    >
+                      Preço: {Number(item.precoRegular).toFixed(2)}€ {item.temPromocao ? `| Promo: ${Number(item.precoPromocao).toFixed(2)}€` : ""}
+                    </Text>
+                  )}
+                </View>
+                {cabazType === "livre" ? (
+                  <Ionicons
+                    name="checkmark-circle"
+                    size={28}
+                    color={COLORS.secondary}
+                    style={{ alignSelf: "center" }}
+                  />
+                ) : item.recolhido ? (
+                  <Ionicons
+                    name="checkmark-circle"
+                    size={28}
+                    color={COLORS.secondary}
+                    style={{ alignSelf: "center" }}
+                  />
+                ) : (
+                  <Ionicons
+                    name="ellipse-outline"
+                    size={28}
+                    color={COLORS.primary}
+                    style={{ alignSelf: "center" }}
+                  />
                 )}
-              </View>
-              {item.recolhido ? (
-                <Ionicons
-                  name="checkmark-circle"
-                  size={28}
-                  color={COLORS.secondary}
-                  style={{ alignSelf: "center" }}
-                />
-              ) : (
-                <Ionicons
-                  name="ellipse-outline"
-                  size={28}
-                  color={COLORS.primary}
-                  style={{ alignSelf: "center" }}
-                />
-              )}
-            </TouchableOpacity>
+              </TouchableOpacity>
+            )}
+          />
+          
+          {cabazType === "livre" && products.length > 0 && (
+            <View style={{ position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: COLORS.white, paddingVertical: 10, borderTopWidth: 1, borderTopColor: "#EEE" }}>
+              <TouchableOpacity
+                style={[
+                  GLOBAL_STYLES.button,
+                  { alignSelf: "center", width: "90%", height: 55, backgroundColor: COLORS.primary }
+                ]}
+                onPress={handleCompleteLivre}
+              >
+                <Text style={GLOBAL_STYLES.buttonText}>COMPLETAR RECOLHA</Text>
+              </TouchableOpacity>
+            </View>
           )}
-        />
+        </View>
       )}
     </View>
   );

@@ -12,6 +12,8 @@ CREATE TABLE users (
     reset_code_expiry TIMESTAMP
 );
 
+
+
 CREATE TABLE cabaz_semanal (
     id SERIAL PRIMARY KEY,
     semana VARCHAR(20) NOT NULL,
@@ -52,10 +54,31 @@ CREATE TABLE cabaz_semanal (
     quantidade_liquida VARCHAR(100)
 );
 
+CREATE TABLE shopping_livre_recolha (
+    id SERIAL PRIMARY KEY,
+    user_id INT REFERENCES users(id) ON DELETE CASCADE,
+    ean VARCHAR(100),
+    descricao_artigo VARCHAR(255) NOT NULL,
+    preco_regular NUMERIC(10,2),
+    preco_promocao NUMERIC(10,2),
+    tem_promocao BOOLEAN DEFAULT FALSE,
+    tipo_marca VARCHAR(100),
+    conteudo_liquido VARCHAR(100),
+    umv VARCHAR(50),
+    observacoes TEXT,
+    quantidade_liquida VARCHAR(100),
+    data_recolha TIMESTAMP NOT NULL,
+    loja VARCHAR(100),
+    insignia VARCHAR(100),
+    semana VARCHAR(20),
+    finalizado BOOLEAN DEFAULT FALSE
+);
+
 -- Performance Indexes
 CREATE INDEX idx_cabaz_semanal_lookup ON cabaz_semanal (semana, insignia, loja);
 CREATE INDEX idx_cabaz_semanal_recolhido ON cabaz_semanal (recolhido);
 CREATE INDEX idx_cabaz_semanal_ean ON cabaz_semanal (ean);
+CREATE INDEX idx_shopping_livre_recolha_lookup ON shopping_livre_recolha (user_id, finalizado);
 
 -- Initial User (username: admin, password: admin123)
 INSERT INTO users (username, password, email, role) VALUES
