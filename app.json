@@ -20,7 +20,8 @@
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
-      "package": "com.levelsource.PromoScanner"
+      "package": "com.levelsource.PromoScanner",
+      "usesCleartextTraffic": true
     },
     "web": {
       "output": "static",
