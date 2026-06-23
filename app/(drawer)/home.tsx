@@ -113,10 +113,10 @@ export default function Home() {
             localChart = JSON.parse(cachedDailyStr);
           }
 
-          // Use the cached stats directly because they are already offline-adjusted and kept in sync
-          setStats(localStats);
-          const progressVal = localStats.total > 0 ? Math.round((localStats.collected / localStats.total) * 100) : 0;
-          setProgress(progressVal);
+          // Apply pending local collections to cached stats
+          const adjusted = await adjustStatsWithPending(localStats, weekStr);
+          setStats(adjusted.stats);
+          setProgress(adjusted.progress);
           if (localChart.length > 0) {
             setChartData(localChart);
           }
@@ -129,11 +129,9 @@ export default function Home() {
           const resStats = await apiFetch(`/api/cabaz/progresso?semana=${encodeURIComponent(weekStr)}`);
           if (resStats.ok) {
             const data = await resStats.json();
+            await AsyncStorage.setItem(cacheKey, JSON.stringify(data));
             
-            // Adjust server stats with pending items before caching/displaying to avoid reverts
             const adjusted = await adjustStatsWithPending({ total: data.total, collected: data.collected }, weekStr);
-            await AsyncStorage.setItem(cacheKey, JSON.stringify(adjusted.stats));
-            
             setStats(adjusted.stats);
             setProgress(adjusted.progress);
           }
@@ -248,7 +246,7 @@ export default function Home() {
 
           <View style={GLOBAL_STYLES.logoNavbarContainer}>
             <Image
-              source={require("@/assets/images/promo_scanner.jpg")}
+              source={require("@/assets/images/promo_scanner.png")}
               style={GLOBAL_STYLES.logoNavbar}
             />
           </View>
@@ -366,6 +364,44 @@ export default function Home() {
               >
                 {stats.total}
               </Text>
+            </View>
+          </View>
+          <View style={GLOBAL_STYLES.card}>
+            <View style={{ padding: 8 }}>
+              <Text
+                style={{
+                  color: COLORS.gray,
+                  fontSize: FONT_SIZE.large,
+                  fontWeight: "bold",
+                }}
+              >
+                Progresso
+              </Text>
+              <Text
+                style={{
+                  color: COLORS.darkPrimary,
+                  fontSize: FONT_SIZE.medium,
+                  fontWeight: "bold",
+                  marginTop: 6,
+                }}
+              >
+                {progress >= 100 
+                  ? "Parabéns! Completou 100% da recolha desta semana! 🏆🎉" 
+                  : `${100 - progress}% para completar. Força, está quase! 💪🚀`}
+              </Text>
+              <View
+                style={{
+                  height: 30,
+                  backgroundColor: "#e0e0e0",
+                  borderRadius: 6,
+                  overflow: "hidden",
+                  marginTop: 16,
+                }}
+              >
+                <View
+                  style={[GLOBAL_STYLES.progressBar, { width: `${progress}%` }]}
+                />
+              </View>
             </View>
           </View>
           <View>

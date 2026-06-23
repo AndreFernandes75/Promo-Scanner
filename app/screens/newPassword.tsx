@@ -40,18 +40,18 @@ export default function NewPassword() {
   return (
     <View style={GLOBAL_STYLES.container}>
       <Image
-        source={require("@/assets/images/background_login.jpg")}
+        source={require("@/assets/images/background_login.png")}
         style={GLOBAL_STYLES.backgroundLoginPage}
       />
       <View>
         <Image
-          source={require("@/assets/images/banner_login.jpg")}
+          source={require("@/assets/images/banner_login.png")}
           style={GLOBAL_STYLES.bannerLoginPage}
         />
       </View>
 
       <Image
-        source={require("@/assets/images/pingo_doce_transparent.jpg")}
+        source={require("@/assets/images/pingo_doce_transparent.png")}
         style={{
           width: "70%",
           height: "10%",
@@ -60,7 +60,7 @@ export default function NewPassword() {
         }}
       ></Image>
       <Image
-        source={require("@/assets/images/promo_scanner.jpg")}
+        source={require("@/assets/images/promo_scanner.png")}
         style={{
           width: "47%",
           height: "4%",
@@ -224,7 +224,7 @@ export default function NewPassword() {
         <View style={GLOBAL_STYLES.poweredByView}>
           <Text style={GLOBAL_STYLES.poweredByText}>POWERED BY</Text>
           <Image
-            source={require("@/assets/images/level_source.jpg")}
+            source={require("@/assets/images/level_source.png")}
             style={GLOBAL_STYLES.poweredByLogo}
           ></Image>
         </View>

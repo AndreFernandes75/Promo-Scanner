@@ -93,7 +93,7 @@ export default function LocationPage() {
 
           <View style={GLOBAL_STYLES.logoNavbarContainer}>
             <Image
-              source={require("@/assets/images/promo_scanner.jpg")}
+              source={require("@/assets/images/promo_scanner.png")}
               style={GLOBAL_STYLES.logoNavbar}
             />
           </View>

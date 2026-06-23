@@ -151,7 +151,7 @@ export default function CustomDrawerContent(
         <View style={GLOBAL_STYLES.poweredByView}>
           <Text style={GLOBAL_STYLES.poweredByText}>POWERED BY</Text>
           <Image
-            source={require("@/assets/images/level_source.jpg")}
+            source={require("@/assets/images/level_source.png")}
             style={GLOBAL_STYLES.poweredByLogo}
           ></Image>
         </View>
