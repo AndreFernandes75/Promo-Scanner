@@ -1,3 +1,4 @@
+import { getResolvedBaseUrl } from "@/app/config/config";
 import React, { useState } from 'react';
 import {
   StyleSheet,
@@ -18,7 +19,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
 const BG = require('../assets/images/login_bg.png');
 
-const API_BASE = Platform.OS === 'android' ? 'http://10.0.2.2:8080' : 'http://localhost:8080';
+const API_BASE = getResolvedBaseUrl();
 
 export default function RegisterScreen() {
   const router = useRouter();

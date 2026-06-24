@@ -1,3 +1,4 @@
+import { getResolvedBaseUrl } from "@/app/config/config";
 import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
@@ -14,7 +15,7 @@ import {
 import { useRouter } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
-const API_BASE = Platform.OS === 'android' ? 'http://10.0.2.2:8080' : 'http://localhost:8080';
+const API_BASE = getResolvedBaseUrl();
 
 // Pingo Doce stores – will be replaced by API data
 const FALLBACK_STORES = [

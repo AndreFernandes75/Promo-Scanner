@@ -1,3 +1,4 @@
+import { getResolvedBaseUrl } from "@/app/config/config";
 import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
@@ -16,7 +17,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const BG = require('../assets/images/login_bg.png');
-const API_BASE = Platform.OS === 'android' ? 'http://10.0.2.2:8080' : 'http://localhost:8080';
+const API_BASE = getResolvedBaseUrl();
 
 export default function InsigniaSelectScreen() {
   const router = useRouter();

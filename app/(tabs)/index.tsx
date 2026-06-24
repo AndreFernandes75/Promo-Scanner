@@ -1,3 +1,4 @@
+import { getResolvedBaseUrl } from "@/app/config/config";
 import React, { useState, useEffect, useRef } from 'react';
 import {
   StyleSheet,
@@ -129,7 +130,7 @@ export default function HomeScreen() {
 
   const loadArticles = async (week: string, chosenInsignia: string, chosenStore: string) => {
     setLoading(true);
-    const apiBaseUrl = Platform.OS === 'android' ? 'http://10.0.2.2:8080' : 'http://localhost:8080';
+    const apiBaseUrl = getResolvedBaseUrl();
     try {
       const url = `${apiBaseUrl}/api/cabaz/search?semana=${week}&insignia=${encodeURIComponent(
         chosenInsignia
@@ -209,7 +210,7 @@ export default function HomeScreen() {
     }
 
     triggerHaptic('success');
-    const apiBaseUrl = Platform.OS === 'android' ? 'http://10.0.2.2:8080' : 'http://localhost:8080';
+    const apiBaseUrl = getResolvedBaseUrl();
 
     const updatedArticle: Article = {
       ...activeArticle,
