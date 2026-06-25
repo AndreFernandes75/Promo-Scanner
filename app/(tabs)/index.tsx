@@ -210,7 +210,7 @@ export default function HomeScreen() {
     }
 
     triggerHaptic('success');
-    const apiBaseUrl = getBaseUrl();
+    const apiBaseUrl = API_BASE_URL_LOCAL;
 
     const updatedArticle: Article = {
       ...activeArticle,
