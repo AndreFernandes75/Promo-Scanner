@@ -23,8 +23,7 @@ const getBaseUrl = () => {
     return "http://192.168.1.71:8080";
   }
   // Production VM IP (bypasses Cloudflare bot challenges)
-  return "http://46.101.216.233";
+  return "http://165.227.173.57:8080";
 };
 
 export const API_BASE_URL_LOCAL = getBaseUrl();
-export const API_BASE_URL_MOBILE = getBaseUrl();

@@ -87,12 +87,12 @@ export const GLOBAL_STYLES = StyleSheet.create({
     fontSize: FONT_SIZE.small,
     fontWeight: "bold",
     marginRight: 5,
-    marginTop: 5,
+    
   },
   poweredByLogo: {
     alignSelf: "center",
-    width: 30,
-    height: 30,
+    width: 90,
+    height: 80,
   },
   navbar: {
     flexDirection: "row",

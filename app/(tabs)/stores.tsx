@@ -1,4 +1,4 @@
-import { getResolvedBaseUrl } from "@/app/config/config";
+import { API_BASE_URL_LOCAL } from "@/app/config/config";
 import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
@@ -15,7 +15,7 @@ import {
 import { useRouter } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
-const API_BASE = getResolvedBaseUrl();
+const API_BASE = API_BASE_URL_LOCAL;
 
 // Pingo Doce stores – will be replaced by API data
 const FALLBACK_STORES = [

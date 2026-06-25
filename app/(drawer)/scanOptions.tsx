@@ -37,7 +37,20 @@ export default function ScanOptions() {
             />
           </View>
 
-          <View style={GLOBAL_STYLES.rightPlaceholderNavbar} />
+          <TouchableOpacity
+            style={{
+              width: 50,
+              justifyContent: "center",
+              alignItems: "flex-end",
+            }}
+            onPress={() => navigation.dispatch(DrawerActions.openDrawer())}
+          >
+            <Ionicons
+              name="menu"
+              size={FONT_SIZE.xxlarge}
+              color={COLORS.white}
+            />
+          </TouchableOpacity>
         </View>
       </SafeAreaView>
 

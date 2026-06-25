@@ -3,11 +3,12 @@ import { GLOBAL_STYLES, COLORS, FONT_SIZE } from "../styles/styles";
 import { router } from "expo-router";
 import { Image, TextInput, Text, View, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect } from "react";
 import { useNavigation } from "expo-router";
 import { NavigationProp } from "@react-navigation/native";
 import { RootStackParamList } from "../types/types";
 import { login } from "./services/authService";
+import { Animated, Easing } from "react-native";
 import { getToken, saveToken } from "./storage/authService";
 
 type LoginScreenNavigationProp = NavigationProp<RootStackParamList, "login">;
@@ -17,19 +18,61 @@ export default function Login() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
   const navigation = useNavigation<LoginScreenNavigationProp>();
   const inputRef = useRef<TextInput>(null);
+  const spinValue = useRef(new Animated.Value(0)).current;
+  const spin = spinValue.interpolate({
+    inputRange: [0, 1],
+    outputRange: ["0deg", "360deg"],
+  });
+
+  const startSpin = () => {
+    spinValue.setValue(0);
+
+    Animated.loop(
+      Animated.timing(spinValue, {
+        toValue: 1,
+        duration: 1000,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      }),
+    ).start();
+  };
+
+  useEffect(() => {
+    if (loading) {
+      startSpin();
+    } else {
+      stopSpin();
+    }
+  }, [loading]);
+
+  const stopSpin = () => {
+    spinValue.stopAnimation();
+  };
 
   const handleLogin = async () => {
-    inputRef.current?.blur();
+    if (loading) return;
 
-    const token = await login(username, password);
+    try {
+      setLoading(true);
+      setError("");
 
-    if (token) {
-      await saveToken(token);
-      router.replace("/(drawer)/home");
-    } else {
-      setError("Credenciais inválidas");
+      inputRef.current?.blur();
+
+      const token = await login(username, password);
+
+      if (token) {
+        await saveToken(token);
+        router.replace("/(drawer)/home");
+      } else {
+        setError("Credenciais inválidas");
+      }
+    } catch (e) {
+      setError("Erro ao fazer login");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -114,7 +157,10 @@ export default function Login() {
             <TextInput
               placeholder="Digite a sua Palavra passe"
               placeholderTextColor={COLORS.gray}
-              style={GLOBAL_STYLES.textInputForm}
+              style={[
+                GLOBAL_STYLES.textInputForm,
+                { color: COLORS.black || "#000" },
+              ]}
               secureTextEntry={!showPassword}
               value={password}
               onChangeText={(text) => {
@@ -152,10 +198,20 @@ export default function Login() {
         </View>
 
         <TouchableOpacity
-          style={[GLOBAL_STYLES.button, { marginTop: 60 }]}
+          style={[
+            GLOBAL_STYLES.button,
+            { marginTop: 60, opacity: loading ? 0.7 : 1 },
+          ]}
           onPress={handleLogin}
+          disabled={loading}
         >
-          <Text style={GLOBAL_STYLES.buttonText}>ENTRAR</Text>
+          {loading ? (
+            <Animated.View style={{ transform: [{ rotate: spin }] }}>
+              <Ionicons name="sync" size={20} color="white" />
+            </Animated.View>
+          ) : (
+            <Text style={GLOBAL_STYLES.buttonText}>ENTRAR</Text>
+          )}
         </TouchableOpacity>
         <View
           style={{

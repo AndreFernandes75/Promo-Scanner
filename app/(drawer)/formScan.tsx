@@ -19,8 +19,17 @@ import { router } from "expo-router";
 import { useLocalSearchParams } from "expo-router/build/hooks";
 import { useFormScan } from "../hooks/useFormScan";
 import { apiFetch } from "../services/api";
-import { getSelectedWeek, getSelectedInsignia, getSelectedLoja } from "../storage/selectionService";
-import { getCachedProducts, saveCollectionLocally, getPendingCollections, updateWeeklyStatsCache } from "../storage/offlineService";
+import {
+  getSelectedWeek,
+  getSelectedInsignia,
+  getSelectedLoja,
+} from "../storage/selectionService";
+import {
+  getCachedProducts,
+  saveCollectionLocally,
+  getPendingCollections,
+  updateWeeklyStatsCache,
+} from "../storage/offlineService";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export default function FormScan() {
@@ -69,11 +78,21 @@ export default function FormScan() {
 
         if (foundProduct) {
           setProduct(foundProduct);
-          const defaultEan = foundProduct.ean || (foundProduct.codigoArtigo ? String(foundProduct.codigoArtigo) : "");
+          const defaultEan =
+            foundProduct.ean ||
+            (foundProduct.codigoArtigo
+              ? String(foundProduct.codigoArtigo)
+              : "");
           form.setcodigoEan(defaultEan);
           form.setNomeProduto(foundProduct.descricaoArtigo || "");
-          form.setPrecoPrateleira(foundProduct.precoRegular ? String(foundProduct.precoRegular) : "");
-          form.setPrecoPromocao(foundProduct.precoPromocao ? String(foundProduct.precoPromocao) : "");
+          form.setPrecoPrateleira(
+            foundProduct.precoRegular ? String(foundProduct.precoRegular) : "",
+          );
+          form.setPrecoPromocao(
+            foundProduct.precoPromocao
+              ? String(foundProduct.precoPromocao)
+              : "",
+          );
           setIsChecked(foundProduct.temPromocao || false);
           setNaoEncontrado(foundProduct.naoEncontrado || false);
           form.setTipoMarca(foundProduct.tipoMarca || "");
@@ -128,24 +147,38 @@ export default function FormScan() {
         temPromocao: false,
         observacoes: form.observacoes,
       };
-      confirmMsg = "O artigo será marcado como NÃO ENCONTRADO e removido da lista.";
+      confirmMsg =
+        "O artigo será marcado como NÃO ENCONTRADO e removido da lista.";
     } else {
-      const regPrice = form.precoPrateleira ? parseFloat(form.precoPrateleira) : 0;
-      const promoPrice = isChecked && form.precoPromocao ? parseFloat(form.precoPromocao) : 0;
+      const regPrice = form.precoPrateleira
+        ? parseFloat(form.precoPrateleira)
+        : 0;
+      const promoPrice =
+        isChecked && form.precoPromocao ? parseFloat(form.precoPromocao) : 0;
 
       if (regPrice <= 0.01) {
         if (Platform.OS === "web") {
-          alert("Preço inválido! O preço de prateleira deve ser maior que 0.01 €.");
+          alert(
+            "Preço inválido! O preço de prateleira deve ser maior que 0.01 €.",
+          );
         } else {
-          Alert.alert("Erro", "Preço inválido! O preço de prateleira deve ser maior que 0.01 €.");
+          Alert.alert(
+            "Erro",
+            "Preço inválido! O preço de prateleira deve ser maior que 0.01 €.",
+          );
         }
         return;
       }
       if (isChecked && promoPrice <= 0.01) {
         if (Platform.OS === "web") {
-          alert("Preço inválido! O preço de promoção deve ser maior que 0.01 €.");
+          alert(
+            "Preço inválido! O preço de promoção deve ser maior que 0.01 €.",
+          );
         } else {
-          Alert.alert("Erro", "Preço inválido! O preço de promoção deve ser maior que 0.01 €.");
+          Alert.alert(
+            "Erro",
+            "Preço inválido! O preço de promoção deve ser maior que 0.01 €.",
+          );
         }
         return;
       }
@@ -165,7 +198,7 @@ export default function FormScan() {
         naoEncontrado: false,
       };
 
-      const priceMsg = isChecked 
+      const priceMsg = isChecked
         ? `Prateleira: ${regPrice.toFixed(2)}€ | Promoção: ${promoPrice.toFixed(2)}€`
         : `Prateleira: ${regPrice.toFixed(2)}€`;
       confirmMsg = `Preço levantado: ${priceMsg}`;
@@ -191,7 +224,10 @@ export default function FormScan() {
           if (res.ok) {
             const pending = await getPendingCollections();
             delete pending[product.id];
-            await AsyncStorage.setItem("pending_sync_collections", JSON.stringify(pending));
+            await AsyncStorage.setItem(
+              "pending_sync_collections",
+              JSON.stringify(pending),
+            );
           }
         } catch (e) {
           console.log("Saved offline, sync will happen later:", e);
@@ -202,7 +238,10 @@ export default function FormScan() {
           const pending = await getPendingCollections();
           if (pending[product.id]) {
             delete pending[product.id];
-            await AsyncStorage.setItem("pending_sync_collections", JSON.stringify(pending));
+            await AsyncStorage.setItem(
+              "pending_sync_collections",
+              JSON.stringify(pending),
+            );
           }
         } catch (e) {
           console.log("Error cleaning pending collection:", e);
@@ -218,7 +257,9 @@ export default function FormScan() {
     };
 
     if (Platform.OS === "web") {
-      const confirmSave = window.confirm(`Deseja gravar este artigo?\n${confirmMsg}`);
+      const confirmSave = window.confirm(
+        `Deseja gravar este artigo?\n${confirmMsg}`,
+      );
       if (confirmSave) {
         await saveAction();
       }
@@ -230,9 +271,9 @@ export default function FormScan() {
           { text: "Cancelar", style: "cancel" },
           {
             text: "Gravar",
-            onPress: saveAction
-          }
-        ]
+            onPress: saveAction,
+          },
+        ],
       );
     }
   };
@@ -272,10 +313,34 @@ export default function FormScan() {
             />
           </View>
 
-          <View style={GLOBAL_STYLES.rightPlaceholderNavbar} />
+          <TouchableOpacity
+            style={{
+              width: 50,
+              justifyContent: "center",
+              alignItems: "flex-end",
+            }}
+            onPress={() => navigation.dispatch(DrawerActions.openDrawer())}
+          >
+            <Ionicons
+              name="menu"
+              size={FONT_SIZE.xxlarge}
+              color={COLORS.white}
+            />
+          </TouchableOpacity>
         </View>
       </SafeAreaView>
-      <View style={[GLOBAL_STYLES.card2, { width: "85%", height: "auto", minHeight: 80, paddingVertical: 10, paddingHorizontal: 15 }]}>
+      <View
+        style={[
+          GLOBAL_STYLES.card2,
+          {
+            width: "85%",
+            height: "auto",
+            minHeight: 80,
+            paddingVertical: 10,
+            paddingHorizontal: 15,
+          },
+        ]}
+      >
         {product ? (
           <>
             <Text
@@ -283,7 +348,7 @@ export default function FormScan() {
                 color: COLORS.black,
                 textAlign: "center",
                 fontSize: FONT_SIZE.medium,
-                fontWeight: "bold"
+                fontWeight: "bold",
               }}
             >
               {product.descricaoArtigo}
@@ -294,7 +359,7 @@ export default function FormScan() {
                   color: COLORS.gray,
                   textAlign: "center",
                   fontSize: FONT_SIZE.small,
-                  marginTop: 4
+                  marginTop: 4,
                 }}
               >
                 {product.descricaoArtigoConcorrente}
@@ -310,7 +375,8 @@ export default function FormScan() {
         keyboardShouldPersistTaps="handled"
         style={{ padding: 20, width: "95%", marginLeft: 10 }}
         contentContainerStyle={{
-          paddingBottom: keyboardVisible ? 250 : 40,
+          paddingBottom:
+            form.activePriceField !== null || keyboardVisible ? 220 : 40,
         }}
       >
         <View style={{ flexDirection: "row", width: "100%", marginTop: 20 }}>
@@ -361,11 +427,13 @@ export default function FormScan() {
               setNaoEncontrado(val);
               if (val) {
                 if (Platform.OS === "web") {
-                  alert("Atenção: O artigo será marcado como não encontrado e removido da lista de levantamentos, sem enviar preços para o servidor.");
+                  alert(
+                    "Atenção: O artigo será marcado como não encontrado e removido da lista de levantamentos, sem enviar preços para o servidor.",
+                  );
                 } else {
                   Alert.alert(
                     "Atenção",
-                    "Ao selecionar esta opção, o artigo será marcado como não encontrado e removido da lista de levantamentos, sem enviar preços para o servidor."
+                    "Ao selecionar esta opção, o artigo será marcado como não encontrado e removido da lista de levantamentos, sem enviar preços para o servidor.",
                   );
                 }
               }
@@ -380,9 +448,26 @@ export default function FormScan() {
         </View>
 
         {naoEncontrado && (
-          <View style={{ backgroundColor: "#FDF2F2", padding: 12, borderRadius: 8, marginTop: 15, borderWidth: 1, borderColor: "#F5C6CB" }}>
-            <Text style={{ color: "#D9534F", fontSize: FONT_SIZE.small, fontWeight: "600" }}>
-              ⚠️ Este artigo será marcado como não disponível/encontrado e será removido da lista. Nenhuns dados de preço serão enviados para a base de dados.
+          <View
+            style={{
+              backgroundColor: "#FDF2F2",
+              padding: 12,
+              borderRadius: 8,
+              marginTop: 15,
+              borderWidth: 1,
+              borderColor: "#F5C6CB",
+            }}
+          >
+            <Text
+              style={{
+                color: "#D9534F",
+                fontSize: FONT_SIZE.small,
+                fontWeight: "600",
+              }}
+            >
+              ⚠️ Este artigo será marcado como não disponível/encontrado e será
+              removido da lista. Nenhuns dados de preço serão enviados para a
+              base de dados.
             </Text>
           </View>
         )}
@@ -415,7 +500,11 @@ export default function FormScan() {
             </TouchableOpacity>
 
             <View
-              style={{ flexDirection: "row", alignItems: "center", marginTop: 10 }}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                marginTop: 10,
+              }}
             >
               <Text
                 style={{
@@ -484,28 +573,66 @@ export default function FormScan() {
         >
           TIPO DE MARCA
         </Text>
-        <TouchableOpacity onPress={() => setTipoMarcaDropdownOpen(!tipoMarcaDropdownOpen)}>
-          <View style={[GLOBAL_STYLES.backgroundFormTextInput, { justifyContent: "space-between", height: 50, paddingHorizontal: 15 }]}>
-            <Text style={{ fontSize: 16, color: form.tipoMarca ? COLORS.black : COLORS.gray }}>
+        <TouchableOpacity
+          onPress={() => setTipoMarcaDropdownOpen(!tipoMarcaDropdownOpen)}
+        >
+          <View
+            style={[
+              GLOBAL_STYLES.backgroundFormTextInput,
+              {
+                justifyContent: "space-between",
+                height: 50,
+                paddingHorizontal: 15,
+              },
+            ]}
+          >
+            <Text
+              style={{
+                fontSize: 16,
+                color: form.tipoMarca ? COLORS.black : COLORS.gray,
+              }}
+            >
               {form.tipoMarca || "Selecione o Tipo de Marca"}
             </Text>
-            <Ionicons name={tipoMarcaDropdownOpen ? "chevron-up" : "chevron-down"} size={20} color={COLORS.primary} />
+            <Ionicons
+              name={tipoMarcaDropdownOpen ? "chevron-up" : "chevron-down"}
+              size={20}
+              color={COLORS.primary}
+            />
           </View>
         </TouchableOpacity>
         {tipoMarcaDropdownOpen && (
-          <View style={{ backgroundColor: "#F9F9F9", borderRadius: 8, borderWidth: 1, borderColor: "#CCC", marginTop: 5, padding: 5 }}>
-            {["Primeiro Preço", "Perecível", "Própria", "Fornecedor"].map((option) => (
-              <TouchableOpacity
-                key={option}
-                style={{ paddingVertical: 12, paddingHorizontal: 15, borderBottomWidth: option !== "Fornecedor" ? 1 : 0, borderBottomColor: "#EEE" }}
-                onPress={() => {
-                  form.setTipoMarca(option);
-                  setTipoMarcaDropdownOpen(false);
-                }}
-              >
-                <Text style={{ fontSize: 16, color: COLORS.black }}>{option}</Text>
-              </TouchableOpacity>
-            ))}
+          <View
+            style={{
+              backgroundColor: "#F9F9F9",
+              borderRadius: 8,
+              borderWidth: 1,
+              borderColor: "#CCC",
+              marginTop: 5,
+              padding: 5,
+            }}
+          >
+            {["Primeiro Preço", "Perecível", "Própria", "Fornecedor"].map(
+              (option) => (
+                <TouchableOpacity
+                  key={option}
+                  style={{
+                    paddingVertical: 12,
+                    paddingHorizontal: 15,
+                    borderBottomWidth: option !== "Fornecedor" ? 1 : 0,
+                    borderBottomColor: "#EEE",
+                  }}
+                  onPress={() => {
+                    form.setTipoMarca(option);
+                    setTipoMarcaDropdownOpen(false);
+                  }}
+                >
+                  <Text style={{ fontSize: 16, color: COLORS.black }}>
+                    {option}
+                  </Text>
+                </TouchableOpacity>
+              ),
+            )}
           </View>
         )}
 
@@ -519,7 +646,12 @@ export default function FormScan() {
         >
           CONTEÚDO LÍQUIDO
         </Text>
-        <View style={[GLOBAL_STYLES.backgroundFormTextInput, { backgroundColor: "#F0F0F0", height: 50, paddingHorizontal: 15 }]}>
+        <View
+          style={[
+            GLOBAL_STYLES.backgroundFormTextInput,
+            { backgroundColor: "#F0F0F0", height: 50, paddingHorizontal: 15 },
+          ]}
+        >
           <Text style={{ fontSize: 16, color: COLORS.gray }}>
             {product?.quantidadeLiquida || "Lido da descrição"}
           </Text>
@@ -536,25 +668,59 @@ export default function FormScan() {
           UMV
         </Text>
         <TouchableOpacity onPress={() => setUmvDropdownOpen(!umvDropdownOpen)}>
-          <View style={[GLOBAL_STYLES.backgroundFormTextInput, { justifyContent: "space-between", height: 50, paddingHorizontal: 15 }]}>
-            <Text style={{ fontSize: 16, color: form.umv ? COLORS.black : COLORS.gray }}>
+          <View
+            style={[
+              GLOBAL_STYLES.backgroundFormTextInput,
+              {
+                justifyContent: "space-between",
+                height: 50,
+                paddingHorizontal: 15,
+              },
+            ]}
+          >
+            <Text
+              style={{
+                fontSize: 16,
+                color: form.umv ? COLORS.black : COLORS.gray,
+              }}
+            >
               {form.umv || "Selecione o UMV"}
             </Text>
-            <Ionicons name={umvDropdownOpen ? "chevron-up" : "chevron-down"} size={20} color={COLORS.primary} />
+            <Ionicons
+              name={umvDropdownOpen ? "chevron-up" : "chevron-down"}
+              size={20}
+              color={COLORS.primary}
+            />
           </View>
         </TouchableOpacity>
         {umvDropdownOpen && (
-          <View style={{ backgroundColor: "#F9F9F9", borderRadius: 8, borderWidth: 1, borderColor: "#CCC", marginTop: 5, padding: 5 }}>
+          <View
+            style={{
+              backgroundColor: "#F9F9F9",
+              borderRadius: 8,
+              borderWidth: 1,
+              borderColor: "#CCC",
+              marginTop: 5,
+              padding: 5,
+            }}
+          >
             {["UN", "KG", "R01", "R02", "R03"].map((option) => (
               <TouchableOpacity
                 key={option}
-                style={{ paddingVertical: 12, paddingHorizontal: 15, borderBottomWidth: option !== "R03" ? 1 : 0, borderBottomColor: "#EEE" }}
+                style={{
+                  paddingVertical: 12,
+                  paddingHorizontal: 15,
+                  borderBottomWidth: option !== "R03" ? 1 : 0,
+                  borderBottomColor: "#EEE",
+                }}
                 onPress={() => {
                   form.setUmv(option);
                   setUmvDropdownOpen(false);
                 }}
               >
-                <Text style={{ fontSize: 16, color: COLORS.black }}>{option}</Text>
+                <Text style={{ fontSize: 16, color: COLORS.black }}>
+                  {option}
+                </Text>
               </TouchableOpacity>
             ))}
           </View>

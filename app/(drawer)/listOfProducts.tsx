@@ -2,12 +2,36 @@ import { COLORS, FONT_SIZE, GLOBAL_STYLES } from "@/styles/styles";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useCallback, useState } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { TouchableOpacity, View, Image, Text, FlatList, ActivityIndicator, Alert, Platform } from "react-native";
-import { DrawerActions, useNavigation, useFocusEffect } from "@react-navigation/native";
+import {
+  TouchableOpacity,
+  View,
+  Image,
+  Text,
+  FlatList,
+  ActivityIndicator,
+  Alert,
+  Platform,
+} from "react-native";
+import {
+  DrawerActions,
+  useNavigation,
+  useFocusEffect,
+} from "@react-navigation/native";
 import { router } from "expo-router";
 import { apiFetch } from "../services/api";
-import { getSelectedWeek, getSelectedInsignia, getSelectedLoja, getSelectedCategory, getSelectedCabazType } from "../storage/selectionService";
-import { getCachedProducts, cacheProducts, getShoppingLivreLocally, clearShoppingLivreLocally } from "../storage/offlineService";
+import {
+  getSelectedWeek,
+  getSelectedInsignia,
+  getSelectedLoja,
+  getSelectedCategory,
+  getSelectedCabazType,
+} from "../storage/selectionService";
+import {
+  getCachedProducts,
+  cacheProducts,
+  getShoppingLivreLocally,
+  clearShoppingLivreLocally,
+} from "../storage/offlineService";
 
 export default function ListOfProducts() {
   const [products, setProducts] = useState<any[]>([]);
@@ -42,8 +66,13 @@ export default function ListOfProducts() {
               if (res.ok) {
                 activeCollections = await res.json();
                 // Cache locally
-                const AsyncStorage = (await import("@react-native-async-storage/async-storage")).default;
-                await AsyncStorage.setItem("shopping_livre_collections", JSON.stringify(activeCollections));
+                const AsyncStorage = (
+                  await import("@react-native-async-storage/async-storage")
+                ).default;
+                await AsyncStorage.setItem(
+                  "shopping_livre_collections",
+                  JSON.stringify(activeCollections),
+                );
               }
             } catch (err) {
               console.log("Offline or error fetching Shopping Livre:", err);
@@ -57,7 +86,9 @@ export default function ListOfProducts() {
 
             // 2. If not cached, fetch from server
             if (!articles) {
-              const res = await apiFetch(`/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&size=2000`);
+              const res = await apiFetch(
+                `/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&size=2000`,
+              );
               if (res.ok) {
                 const data = await res.json();
                 articles = data.content || [];
@@ -68,7 +99,9 @@ export default function ListOfProducts() {
             if (articles) {
               // 3. Filter by category if one is selected
               if (category) {
-                articles = articles.filter((item: any) => item.descricaoCategoria === category);
+                articles = articles.filter(
+                  (item: any) => item.descricaoCategoria === category,
+                );
               }
               setProducts(articles);
             }
@@ -80,7 +113,7 @@ export default function ListOfProducts() {
         }
       };
       fetchProducts();
-    }, [])
+    }, []),
   );
 
   const handleProductSelect = (product: any) => {
@@ -88,7 +121,9 @@ export default function ListOfProducts() {
       // In Shopping Livre, tapping a product in the session list can view/edit it
       router.replace(`/newProduct?id=${product.id}&ean=${product.ean}`);
     } else {
-      router.replace(`/formScan?id=${product.id}&name=${encodeURIComponent(product.descricaoArtigo)}`);
+      router.replace(
+        `/formScan?id=${product.id}&name=${encodeURIComponent(product.descricaoArtigo)}`,
+      );
     }
   };
 
@@ -98,14 +133,21 @@ export default function ListOfProducts() {
       setLoading(true);
       try {
         await clearShoppingLivreLocally();
-        const res = await apiFetch("/api/shopping-livre/completar", { method: "POST" });
+        const res = await apiFetch("/api/shopping-livre/completar", {
+          method: "POST",
+        });
         if (res.ok) {
           const data = await res.json();
           const finalCount = data.count || count;
           if (Platform.OS === "web") {
-            alert(`Recolha concluída com sucesso! Total de itens levantados: ${finalCount}`);
+            alert(
+              `Recolha concluída com sucesso! Total de itens levantados: ${finalCount}`,
+            );
           } else {
-            Alert.alert("Sucesso", `Recolha concluída com sucesso! Total de itens levantados: ${finalCount}`);
+            Alert.alert(
+              "Sucesso",
+              `Recolha concluída com sucesso! Total de itens levantados: ${finalCount}`,
+            );
           }
         } else {
           throw new Error("Failed to complete on server");
@@ -113,9 +155,14 @@ export default function ListOfProducts() {
       } catch (e) {
         console.log("Completed offline:", e);
         if (Platform.OS === "web") {
-          alert(`Recolha concluída offline! Total de itens levantados: ${count}`);
+          alert(
+            `Recolha concluída offline! Total de itens levantados: ${count}`,
+          );
         } else {
-          Alert.alert("Sucesso", `Recolha concluída offline! Total de itens levantados: ${count}`);
+          Alert.alert(
+            "Sucesso",
+            `Recolha concluída offline! Total de itens levantados: ${count}`,
+          );
         }
       } finally {
         setLoading(false);
@@ -124,7 +171,9 @@ export default function ListOfProducts() {
     };
 
     if (Platform.OS === "web") {
-      const confirm = window.confirm(`Deseja finalizar esta sessão de Shopping Livre?\nTotal de itens levantados: ${count}`);
+      const confirm = window.confirm(
+        `Deseja finalizar esta sessão de Shopping Livre?\nTotal de itens levantados: ${count}`,
+      );
       if (confirm) {
         await completeAction();
       }
@@ -134,8 +183,8 @@ export default function ListOfProducts() {
         `Deseja finalizar esta sessão de Shopping Livre?\nTotal de itens levantados: ${count}`,
         [
           { text: "Cancelar", style: "cancel" },
-          { text: "Finalizar", onPress: completeAction }
-        ]
+          { text: "Finalizar", onPress: completeAction },
+        ],
       );
     }
   };
@@ -144,7 +193,10 @@ export default function ListOfProducts() {
   const totalItems = products.length;
   const collectedItems = products.filter((item: any) => item.recolhido).length;
   const itemsLeft = totalItems - collectedItems;
-  const displayProducts = cabazType === "livre" ? products : products.filter((item: any) => !item.recolhido);
+  const displayProducts =
+    cabazType === "livre"
+      ? products
+      : products.filter((item: any) => !item.recolhido);
 
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.white }}>
@@ -185,7 +237,11 @@ export default function ListOfProducts() {
           </View>
 
           <TouchableOpacity
-            style={{ width: 50, justifyContent: "center", alignItems: "flex-end" }}
+            style={{
+              width: 50,
+              justifyContent: "center",
+              alignItems: "flex-end",
+            }}
             onPress={() => navigation.dispatch(DrawerActions.openDrawer())}
           >
             <Ionicons
@@ -204,36 +260,91 @@ export default function ListOfProducts() {
       </View>
 
       {cabazType === "livre" ? (
-        <View style={{ paddingHorizontal: 20, paddingVertical: 15 }}>
-          <Text style={{ fontSize: FONT_SIZE.medium, fontWeight: "bold", color: COLORS.gray, textAlign: "center" }}>
+        <View style={{ paddingHorizontal: 32, paddingVertical: 15 }}>
+          <Text
+            style={{
+              fontSize: FONT_SIZE.medium,
+              fontWeight: "bold",
+              color: COLORS.gray,
+              textAlign: "center",
+            }}
+          >
             Artigos levantados nesta sessão: {products.length}
           </Text>
           <TouchableOpacity
             style={[
               GLOBAL_STYLES.button,
-              { alignSelf: "center", width: "100%", height: 50, marginTop: 15, flexDirection: "row", justifyContent: "center", alignItems: "center" }
+              {
+                alignSelf: "center",
+                width: "100%",
+                height: 50,
+                marginTop: 15,
+                flexDirection: "row",
+                justifyContent: "center",
+                alignItems: "center",
+              },
             ]}
             onPress={() => router.push("/(drawer)/newProduct")}
           >
-            <Ionicons name="scan-outline" size={24} color={COLORS.white} style={{ marginRight: 10 }} />
-            <Text style={GLOBAL_STYLES.buttonText}>ADICIONAR PRODUTO (SCAN)</Text>
+            <Ionicons
+              name="scan-outline"
+              size={24}
+              color={COLORS.white}
+              style={{ marginRight: 10 }}
+            />
+            <Text style={GLOBAL_STYLES.buttonText}>
+              ADICIONAR PRODUTO (SCAN)
+            </Text>
           </TouchableOpacity>
         </View>
       ) : (
         <>
-          <View style={{ paddingHorizontal: 20, paddingVertical: 10, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-            <Text style={{ fontSize: FONT_SIZE.medium, fontWeight: "bold", color: COLORS.gray }}>
+          <View
+            style={{
+              paddingHorizontal: 20,
+              paddingVertical: 10,
+              flexDirection: "row",
+              justifyContent: "space-between",
+              alignItems: "center",
+            }}
+          >
+            <Text
+              style={{
+                fontSize: FONT_SIZE.medium,
+                fontWeight: "bold",
+                color: COLORS.gray,
+                marginLeft: 15,
+              }}
+            >
               Itens por levantar: {itemsLeft} de {totalItems}
             </Text>
           </View>
-          <View style={{ height: 8, backgroundColor: "#E0E0E0", borderRadius: 4, marginHorizontal: 20, marginBottom: 15, overflow: "hidden" }}>
-            <View style={{ height: "100%", width: `${totalItems > 0 ? (collectedItems / totalItems) * 100 : 0}%`, backgroundColor: COLORS.secondary }} />
+          <View
+            style={{
+              height: 8,
+              backgroundColor: "#E0E0E0",
+              borderRadius: 4,
+              marginHorizontal: 35,
+              marginBottom: 15,
+
+              overflow: "hidden",
+            }}
+          >
+            <View
+              style={{
+                height: "100%",
+                width: `${totalItems > 0 ? (collectedItems / totalItems) * 100 : 0}%`,
+                backgroundColor: COLORS.secondary,
+              }}
+            />
           </View>
         </>
       )}
 
       {loading ? (
-        <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
+        <View
+          style={{ flex: 1, justifyContent: "center", alignItems: "center" }}
+        >
           <ActivityIndicator size="large" color={COLORS.primary} />
         </View>
       ) : (
@@ -253,7 +364,7 @@ export default function ListOfProducts() {
                     height: "auto",
                     minHeight: 80,
                     paddingVertical: 12,
-                  }
+                  },
                 ]}
                 onPress={() => handleProductSelect(item)}
               >
@@ -287,7 +398,10 @@ export default function ListOfProducts() {
                         marginTop: 4,
                       }}
                     >
-                      Preço: {Number(item.precoRegular).toFixed(2)}€ {item.temPromocao ? `| Promo: ${Number(item.precoPromocao).toFixed(2)}€` : ""}
+                      Preço: {Number(item.precoRegular).toFixed(2)}€{" "}
+                      {item.temPromocao
+                        ? `| Promo: ${Number(item.precoPromocao).toFixed(2)}€`
+                        : ""}
                     </Text>
                   )}
                 </View>
@@ -305,24 +419,33 @@ export default function ListOfProducts() {
                     color={COLORS.secondary}
                     style={{ alignSelf: "center" }}
                   />
-                ) : (
-                  <Ionicons
-                    name="ellipse-outline"
-                    size={28}
-                    color={COLORS.primary}
-                    style={{ alignSelf: "center" }}
-                  />
-                )}
+                ) : null}
               </TouchableOpacity>
             )}
           />
-          
+
           {cabazType === "livre" && products.length > 0 && (
-            <View style={{ position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: COLORS.white, paddingVertical: 10, borderTopWidth: 1, borderTopColor: "#EEE" }}>
+            <View
+              style={{
+                position: "absolute",
+                bottom: 0,
+                left: 0,
+                right: 0,
+                backgroundColor: COLORS.white,
+                paddingVertical: 10,
+                borderTopWidth: 1,
+                borderTopColor: "#EEE",
+              }}
+            >
               <TouchableOpacity
                 style={[
                   GLOBAL_STYLES.button,
-                  { alignSelf: "center", width: "90%", height: 55, backgroundColor: COLORS.primary }
+                  {
+                    alignSelf: "center",
+                    width: "90%",
+                    height: 55,
+                    backgroundColor: COLORS.primary,
+                  },
                 ]}
                 onPress={handleCompleteLivre}
               >

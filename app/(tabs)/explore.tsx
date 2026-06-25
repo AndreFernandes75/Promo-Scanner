@@ -1,4 +1,4 @@
-import { getResolvedBaseUrl } from "@/app/config/config";
+import { API_BASE_URL_LOCAL } from "@/app/config/config";
 import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
@@ -19,7 +19,7 @@ export default function ExploreScreen() {
   const [checking, setChecking] = useState(false);
   const [dbStatus, setDbStatus] = useState<'connected' | 'disconnected' | 'unknown'>('unknown');
   
-  const apiBaseUrl = getResolvedBaseUrl();
+  const apiBaseUrl = API_BASE_URL_LOCAL;
 
   useEffect(() => {
     checkConnection();

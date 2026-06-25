@@ -122,8 +122,7 @@ export default function LocationPage() {
             GLOBAL_STYLES.backgroundFormTextInput,
             {
               marginTop: 10,
-              width: "72%",
-              marginLeft: 10,
+              width: "90%",
               height: 45,
               borderColor: COLORS.primary,
             },
@@ -144,12 +143,6 @@ export default function LocationPage() {
             onChangeText={handleSearch}
           />
         </View>
-        <Ionicons
-          name="filter"
-          size={FONT_SIZE.xxxlarge}
-          color={COLORS.primary}
-          style={{ marginRight: 10, marginTop: 8 }}
-        />
       </View>
 
       {loading ? (

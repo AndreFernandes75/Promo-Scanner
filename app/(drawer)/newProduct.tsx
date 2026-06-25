@@ -19,8 +19,22 @@ import { router } from "expo-router";
 import { useLocalSearchParams } from "expo-router/build/hooks";
 import { useFormScan } from "../hooks/useFormScan";
 import { apiFetch } from "../services/api";
-import { getSelectedWeek, getSelectedInsignia, getSelectedLoja, getSelectedCategory, getSelectedCabazType } from "../storage/selectionService";
-import { saveCollectionLocally, getPendingCollections, cacheProducts, getCachedProducts, saveShoppingLivreLocally, getShoppingLivreLocally, updateWeeklyStatsCacheForNew } from "../storage/offlineService";
+import {
+  getSelectedWeek,
+  getSelectedInsignia,
+  getSelectedLoja,
+  getSelectedCategory,
+  getSelectedCabazType,
+} from "../storage/selectionService";
+import {
+  saveCollectionLocally,
+  getPendingCollections,
+  cacheProducts,
+  getCachedProducts,
+  saveShoppingLivreLocally,
+  getShoppingLivreLocally,
+  updateWeeklyStatsCacheForNew,
+} from "../storage/offlineService";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export default function NewProduct() {
@@ -80,8 +94,12 @@ export default function NewProduct() {
           if (found) {
             form.setcodigoEan(found.ean || "");
             form.setNomeProduto(found.descricaoArtigo || "");
-            form.setPrecoPrateleira(found.precoRegular ? String(found.precoRegular) : "");
-            form.setPrecoPromocao(found.precoPromocao ? String(found.precoPromocao) : "");
+            form.setPrecoPrateleira(
+              found.precoRegular ? String(found.precoRegular) : "",
+            );
+            form.setPrecoPromocao(
+              found.precoPromocao ? String(found.precoPromocao) : "",
+            );
             setIsChecked(found.temPromocao || false);
             form.setTipoMarca(found.tipoMarca || "");
             form.setConteudoLiquido(found.conteudoLiquido || "");
@@ -90,7 +108,10 @@ export default function NewProduct() {
             setIsFoundInDb(true);
           }
         } catch (e) {
-          console.error("Error loading Shopping Livre product details for editing:", e);
+          console.error(
+            "Error loading Shopping Livre product details for editing:",
+            e,
+          );
         }
       } else {
         // Reset form to blank
@@ -133,14 +154,22 @@ export default function NewProduct() {
       return;
     }
 
-    const regPrice = form.precoPrateleira ? parseFloat(form.precoPrateleira) : 0;
-    const promoPrice = isChecked && form.precoPromocao ? parseFloat(form.precoPromocao) : 0;
+    const regPrice = form.precoPrateleira
+      ? parseFloat(form.precoPrateleira)
+      : 0;
+    const promoPrice =
+      isChecked && form.precoPromocao ? parseFloat(form.precoPromocao) : 0;
 
     if (regPrice <= 0.01) {
       if (Platform.OS === "web") {
-        alert("Preço inválido! O preço de prateleira deve ser maior que 0.01 €.");
+        alert(
+          "Preço inválido! O preço de prateleira deve ser maior que 0.01 €.",
+        );
       } else {
-        Alert.alert("Erro", "Preço inválido! O preço de prateleira deve ser maior que 0.01 €.");
+        Alert.alert(
+          "Erro",
+          "Preço inválido! O preço de prateleira deve ser maior que 0.01 €.",
+        );
       }
       return;
     }
@@ -148,18 +177,28 @@ export default function NewProduct() {
       if (Platform.OS === "web") {
         alert("Preço inválido! O preço de promoção deve ser maior que 0.01 €.");
       } else {
-        Alert.alert("Erro", "Preço inválido! O preço de promoção deve ser maior que 0.01 €.");
+        Alert.alert(
+          "Erro",
+          "Preço inválido! O preço de promoção deve ser maior que 0.01 €.",
+        );
       }
       return;
     }
 
     // Validation for new products
     if (!isFoundInDb) {
-      if (!form.tipoMarca.trim() || !form.conteudoLiquido.trim() || !form.umv.trim()) {
+      if (
+        !form.tipoMarca.trim() ||
+        !form.conteudoLiquido.trim() ||
+        !form.umv.trim()
+      ) {
         if (Platform.OS === "web") {
           alert("Para novos produtos, todos os campos são obrigatórios!");
         } else {
-          Alert.alert("Erro", "Para novos produtos, todos os campos são obrigatórios!");
+          Alert.alert(
+            "Erro",
+            "Para novos produtos, todos os campos são obrigatórios!",
+          );
         }
         return;
       }
@@ -167,7 +206,10 @@ export default function NewProduct() {
         if (Platform.OS === "web") {
           alert("Para novos produtos, o campo Observações é obrigatório!");
         } else {
-          Alert.alert("Erro", "Para novos produtos, o campo Observações é obrigatório!");
+          Alert.alert(
+            "Erro",
+            "Para novos produtos, o campo Observações é obrigatório!",
+          );
         }
         return;
       }
@@ -210,7 +252,7 @@ export default function NewProduct() {
         descricaoSubCategoria: "ADICIONADO MANUALMENTE",
       };
 
-      const priceMsg = isChecked 
+      const priceMsg = isChecked
         ? `Prateleira: ${regPrice.toFixed(2)}€ | Promoção: ${promoPrice.toFixed(2)}€`
         : `Prateleira: ${regPrice.toFixed(2)}€`;
 
@@ -234,15 +276,25 @@ export default function NewProduct() {
 
             if (res.ok) {
               // Successfully sent to backend. Filter it out of pending_sync_shopping_livre
-              const pendingStr = await AsyncStorage.getItem("pending_sync_shopping_livre");
+              const pendingStr = await AsyncStorage.getItem(
+                "pending_sync_shopping_livre",
+              );
               if (pendingStr) {
                 const pending = JSON.parse(pendingStr);
-                const updatedPending = pending.filter((item: any) => item.id !== tempId);
-                await AsyncStorage.setItem("pending_sync_shopping_livre", JSON.stringify(updatedPending));
+                const updatedPending = pending.filter(
+                  (item: any) => item.id !== tempId,
+                );
+                await AsyncStorage.setItem(
+                  "pending_sync_shopping_livre",
+                  JSON.stringify(updatedPending),
+                );
               }
             }
           } catch (e) {
-            console.log("New Shopping Livre product saved offline, sync later:", e);
+            console.log(
+              "New Shopping Livre product saved offline, sync later:",
+              e,
+            );
           }
         } else {
           // 1. Save locally offline
@@ -265,10 +317,14 @@ export default function NewProduct() {
               // Remove temporary from sync pending
               const pending = await getPendingCollections();
               delete pending[tempId];
-              await AsyncStorage.setItem("pending_sync_collections", JSON.stringify(pending));
+              await AsyncStorage.setItem(
+                "pending_sync_collections",
+                JSON.stringify(pending),
+              );
 
               // Add to local cache list
-              const cached = (await getCachedProducts(week, insignia, loja)) || [];
+              const cached =
+                (await getCachedProducts(week, insignia, loja)) || [];
               cached.push(savedProduct);
               await cacheProducts(week, insignia, loja, cached);
             }
@@ -286,7 +342,9 @@ export default function NewProduct() {
       };
 
       if (Platform.OS === "web") {
-        const confirmSave = window.confirm(`Deseja gravar este artigo?\nPreço levantado: ${priceMsg}`);
+        const confirmSave = window.confirm(
+          `Deseja gravar este artigo?\nPreço levantado: ${priceMsg}`,
+        );
         if (confirmSave) {
           await saveAction();
         }
@@ -298,9 +356,9 @@ export default function NewProduct() {
             { text: "Cancelar", style: "cancel" },
             {
               text: "Gravar",
-              onPress: saveAction
-            }
-          ]
+              onPress: saveAction,
+            },
+          ],
         );
       }
     } catch (e) {
@@ -347,7 +405,20 @@ export default function NewProduct() {
             />
           </View>
 
-          <View style={GLOBAL_STYLES.rightPlaceholderNavbar} />
+          <TouchableOpacity
+            style={{
+              width: 50,
+              justifyContent: "center",
+              alignItems: "flex-end",
+            }}
+            onPress={() => navigation.dispatch(DrawerActions.openDrawer())}
+          >
+            <Ionicons
+              name="menu"
+              size={FONT_SIZE.xxlarge}
+              color={COLORS.white}
+            />
+          </TouchableOpacity>
         </View>
       </SafeAreaView>
       <View style={GLOBAL_STYLES.viewTitleListOfProducts}>
@@ -506,28 +577,66 @@ export default function NewProduct() {
         >
           TIPO DE MARCA
         </Text>
-        <TouchableOpacity onPress={() => setTipoMarcaDropdownOpen(!tipoMarcaDropdownOpen)}>
-          <View style={[GLOBAL_STYLES.backgroundFormTextInput, { justifyContent: "space-between", height: 50, paddingHorizontal: 15 }]}>
-            <Text style={{ fontSize: 16, color: form.tipoMarca ? COLORS.black : COLORS.gray }}>
+        <TouchableOpacity
+          onPress={() => setTipoMarcaDropdownOpen(!tipoMarcaDropdownOpen)}
+        >
+          <View
+            style={[
+              GLOBAL_STYLES.backgroundFormTextInput,
+              {
+                justifyContent: "space-between",
+                height: 50,
+                paddingHorizontal: 15,
+              },
+            ]}
+          >
+            <Text
+              style={{
+                fontSize: 16,
+                color: form.tipoMarca ? COLORS.black : COLORS.gray,
+              }}
+            >
               {form.tipoMarca || "Selecione o Tipo de Marca"}
             </Text>
-            <Ionicons name={tipoMarcaDropdownOpen ? "chevron-up" : "chevron-down"} size={20} color={COLORS.primary} />
+            <Ionicons
+              name={tipoMarcaDropdownOpen ? "chevron-up" : "chevron-down"}
+              size={20}
+              color={COLORS.primary}
+            />
           </View>
         </TouchableOpacity>
         {tipoMarcaDropdownOpen && (
-          <View style={{ backgroundColor: "#F9F9F9", borderRadius: 8, borderWidth: 1, borderColor: "#CCC", marginTop: 5, padding: 5 }}>
-            {["Primeiro Preço", "Perecível", "Própria", "Fornecedor"].map((option) => (
-              <TouchableOpacity
-                key={option}
-                style={{ paddingVertical: 12, paddingHorizontal: 15, borderBottomWidth: option !== "Fornecedor" ? 1 : 0, borderBottomColor: "#EEE" }}
-                onPress={() => {
-                  form.setTipoMarca(option);
-                  setTipoMarcaDropdownOpen(false);
-                }}
-              >
-                <Text style={{ fontSize: 16, color: COLORS.black }}>{option}</Text>
-              </TouchableOpacity>
-            ))}
+          <View
+            style={{
+              backgroundColor: "#F9F9F9",
+              borderRadius: 8,
+              borderWidth: 1,
+              borderColor: "#CCC",
+              marginTop: 5,
+              padding: 5,
+            }}
+          >
+            {["Primeiro Preço", "Perecível", "Própria", "Fornecedor"].map(
+              (option) => (
+                <TouchableOpacity
+                  key={option}
+                  style={{
+                    paddingVertical: 12,
+                    paddingHorizontal: 15,
+                    borderBottomWidth: option !== "Fornecedor" ? 1 : 0,
+                    borderBottomColor: "#EEE",
+                  }}
+                  onPress={() => {
+                    form.setTipoMarca(option);
+                    setTipoMarcaDropdownOpen(false);
+                  }}
+                >
+                  <Text style={{ fontSize: 16, color: COLORS.black }}>
+                    {option}
+                  </Text>
+                </TouchableOpacity>
+              ),
+            )}
           </View>
         )}
 
@@ -569,25 +678,59 @@ export default function NewProduct() {
           UMV
         </Text>
         <TouchableOpacity onPress={() => setUmvDropdownOpen(!umvDropdownOpen)}>
-          <View style={[GLOBAL_STYLES.backgroundFormTextInput, { justifyContent: "space-between", height: 50, paddingHorizontal: 15 }]}>
-            <Text style={{ fontSize: 16, color: form.umv ? COLORS.black : COLORS.gray }}>
+          <View
+            style={[
+              GLOBAL_STYLES.backgroundFormTextInput,
+              {
+                justifyContent: "space-between",
+                height: 50,
+                paddingHorizontal: 15,
+              },
+            ]}
+          >
+            <Text
+              style={{
+                fontSize: 16,
+                color: form.umv ? COLORS.black : COLORS.gray,
+              }}
+            >
               {form.umv || "Selecione o UMV"}
             </Text>
-            <Ionicons name={umvDropdownOpen ? "chevron-up" : "chevron-down"} size={20} color={COLORS.primary} />
+            <Ionicons
+              name={umvDropdownOpen ? "chevron-up" : "chevron-down"}
+              size={20}
+              color={COLORS.primary}
+            />
           </View>
         </TouchableOpacity>
         {umvDropdownOpen && (
-          <View style={{ backgroundColor: "#F9F9F9", borderRadius: 8, borderWidth: 1, borderColor: "#CCC", marginTop: 5, padding: 5 }}>
+          <View
+            style={{
+              backgroundColor: "#F9F9F9",
+              borderRadius: 8,
+              borderWidth: 1,
+              borderColor: "#CCC",
+              marginTop: 5,
+              padding: 5,
+            }}
+          >
             {["UN", "KG", "R01", "R02", "R03"].map((option) => (
               <TouchableOpacity
                 key={option}
-                style={{ paddingVertical: 12, paddingHorizontal: 15, borderBottomWidth: option !== "R03" ? 1 : 0, borderBottomColor: "#EEE" }}
+                style={{
+                  paddingVertical: 12,
+                  paddingHorizontal: 15,
+                  borderBottomWidth: option !== "R03" ? 1 : 0,
+                  borderBottomColor: "#EEE",
+                }}
                 onPress={() => {
                   form.setUmv(option);
                   setUmvDropdownOpen(false);
                 }}
               >
-                <Text style={{ fontSize: 16, color: COLORS.black }}>{option}</Text>
+                <Text style={{ fontSize: 16, color: COLORS.black }}>
+                  {option}
+                </Text>
               </TouchableOpacity>
             ))}
           </View>
@@ -642,4 +785,3 @@ export default function NewProduct() {
     </View>
   );
 }
-

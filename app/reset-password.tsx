@@ -1,4 +1,4 @@
-import { getResolvedBaseUrl } from "@/app/config/config";
+import { API_BASE_URL_LOCAL } from "@/app/config/config";
 import React, { useState } from 'react';
 import {
   StyleSheet,
@@ -19,7 +19,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 
 const BG = require('../assets/images/login_bg.png');
 
-const API_BASE = getResolvedBaseUrl();
+const API_BASE = API_BASE_URL_LOCAL;
 
 export default function ResetPasswordScreen() {
   const router = useRouter();

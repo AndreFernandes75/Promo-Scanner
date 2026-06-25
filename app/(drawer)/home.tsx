@@ -1,17 +1,33 @@
 import { COLORS, FONT_SIZE, GLOBAL_STYLES } from "@/styles/styles";
 import { Ionicons } from "@expo/vector-icons";
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { TouchableOpacity, View, Image, Text, ScrollView, Alert } from "react-native";
-import { DrawerActions, useNavigation, useFocusEffect } from "@react-navigation/native";
+import {
+  TouchableOpacity,
+  View,
+  Image,
+  Text,
+  ScrollView,
+  Alert,
+} from "react-native";
+import {
+  DrawerActions,
+  useNavigation,
+  useFocusEffect,
+} from "@react-navigation/native";
 // @ts-ignore
 import { VictoryBar, VictoryChart, VictoryAxis } from "victory-native";
 import { router } from "expo-router";
 import { apiFetch } from "../services/api";
 import { userInfo } from "../services/userInfoService";
 import { getSelectedWeek, saveSelectedWeek } from "../storage/selectionService";
-import { syncPendingCollections, getPendingCollections, syncPendingShoppingLivre } from "../storage/offlineService";
+import {
+  syncPendingCollections,
+  getPendingCollections,
+  syncPendingShoppingLivre,
+} from "../storage/offlineService";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Animated, Easing } from "react-native";
 
 export default function Home() {
   const [weeks, setWeeks] = useState<string[]>([]);
@@ -20,7 +36,39 @@ export default function Home() {
   const [progress, setProgress] = useState(0);
   const [stats, setStats] = useState({ total: 0, collected: 0 });
   const [chartData, setChartData] = useState<{ x: string; y: number }[]>([]);
+  const spinValue = useRef(new Animated.Value(0)).current;
+  const [loading, setLoading] = useState(false);
   const navigation = useNavigation();
+
+  const spin = spinValue.interpolate({
+    inputRange: [0, 1],
+    outputRange: ["0deg", "360deg"],
+  });
+
+  const startSpin = () => {
+    spinValue.setValue(0);
+
+    Animated.loop(
+      Animated.timing(spinValue, {
+        toValue: 1,
+        duration: 1000,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      }),
+    ).start();
+  };
+
+  useEffect(() => {
+    if (loading) {
+      startSpin();
+    } else {
+      stopSpin();
+    }
+  }, [loading]);
+
+  const stopSpin = () => {
+    spinValue.stopAnimation();
+  };
 
   // Load initial data
   useEffect(() => {
@@ -32,6 +80,7 @@ export default function Home() {
       // Load weeks from backend
       try {
         const res = await apiFetch("/api/cabaz/semanas");
+        setLoading(true);
         if (res.ok) {
           const weeksData: string[] = await res.json();
           setWeeks(weeksData);
@@ -47,12 +96,17 @@ export default function Home() {
         }
       } catch (e) {
         console.error("Error loading weeks:", e);
+      } finally {
+        setLoading(false);
       }
     };
     initData();
   }, []);
 
-  const adjustStatsWithPending = async (baseStats: { total: number, collected: number }, weekStr: string) => {
+  const adjustStatsWithPending = async (
+    baseStats: { total: number; collected: number },
+    weekStr: string,
+  ) => {
     try {
       const pending = await getPendingCollections();
       let total = baseStats.total;
@@ -76,13 +130,16 @@ export default function Home() {
       const progressVal = total > 0 ? Math.round((collected / total) * 100) : 0;
       return {
         stats: { total, collected },
-        progress: progressVal
+        progress: progressVal,
       };
     } catch (e) {
       console.log("Error adjusting stats:", e);
       return {
         stats: baseStats,
-        progress: baseStats.total > 0 ? Math.round((baseStats.collected / baseStats.total) * 100) : 0
+        progress:
+          baseStats.total > 0
+            ? Math.round((baseStats.collected / baseStats.total) * 100)
+            : 0,
       };
     }
   };
@@ -102,7 +159,7 @@ export default function Home() {
         try {
           const cachedStatsStr = await AsyncStorage.getItem(cacheKey);
           const cachedDailyStr = await AsyncStorage.getItem(dailyCacheKey);
-          
+
           let localStats = { total: 0, collected: 0 };
           let localChart = [];
 
@@ -126,20 +183,30 @@ export default function Home() {
 
         // 2. Fetch fresh stats from network in the background
         try {
-          const resStats = await apiFetch(`/api/cabaz/progresso?semana=${encodeURIComponent(weekStr)}`);
+          const resStats = await apiFetch(
+            `/api/cabaz/progresso?semana=${encodeURIComponent(weekStr)}`,
+          );
           if (resStats.ok) {
             const data = await resStats.json();
             await AsyncStorage.setItem(cacheKey, JSON.stringify(data));
-            
-            const adjusted = await adjustStatsWithPending({ total: data.total, collected: data.collected }, weekStr);
+
+            const adjusted = await adjustStatsWithPending(
+              { total: data.total, collected: data.collected },
+              weekStr,
+            );
             setStats(adjusted.stats);
             setProgress(adjusted.progress);
           }
 
-          const resDaily = await apiFetch(`/api/cabaz/progresso-diario?semana=${encodeURIComponent(weekStr)}`);
+          const resDaily = await apiFetch(
+            `/api/cabaz/progresso-diario?semana=${encodeURIComponent(weekStr)}`,
+          );
           if (resDaily.ok) {
             const dailyData = await resDaily.json();
-            await AsyncStorage.setItem(dailyCacheKey, JSON.stringify(dailyData));
+            await AsyncStorage.setItem(
+              dailyCacheKey,
+              JSON.stringify(dailyData),
+            );
             setChartData(dailyData);
           }
         } catch (e) {
@@ -151,12 +218,20 @@ export default function Home() {
         try {
           const syncRes = await syncPendingCollections();
           if (syncRes.success && syncRes.count && syncRes.count > 0) {
-            console.log(`Auto-synchronized ${syncRes.count} pending items in the background.`);
+            console.log(
+              `Auto-synchronized ${syncRes.count} pending items in the background.`,
+            );
             await fetchStats();
           }
           const syncLivreRes = await syncPendingShoppingLivre();
-          if (syncLivreRes.success && syncLivreRes.count && syncLivreRes.count > 0) {
-            console.log(`Auto-synchronized ${syncLivreRes.count} pending Shopping Livre items.`);
+          if (
+            syncLivreRes.success &&
+            syncLivreRes.count &&
+            syncLivreRes.count > 0
+          ) {
+            console.log(
+              `Auto-synchronized ${syncLivreRes.count} pending Shopping Livre items.`,
+            );
           }
         } catch (e) {
           console.log("Background sync error:", e);
@@ -165,7 +240,7 @@ export default function Home() {
 
       fetchStats();
       runSilentSync();
-    }, [currentWeekIndex, weeks])
+    }, [currentWeekIndex, weeks]),
   );
 
   const prevWeek = () => {
@@ -184,17 +259,22 @@ export default function Home() {
     try {
       const res = await syncPendingCollections();
       const resLivre = await syncPendingShoppingLivre();
-      
+
       const totalSynced = (res.count || 0) + (resLivre.count || 0);
       if (res.success && resLivre.success) {
         if (totalSynced > 0) {
-          Alert.alert("Sincronização", `Upload concluído! ${totalSynced} itens sincronizados.`);
+          Alert.alert(
+            "Sincronização",
+            `Upload concluído! ${totalSynced} itens sincronizados.`,
+          );
         }
-        
+
         // Refresh stats
         if (currentWeekIndex !== -1 && weeks.length > 0) {
           const weekStr = weeks[currentWeekIndex];
-          const resStats = await apiFetch(`/api/cabaz/progresso?semana=${encodeURIComponent(weekStr)}`);
+          const resStats = await apiFetch(
+            `/api/cabaz/progresso?semana=${encodeURIComponent(weekStr)}`,
+          );
           if (resStats.ok) {
             const data = await resStats.json();
             setStats({ total: data.total, collected: data.collected });
@@ -205,7 +285,10 @@ export default function Home() {
         }
       } else {
         const errMsg = res.error || resLivre.error || "Erro desconhecido";
-        Alert.alert("Sincronização", `Não foi possível sincronizar: ${errMsg}. Redirecionando para cabazes offline.`);
+        Alert.alert(
+          "Sincronização",
+          `Não foi possível sincronizar: ${errMsg}. Redirecionando para cabazes offline.`,
+        );
       }
     } catch (e) {
       console.error(e);
@@ -214,15 +297,18 @@ export default function Home() {
   };
 
   // Fallback chart data if empty
-  const displayChartData = chartData.length > 0 ? chartData : [
-    { x: "Seg", y: 0 },
-    { x: "Ter", y: 0 },
-    { x: "Qua", y: 0 },
-    { x: "Qui", y: 0 },
-    { x: "Sex", y: 0 },
-    { x: "Sab", y: 0 },
-    { x: "Dom", y: 0 },
-  ];
+  const displayChartData =
+    chartData.length > 0
+      ? chartData
+      : [
+          { x: "Seg", y: 0 },
+          { x: "Ter", y: 0 },
+          { x: "Qua", y: 0 },
+          { x: "Qui", y: 0 },
+          { x: "Sex", y: 0 },
+          { x: "Sab", y: 0 },
+          { x: "Dom", y: 0 },
+        ];
 
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.white }}>
@@ -233,6 +319,14 @@ export default function Home() {
         edges={["top"]}
       >
         <View style={GLOBAL_STYLES.navbar}>
+
+          <View style={GLOBAL_STYLES.logoNavbarContainer}>
+            <Image
+              source={require("@/assets/images/promo_scanner.png")}
+              style={GLOBAL_STYLES.logoNavbar}
+            />
+          </View>
+
           <TouchableOpacity
             style={GLOBAL_STYLES.menuIcon}
             onPress={() => navigation.dispatch(DrawerActions.openDrawer())}
@@ -243,15 +337,6 @@ export default function Home() {
               color={COLORS.white}
             />
           </TouchableOpacity>
-
-          <View style={GLOBAL_STYLES.logoNavbarContainer}>
-            <Image
-              source={require("@/assets/images/promo_scanner.png")}
-              style={GLOBAL_STYLES.logoNavbar}
-            />
-          </View>
-
-          <View style={GLOBAL_STYLES.rightPlaceholderNavbar} />
         </View>
       </SafeAreaView>
       <ScrollView
@@ -259,7 +344,8 @@ export default function Home() {
       >
         <View style={{ backgroundColor: COLORS.white, flex: 1 }}>
           <Text style={GLOBAL_STYLES.textWelcomeHome}>
-            BEM VINDO {user?.username ? user.username.toUpperCase() : "UTILIZADOR"}
+            BEM VINDO{" "}
+            {user?.username ? user.username.toUpperCase() : "UTILIZADOR"}
           </Text>
           <View style={GLOBAL_STYLES.containerWeek}>
             <TouchableOpacity
@@ -273,9 +359,17 @@ export default function Home() {
               />
             </TouchableOpacity>
             <View style={GLOBAL_STYLES.labelWeek}>
-              <Text style={GLOBAL_STYLES.labelTextWeek}>
-                {weeks[currentWeekIndex] ? `Semana ${weeks[currentWeekIndex]}` : "CARREGANDO..."}
-              </Text>
+              {loading ||
+              currentWeekIndex === -1 ||
+              !weeks[currentWeekIndex] ? (
+                <Animated.View style={{ transform: [{ rotate: spin }] }}>
+                  <Ionicons name="sync" size={20} color="white" />
+                </Animated.View>
+              ) : (
+                <Text style={GLOBAL_STYLES.labelTextWeek}>
+                  Semana {weeks[currentWeekIndex]}
+                </Text>
+              )}
             </View>
 
             <TouchableOpacity
@@ -364,44 +458,6 @@ export default function Home() {
               >
                 {stats.total}
               </Text>
-            </View>
-          </View>
-          <View style={GLOBAL_STYLES.card}>
-            <View style={{ padding: 8 }}>
-              <Text
-                style={{
-                  color: COLORS.gray,
-                  fontSize: FONT_SIZE.large,
-                  fontWeight: "bold",
-                }}
-              >
-                Progresso
-              </Text>
-              <Text
-                style={{
-                  color: COLORS.darkPrimary,
-                  fontSize: FONT_SIZE.medium,
-                  fontWeight: "bold",
-                  marginTop: 6,
-                }}
-              >
-                {progress >= 100 
-                  ? "Parabéns! Completou 100% da recolha desta semana! 🏆🎉" 
-                  : `${100 - progress}% para completar. Força, está quase! 💪🚀`}
-              </Text>
-              <View
-                style={{
-                  height: 30,
-                  backgroundColor: "#e0e0e0",
-                  borderRadius: 6,
-                  overflow: "hidden",
-                  marginTop: 16,
-                }}
-              >
-                <View
-                  style={[GLOBAL_STYLES.progressBar, { width: `${progress}%` }]}
-                />
-              </View>
             </View>
           </View>
           <View>

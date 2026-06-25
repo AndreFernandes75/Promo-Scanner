@@ -1,4 +1,4 @@
-import { getResolvedBaseUrl } from "@/app/config/config";
+import { API_BASE_URL_LOCAL } from "@/app/config/config";
 import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
@@ -16,7 +16,7 @@ import { useRouter } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const API_BASE = getResolvedBaseUrl();
+const API_BASE = API_BASE_URL_LOCAL;
 
 export default function StoreSelectScreen() {
   const router = useRouter();
