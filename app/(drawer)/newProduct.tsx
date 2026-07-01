@@ -34,6 +34,8 @@ import {
   saveShoppingLivreLocally,
   getShoppingLivreLocally,
   updateWeeklyStatsCacheForNew,
+  savePendingCollections,
+  removePendingCollection,
 } from "../storage/offlineService";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
@@ -184,6 +186,17 @@ export default function NewProduct() {
       }
       return;
     }
+    if (isChecked && promoPrice >= regPrice) {
+      if (Platform.OS === "web") {
+        alert("Erro: O preço de promoção deve ser inferior ao preço normal.");
+      } else {
+        Alert.alert(
+          "Erro",
+          "O preço de promoção deve ser inferior ao preço normal.",
+        );
+      }
+      return;
+    }
 
     // Validation for new products
     if (!isFoundInDb) {
@@ -249,6 +262,7 @@ export default function NewProduct() {
         dataRecolha: new Date().toISOString(),
         descricaoArea: "PERECIVEIS ESPECIALIZADOS",
         descricaoCategoria: category || "OUTROS",
+        descricaoDivisao: category || "OUTROS",
         descricaoSubCategoria: "ADICIONADO MANUALMENTE",
       };
 
@@ -315,12 +329,7 @@ export default function NewProduct() {
             if (res.ok) {
               const savedProduct = await res.json();
               // Remove temporary from sync pending
-              const pending = await getPendingCollections();
-              delete pending[tempId];
-              await AsyncStorage.setItem(
-                "pending_sync_collections",
-                JSON.stringify(pending),
-              );
+              await removePendingCollection(newProductWithId);
 
               // Add to local cache list
               const cached =
@@ -752,26 +761,22 @@ export default function NewProduct() {
             onChangeText={form.setObservacoes}
             value={form.observacoes}
             placeholder="Insira uma observação..."
-            multiline={true}
-            numberOfLines={4}
-            textAlignVertical="top"
             placeholderTextColor={COLORS.gray}
-            style={[
-              GLOBAL_STYLES.textInputForm,
-              { height: 100, paddingTop: 10 },
-            ]}
+            style={GLOBAL_STYLES.textInputForm}
             onFocus={() => form.focusAndScroll(form.observacoesRef)}
             returnKeyType="done"
             onSubmitEditing={handleSubmit}
-            onKeyPress={({ nativeEvent }) => {
-              if (nativeEvent.key === "Enter") {
-                handleSubmit();
-              }
-            }}
           />
         </View>
         <TouchableOpacity
-          style={[GLOBAL_STYLES.button, { marginTop: 30, width: "100%" }]}
+          style={[
+            GLOBAL_STYLES.button,
+            {
+              marginTop: 30,
+              width: "100%",
+              marginBottom: Platform.OS === "android" ? 36 : 10, // Avoid overlapping system navbar
+            },
+          ]}
           onPress={handleSubmit}
         >
           <Text style={GLOBAL_STYLES.buttonText}>GUARDAR</Text>
@@ -780,7 +785,25 @@ export default function NewProduct() {
       <PriceKeyboardModal
         visible={form.activePriceField !== null}
         onClose={() => form.setActivePriceField(null)}
-        onKeyPress={form.handlePriceKeyPress}
+        onKeyPress={(key) => form.handlePriceKeyPress(key, isChecked)}
+        title={
+          form.activePriceField === "prateleira"
+            ? "PREÇO NORMAL"
+            : form.activePriceField === "promocao"
+            ? "PREÇO PROMOÇÃO"
+            : form.activePriceField === "conteudoLiquido"
+            ? "CONTEÚDO LÍQUIDO"
+            : ""
+        }
+        value={
+          form.activePriceField === "prateleira"
+            ? form.precoPrateleira
+            : form.activePriceField === "promocao"
+            ? form.precoPromocao
+            : form.activePriceField === "conteudoLiquido"
+            ? form.conteudoLiquido
+            : ""
+        }
       />
     </View>
   );

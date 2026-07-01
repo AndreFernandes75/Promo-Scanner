@@ -51,7 +51,7 @@ export default function InsigniaSelectScreen() {
         const data = await res.json();
         // Extract unique insignias
         const unique = Array.from(new Set(data.map((item: any) => item.insignia))) as string[];
-        setInsignias(unique);
+        setInsignias(unique.sort((a, b) => a.localeCompare(b)));
       } else {
         setInsignias(['Pingo Doce', 'Continente', 'Lidl', 'ITM']);
       }

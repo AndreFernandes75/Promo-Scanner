@@ -20,14 +20,36 @@ import { VictoryBar, VictoryChart, VictoryAxis } from "victory-native";
 import { router } from "expo-router";
 import { apiFetch } from "../services/api";
 import { userInfo } from "../services/userInfoService";
-import { getSelectedWeek, saveSelectedWeek } from "../storage/selectionService";
+import {
+  getSelectedWeek,
+  saveSelectedWeek,
+  saveSelectedInsignia,
+  saveSelectedLoja,
+  saveSelectedCategory,
+  saveSelectedCabazType,
+  getActiveWeek,
+  saveActiveWeek,
+} from "../storage/selectionService";
 import {
   syncPendingCollections,
   getPendingCollections,
   syncPendingShoppingLivre,
+  cacheStoreProgress,
+  getOfflineStoreProgress,
 } from "../storage/offlineService";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Animated, Easing } from "react-native";
+import StoreProgressCard, { StoreProgress } from "../components/StoreProgressCard";
+
+const saveHomeCache = async (key: string, value: unknown) => {
+  try {
+    await AsyncStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Online dashboard data remains usable even if the optional SQLite cache
+    // is full. Product-cache recovery will reclaim space separately.
+    console.warn("Home cache is temporarily unavailable.");
+  }
+};
 
 export default function Home() {
   const [weeks, setWeeks] = useState<string[]>([]);
@@ -36,6 +58,8 @@ export default function Home() {
   const [progress, setProgress] = useState(0);
   const [stats, setStats] = useState({ total: 0, collected: 0 });
   const [chartData, setChartData] = useState<{ x: string; y: number }[]>([]);
+  const [storeProgress, setStoreProgress] = useState<StoreProgress[]>([]);
+  const [activeWeek, setActiveWeek] = useState<string | null>(null);
   const spinValue = useRef(new Animated.Value(0)).current;
   const [loading, setLoading] = useState(false);
   const navigation = useNavigation();
@@ -151,9 +175,11 @@ export default function Home() {
         if (currentWeekIndex === -1 || weeks.length === 0) return;
         const weekStr = weeks[currentWeekIndex];
         await saveSelectedWeek(weekStr);
+        setActiveWeek(await getActiveWeek());
 
-        const cacheKey = `home_stats_${weekStr}`;
-        const dailyCacheKey = `home_daily_${weekStr}`;
+        const username = (await AsyncStorage.getItem("logged_in_username")) || "default";
+        const cacheKey = `home_stats_${username}_${weekStr}`;
+        const dailyCacheKey = `home_daily_${username}_${weekStr}`;
 
         // 1. Try to load cached stats from AsyncStorage first (instant load!)
         try {
@@ -177,6 +203,7 @@ export default function Home() {
           if (localChart.length > 0) {
             setChartData(localChart);
           }
+          setStoreProgress(await getOfflineStoreProgress(weekStr));
         } catch (e) {
           console.log("Error loading cached home stats:", e);
         }
@@ -188,7 +215,7 @@ export default function Home() {
           );
           if (resStats.ok) {
             const data = await resStats.json();
-            await AsyncStorage.setItem(cacheKey, JSON.stringify(data));
+            await saveHomeCache(cacheKey, data);
 
             const adjusted = await adjustStatsWithPending(
               { total: data.total, collected: data.collected },
@@ -203,11 +230,18 @@ export default function Home() {
           );
           if (resDaily.ok) {
             const dailyData = await resDaily.json();
-            await AsyncStorage.setItem(
-              dailyCacheKey,
-              JSON.stringify(dailyData),
-            );
+            await saveHomeCache(dailyCacheKey, dailyData);
             setChartData(dailyData);
+          }
+
+          const resStoreProgress = await apiFetch(
+            `/api/cabaz/progresso-lojas?semana=${encodeURIComponent(weekStr)}`,
+          );
+          if (resStoreProgress.ok) {
+            const storeData: StoreProgress[] = await resStoreProgress.json();
+            const mergedStoreData = await getOfflineStoreProgress(weekStr, storeData);
+            setStoreProgress(mergedStoreData);
+            await cacheStoreProgress(weekStr, storeData);
           }
         } catch (e) {
           console.log("Error fetching fresh home stats (offline?):", e);
@@ -256,6 +290,13 @@ export default function Home() {
   };
 
   const handleSyncAndNavigate = async () => {
+    if (currentWeekIndex !== -1 && weeks[currentWeekIndex]) {
+      const weekStr = weeks[currentWeekIndex];
+      await saveSelectedWeek(weekStr);
+      await saveActiveWeek(weekStr);
+      setActiveWeek(weekStr);
+    }
+
     try {
       const res = await syncPendingCollections();
       const resLivre = await syncPendingShoppingLivre();
@@ -296,6 +337,16 @@ export default function Home() {
     router.replace("/basketPage");
   };
 
+  const handleStoreProgressPress = async (item: StoreProgress) => {
+    if (item.semana !== activeWeek || item.concluido) return;
+    await saveSelectedWeek(item.semana);
+    await saveSelectedInsignia(item.insignia);
+    await saveSelectedLoja(item.loja);
+    await saveSelectedCabazType("semanal");
+    await saveSelectedCategory(null);
+    router.replace("/(drawer)/listOfProducts");
+  };
+
   // Fallback chart data if empty
   const displayChartData =
     chartData.length > 0
@@ -309,6 +360,11 @@ export default function Home() {
           { x: "Sab", y: 0 },
           { x: "Dom", y: 0 },
         ];
+
+  const sortedStoreProgress = [...storeProgress].sort((a, b) => {
+    if (a.concluido !== b.concluido) return a.concluido ? 1 : -1;
+    return String(b.ultimaRecolha || "").localeCompare(String(a.ultimaRecolha || ""));
+  });
 
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.white }}>
@@ -460,6 +516,32 @@ export default function Home() {
               </Text>
             </View>
           </View>
+          {sortedStoreProgress.length > 0 && (
+            <View style={{ marginTop: 22 }}>
+              <Text
+                style={{
+                  color: COLORS.primary,
+                  fontSize: 18,
+                  fontWeight: "bold",
+                  width: "90%",
+                  alignSelf: "center",
+                }}
+              >
+                LOJAS EM RECOLHA
+              </Text>
+              {sortedStoreProgress.map((item) => {
+                const enabled = item.semana === activeWeek && !item.concluido;
+                return (
+                  <StoreProgressCard
+                    key={`${item.semana}|${item.insignia}|${item.loja}`}
+                    progress={item}
+                    enabled={enabled}
+                    onPress={() => handleStoreProgressPress(item)}
+                  />
+                );
+              })}
+            </View>
+          )}
           <View>
             <TouchableOpacity
               style={[

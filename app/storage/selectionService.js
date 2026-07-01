@@ -5,6 +5,7 @@ const INSIGNIA_KEY = "selected_insignia";
 const LOJA_KEY = "selected_loja";
 const CATEGORY_KEY = "selected_category";
 const CABAZ_TYPE_KEY = "selected_cabaz_type";
+const ACTIVE_WEEK_KEY = "active_downloaded_week";
 
 export const saveSelectedWeek = async (week) => {
   await AsyncStorage.setItem(WEEK_KEY, week);
@@ -15,6 +16,15 @@ export const getSelectedWeek = async () => {
 };
 
 export const saveSelectedInsignia = async (insignia) => {
+  const currentInsignia = await AsyncStorage.getItem(INSIGNIA_KEY);
+
+  // A loja e a categoria pertencem à marca anteriormente selecionada.
+  // Ao trocar de marca, removemos essas seleções para impedir que uma
+  // recolha seja enviada com a combinação antiga de insígnia/loja.
+  if (currentInsignia !== insignia) {
+    await AsyncStorage.multiRemove([LOJA_KEY, CATEGORY_KEY]);
+  }
+
   await AsyncStorage.setItem(INSIGNIA_KEY, insignia);
 };
 
@@ -48,6 +58,16 @@ export const saveSelectedCabazType = async (type) => {
 
 export const getSelectedCabazType = async () => {
   return await AsyncStorage.getItem(CABAZ_TYPE_KEY);
+};
+
+// Kept separate from selected_week: dashboard arrows change the viewed week,
+// while this value changes only when the shopper presses DOWNLOAD.
+export const saveActiveWeek = async (week) => {
+  await AsyncStorage.setItem(ACTIVE_WEEK_KEY, week);
+};
+
+export const getActiveWeek = async () => {
+  return await AsyncStorage.getItem(ACTIVE_WEEK_KEY);
 };
 
 export const clearSelections = async () => {

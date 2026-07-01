@@ -35,7 +35,9 @@ export default function LocationPage() {
             const filtered = data
               .filter(item => item.insignia === insignia)
               .map(item => item.loja);
-            const uniqueLojas = Array.from(new Set(filtered));
+            const uniqueLojas = Array.from(new Set(filtered)).sort((a, b) =>
+              a.localeCompare(b, "pt", { sensitivity: "base" })
+            );
             setLojas(uniqueLojas);
             setFilteredLojas(uniqueLojas);
           }

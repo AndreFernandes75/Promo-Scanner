@@ -1,8 +1,6 @@
 package com.promoscanner.model;
 
 import jakarta.persistence.*;
-import java.math.BigDecimal;
-import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "cabaz_semanal")
@@ -15,11 +13,17 @@ public class CabazSemanal {
     @Column(name = "semana", nullable = false)
     private String semana;
 
-    @Column(name = "loja", nullable = false)
-    private String loja;
+    @Column(name = "codigo_artigo", nullable = false)
+    private String codigoArtigo;
 
-    @Column(name = "insignia", nullable = false)
-    private String insignia;
+    @Column(name = "descricao_artigo")
+    private String descricaoArtigo;
+
+    @Column(name = "umv")
+    private String umv;
+
+    @Column(name = "tipo_marca")
+    private String tipoMarca;
 
     @Column(name = "nome_director")
     private String nomeDirector;
@@ -57,65 +61,32 @@ public class CabazSemanal {
     @Column(name = "descricao_sub_categoria")
     private String descricaoSubCategoria;
 
-    // Price collection and promotion fields
-    @Column(name = "preco_regular")
-    private BigDecimal precoRegular;
-
-    @Column(name = "preco_promocao")
-    private BigDecimal precoPromocao;
-
-    @Column(name = "tem_promocao")
-    private Boolean temPromocao = false;
-
-    @Column(name = "tipo_promocao")
-    private String tipoPromocao;
-
-    @Column(name = "recolhido")
-    private Boolean recolhido = false;
-
-    @Column(name = "data_recolha")
-    private LocalDateTime dataRecolha;
-
-    @Column(name = "ean")
-    private String ean;
-
-    @Column(name = "tipo_marca")
-    private String tipoMarca;
-
-    @Column(name = "conteudo_liquido")
-    private String conteudoLiquido;
-
-    @Column(name = "umv")
-    private String umv;
-
-    @Column(name = "observacoes")
-    private String observacoes;
-
-    @Column(name = "codigo_artigo")
-    private Integer codigoArtigo;
-
     @Column(name = "quantidade_liquida")
     private String quantidadeLiquida;
 
-    @Column(name = "descricao_artigo")
-    private String descricaoArtigo;
-
-    @Column(name = "descricao_artigo_concorrente")
-    private String descricaoArtigoConcorrente;
-
+    public CabazSemanal() {}
 
     // Getters and Setters
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
+    public String getQuantidadeLiquida() { return quantidadeLiquida; }
+    public void setQuantidadeLiquida(String quantidadeLiquida) { this.quantidadeLiquida = quantidadeLiquida; }
+
     public String getSemana() { return semana; }
     public void setSemana(String semana) { this.semana = semana; }
 
-    public String getLoja() { return loja; }
-    public void setLoja(String loja) { this.loja = loja; }
+    public String getCodigoArtigo() { return codigoArtigo; }
+    public void setCodigoArtigo(String codigoArtigo) { this.codigoArtigo = codigoArtigo; }
 
-    public String getInsignia() { return insignia; }
-    public void setInsignia(String insignia) { this.insignia = insignia; }
+    public String getDescricaoArtigo() { return descricaoArtigo; }
+    public void setDescricaoArtigo(String descricaoArtigo) { this.descricaoArtigo = descricaoArtigo; }
+
+    public String getUmv() { return umv; }
+    public void setUmv(String umv) { this.umv = umv; }
+
+    public String getTipoMarca() { return tipoMarca; }
+    public void setTipoMarca(String tipoMarca) { this.tipoMarca = tipoMarca; }
 
     public String getNomeDirector() { return nomeDirector; }
     public void setNomeDirector(String nomeDirector) { this.nomeDirector = nomeDirector; }
@@ -152,49 +123,4 @@ public class CabazSemanal {
 
     public String getDescricaoSubCategoria() { return descricaoSubCategoria; }
     public void setDescricaoSubCategoria(String descricaoSubCategoria) { this.descricaoSubCategoria = descricaoSubCategoria; }
-
-    public BigDecimal getPrecoRegular() { return precoRegular; }
-    public void setPrecoRegular(BigDecimal precoRegular) { this.precoRegular = precoRegular; }
-
-    public BigDecimal getPrecoPromocao() { return precoPromocao; }
-    public void setPrecoPromocao(BigDecimal precoPromocao) { this.precoPromocao = precoPromocao; }
-
-    public Boolean getTemPromocao() { return temPromocao; }
-    public void setTemPromocao(Boolean temPromocao) { this.temPromocao = temPromocao; }
-
-    public String getTipoPromocao() { return tipoPromocao; }
-    public void setTipoPromocao(String tipoPromocao) { this.tipoPromocao = tipoPromocao; }
-
-    public Boolean getRecolhido() { return recolhido; }
-    public void setRecolhido(Boolean recolhido) { this.recolhido = recolhido; }
-
-    public LocalDateTime getDataRecolha() { return dataRecolha; }
-    public void setDataRecolha(LocalDateTime dataRecolha) { this.dataRecolha = dataRecolha; }
-
-    public String getEan() { return ean; }
-    public void setEan(String ean) { this.ean = ean; }
-
-    public String getTipoMarca() { return tipoMarca; }
-    public void setTipoMarca(String tipoMarca) { this.tipoMarca = tipoMarca; }
-
-    public String getConteudoLiquido() { return conteudoLiquido; }
-    public void setConteudoLiquido(String conteudoLiquido) { this.conteudoLiquido = conteudoLiquido; }
-
-    public String getUmv() { return umv; }
-    public void setUmv(String umv) { this.umv = umv; }
-
-    public String getObservacoes() { return observacoes; }
-    public void setObservacoes(String observacoes) { this.observacoes = observacoes; }
-
-    public Integer getCodigoArtigo() { return codigoArtigo; }
-    public void setCodigoArtigo(Integer codigoArtigo) { this.codigoArtigo = codigoArtigo; }
-
-    public String getDescricaoArtigo() { return descricaoArtigo; }
-    public void setDescricaoArtigo(String descricaoArtigo) { this.descricaoArtigo = descricaoArtigo; }
-
-    public String getDescricaoArtigoConcorrente() { return descricaoArtigoConcorrente; }
-    public void setDescricaoArtigoConcorrente(String descricaoArtigoConcorrente) { this.descricaoArtigoConcorrente = descricaoArtigoConcorrente; }
-
-    public String getQuantidadeLiquida() { return quantidadeLiquida; }
-    public void setQuantidadeLiquida(String quantidadeLiquida) { this.quantidadeLiquida = quantidadeLiquida; }
 }

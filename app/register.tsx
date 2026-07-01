@@ -42,7 +42,7 @@ export default function RegisterScreen() {
     }
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/api/auth/register`, {
+      const res = await fetch(`${API_BASE}/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: name.trim(), email: email.trim(), password }),
@@ -244,7 +244,7 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     fontSize: 14,
-    color: '#333',
+    color: '#000000',
   },
   registerBtn: {
     backgroundColor: '#6DB33F',

@@ -7,29 +7,12 @@ import { DrawerActions, useNavigation } from "@react-navigation/native";
 import { router } from "expo-router";
 import { apiFetch } from "../services/api";
 import { getSelectedWeek, saveSelectedInsignia } from "../storage/selectionService";
+import { getStoreLogo } from "@/utils/storeLogos";
 
 export default function BrandPage() {
   const navigation = useNavigation();
   const [insignias, setInsignias] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
-
-  const getInsigniaImage = (insigniaName: string) => {
-    const name = insigniaName.toUpperCase();
-    if (name.includes("CONTINENTE") || name.includes("CNT")) {
-      return require("../../assets/images/stores/continente.png");
-    } else if (name.includes("AUCHAN")) {
-      return require("../../assets/images/stores/auchan.jpeg");
-    } else if (name.includes("ALDI")) {
-      return require("../../assets/images/stores/aldi.jpeg");
-    } else if (name.includes("LIDL")) {
-      return require("../../assets/images/stores/lidl.jpeg");
-    } else if (name.includes("MERCADONA")) {
-      return require("../../assets/images/stores/mercadona.jpeg");
-    } else if (name.includes("INTER")) {
-      return require("../../assets/images/stores/intermache.png");
-    }
-    return require("../../assets/images/stores/mercadona.jpeg"); // fallback
-  };
 
   useEffect(() => {
     const fetchInsignias = async () => {
@@ -43,9 +26,14 @@ export default function BrandPage() {
         const res = await apiFetch(`/api/cabaz/lojas-insignias?semana=${encodeURIComponent(week)}`);
         if (res.ok) {
           const data: { insignia: string; loja: string }[] = await res.json();
-          // Extract unique insignia names
-          const uniqueInsignias = Array.from(new Set(data.map(item => item.insignia)));
-          setInsignias(uniqueInsignias);
+          // Extract unique insignia names by using a Set and then sort them alphabetically
+          const uniqueInsignias = Array.from(
+            new Set(data.map(item => item.insignia))
+          ).sort((a, b) =>
+            a.localeCompare(b, "pt", { sensitivity: "base" })
+          );
+
+          setInsignias(uniqueInsignias);;
         }
       } catch (e) {
         console.error("Error loading insignias:", e);
@@ -123,7 +111,7 @@ export default function BrandPage() {
                 onPress={() => handleInsigniaSelect(item)}
               >
                 <Image
-                  source={getInsigniaImage(item)}
+                  source={getStoreLogo(item)}
                   style={GLOBAL_STYLES.imageSelectStore}
                 />
                 <Text style={GLOBAL_STYLES.textSelectStore}>{item}</Text>

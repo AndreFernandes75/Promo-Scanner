@@ -142,8 +142,8 @@ export default function HomeScreen() {
         const content = data.content as Article[];
         setArticles(content);
 
-        // Extract unique categories
-        const cats = Array.from(new Set(content.map((a) => a.descricaoCategoria).filter(Boolean))) as string[];
+        // Extract unique divisions
+        const cats = Array.from(new Set(content.map((a) => a.descricaoDivisao).filter(Boolean))) as string[];
         setCategories(cats);
       }
     } catch (err) {
@@ -383,7 +383,7 @@ export default function HomeScreen() {
                   setCollectionMode('CATEGORY_LIST');
                 }}
               >
-                <Text style={styles.optionBtnText}>CATEGORIA</Text>
+                <Text style={styles.optionBtnText}>DIVISÕES</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -419,21 +419,21 @@ export default function HomeScreen() {
           {collectionMode === 'CATEGORY_LIST' && (
             <View style={styles.container}>
               <View style={styles.titleCard}>
-                <Text style={styles.titleCardText}>CATEGORIAS ({categories.length})</Text>
+                <Text style={styles.titleCardText}>DIVISÕES ({categories.length})</Text>
               </View>
               <FlatList
                 data={categories}
                 keyExtractor={(item) => item}
                 renderItem={({ item }) => {
-                  const total = articles.filter((a) => a.descricaoCategoria === item).length;
-                  const collected = articles.filter((a) => a.descricaoCategoria === item && a.recolhido).length;
+                  const total = articles.filter((a) => a.descricaoDivisao === item).length;
+                  const collected = articles.filter((a) => a.descricaoDivisao === item && a.recolhido).length;
                   return (
                     <TouchableOpacity
                       style={styles.categoryCard}
                       onPress={() => {
                         triggerHaptic();
                         setSelectedCategory(item);
-                        setFilteredArticles(articles.filter((a) => a.descricaoCategoria === item));
+                        setFilteredArticles(articles.filter((a) => a.descricaoDivisao === item));
                         setCollectionMode('CATEGORY_PRODUCTS');
                       }}
                       activeOpacity={0.7}
@@ -523,7 +523,7 @@ export default function HomeScreen() {
                     <View style={{ flex: 1 }}>
                       <Text style={styles.productTitle}>{item.descricaoSubCategoria}</Text>
                       <Text style={styles.productSub}>
-                        {item.descricaoCategoria} | EAN: {item.ean || 'Pendente'}
+                        {item.descricaoDivisao} | EAN: {item.ean || 'Pendente'}
                       </Text>
                     </View>
                     <View style={styles.productAction}>
@@ -590,7 +590,7 @@ export default function HomeScreen() {
                 {/* Product Title Card */}
                 <View style={styles.productCardDetail}>
                   <Text style={styles.productCardCategory}>
-                    {activeArticle.descricaoCategoria.toUpperCase()}
+                    {activeArticle.descricaoDivisao.toUpperCase()}
                   </Text>
                   <Text style={styles.productCardName}>
                     {activeArticle.descricaoSubCategoria}

@@ -57,8 +57,12 @@ export default function StoreSelectScreen() {
         const filtered = data
           .filter((item: any) => item.insignia.toLowerCase() === chosenInsignia.toLowerCase())
           .map((item: any) => item.loja);
-        
-        const uniqueStores = Array.from(new Set(filtered)) as string[];
+
+        const uniqueStores = (
+          Array.from(new Set(filtered)) as string[]
+        ).sort((a, b) =>
+          a.localeCompare(b, "pt", { sensitivity: "base" })
+        );
         setStores(uniqueStores);
         setFilteredStores(uniqueStores);
       } else {

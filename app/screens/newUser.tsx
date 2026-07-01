@@ -16,6 +16,7 @@ type NewUserScreenNavigationProp = NavigationProp<
 
 export default function NewUser() {
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -188,7 +189,7 @@ export default function NewUser() {
             />
 
             <Ionicons
-              name={showPassword ? "eye-off" : "eye"}
+              name={showPassword ? "eye" : "eye-off"}
               size={20}
               color={COLORS.primary}
               onPress={() => setShowPassword(!showPassword)}
@@ -217,7 +218,7 @@ export default function NewUser() {
               placeholder="Confirme a sua Palavra passe"
               placeholderTextColor={COLORS.gray}
               style={GLOBAL_STYLES.textInputForm}
-              secureTextEntry={!showPassword}
+              secureTextEntry={!showConfirm}
               value={confirmPassword}
               onChangeText={(text) => {
                 setConfirmPassword(text);
@@ -227,10 +228,10 @@ export default function NewUser() {
             />
 
             <Ionicons
-              name={showPassword ? "eye-off" : "eye"}
+              name={showConfirm ? "eye" : "eye-off"}
               size={20}
               color={COLORS.primary}
-              onPress={() => setShowPassword(!showPassword)}
+              onPress={() => setShowConfirm(!showConfirm)}
             />
           </View>
           {error ? (

@@ -1,4 +1,4 @@
-CREATE DATABASE pingodoce;
+-- CREATE DATABASE pingodoce;
 
 \c pingodoce;
 

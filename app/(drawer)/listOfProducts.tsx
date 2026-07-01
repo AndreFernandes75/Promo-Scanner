@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
   Alert,
   Platform,
+  TextInput,
 } from "react-native";
 import {
   DrawerActions,
@@ -36,11 +37,14 @@ import {
 export default function ListOfProducts() {
   const [products, setProducts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [cabazType, setCabazType] = useState<string>("semanal");
   const navigation = useNavigation();
+  const [searchText, setSearchText] = useState("");
 
   useFocusEffect(
     useCallback(() => {
+      setSearchText("");
       const fetchProducts = async () => {
         try {
           const type = await getSelectedCabazType();
@@ -95,14 +99,20 @@ export default function ListOfProducts() {
                 await cacheProducts(week, insignia, loja, articles);
               }
             }
-
             if (articles) {
               // 3. Filter by category if one is selected
               if (category) {
                 articles = articles.filter(
-                  (item: any) => item.descricaoCategoria === category,
+                  (item: any) => item.descricaoDivisao === category,
                 );
               }
+
+              articles = [...articles].sort((a: any, b: any) => {
+                const descA = (a.descricaoArtigo ?? "").toLowerCase();
+                const descB = (b.descricaoArtigo ?? "").toLowerCase();
+                return descA < descB ? -1 : descA > descB ? 1 : 0;
+              });
+
               setProducts(articles);
             }
           }
@@ -189,14 +199,89 @@ export default function ListOfProducts() {
     }
   };
 
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      const type = await getSelectedCabazType();
+      const week = await getSelectedWeek();
+      const insignia = await getSelectedInsignia();
+      const loja = await getSelectedLoja();
+
+      if (!week || !insignia || !loja) {
+        setRefreshing(false);
+        return;
+      }
+
+      if (type === "livre") {
+        const res = await apiFetch("/api/shopping-livre");
+        if (res.ok) {
+          const activeCollections = await res.json();
+          const AsyncStorage = (
+            await import("@react-native-async-storage/async-storage")
+          ).default;
+          await AsyncStorage.setItem(
+            "shopping_livre_collections",
+            JSON.stringify(activeCollections),
+          );
+          setProducts(activeCollections);
+        }
+      } else {
+        const category = await getSelectedCategory();
+        const res = await apiFetch(
+          `/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&size=2000`,
+        );
+        if (res.ok) {
+          const data = await res.json();
+          let articles = data.content || [];
+          await cacheProducts(week, insignia, loja, articles);
+          if (category) {
+            articles = articles.filter(
+              (item: any) => item.descricaoDivisao === category,
+            );
+          }
+          articles = [...articles].sort((a: any, b: any) => {
+            const descA = (a.descricaoArtigo ?? "").toLowerCase();
+            const descB = (b.descricaoArtigo ?? "").toLowerCase();
+            return descA < descB ? -1 : descA > descB ? 1 : 0;
+          });
+          setProducts(articles);
+        }
+      }
+    } catch (err) {
+      console.error("Refresh error:", err);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   // Stats for Cabaz Semanal
   const totalItems = products.length;
   const collectedItems = products.filter((item: any) => item.recolhido).length;
   const itemsLeft = totalItems - collectedItems;
-  const displayProducts =
-    cabazType === "livre"
-      ? products
-      : products.filter((item: any) => !item.recolhido);
+
+  const filteredDisplayProducts = React.useMemo(() => {
+    const displayProducts =
+      cabazType === "livre"
+        ? products
+        : products.filter((item: any) => !item.recolhido);
+    const normalizedSearch = searchText.trim().toLocaleLowerCase("pt-PT");
+
+    if (!normalizedSearch) {
+      return displayProducts;
+    }
+
+    return displayProducts.filter((item: any) =>
+      [
+        item.descricaoArtigo,
+        item.descricaoArtigoConcorrente,
+        item.codigoArtigo,
+      ].some(value =>
+        String(value ?? "")
+          .toLocaleLowerCase("pt-PT")
+          .includes(normalizedSearch)
+      )
+    );
+  }, [products, cabazType, searchText]);
 
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.white }}>
@@ -257,6 +342,35 @@ export default function ListOfProducts() {
         <Text style={GLOBAL_STYLES.textTitleListOfProducts}>
           {cabazType === "livre" ? "RECOLHA LIVRE" : "LISTA DE PRODUTOS"}
         </Text>
+      </View>
+      <View style={GLOBAL_STYLES.viewBackgroundSearch}>
+        <View
+          style={[
+            GLOBAL_STYLES.backgroundFormTextInput,
+            {
+              marginTop: 10,
+              width: "90%",
+              height: 45,
+              borderColor: COLORS.primary,
+            },
+          ]}
+        >
+          <Ionicons
+            name="search"
+            size={FONT_SIZE.large}
+            color={COLORS.primary}
+            style={{ marginRight: 8 }}
+          />
+
+          <TextInput
+            placeholder="Procure o produto"
+            placeholderTextColor={COLORS.gray}
+            style={GLOBAL_STYLES.textInputForm}
+            value={searchText}
+            onChangeText={setSearchText}
+            autoCapitalize="none"
+          />
+        </View>
       </View>
 
       {cabazType === "livre" ? (
@@ -350,9 +464,15 @@ export default function ListOfProducts() {
       ) : (
         <View style={{ flex: 1 }}>
           <FlatList
-            data={displayProducts}
+            data={filteredDisplayProducts}
             keyExtractor={(item, index) => index.toString()}
             contentContainerStyle={{ padding: 16, paddingBottom: 100 }}
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            initialNumToRender={15}
+            maxToRenderPerBatch={15}
+            windowSize={5}
+            removeClippedSubviews={Platform.OS !== "web"}
             renderItem={({ item }) => (
               <TouchableOpacity
                 style={[

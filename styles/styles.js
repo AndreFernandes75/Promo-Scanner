@@ -60,6 +60,7 @@ export const GLOBAL_STYLES = StyleSheet.create({
   textInputForm: {
     flex: 1,
     height: 50,
+    color: COLORS.black,
   },
   button: {
     backgroundColor: COLORS.secondary,

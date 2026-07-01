@@ -3,11 +3,81 @@ import { apiFetch } from "../services/api";
 
 const PENDING_SYNC_KEY = "pending_sync_collections";
 const CACHED_PRODUCTS_PREFIX = "cached_products_";
+const STORE_PROGRESS_PREFIX = "store_progress_";
+
+const getUsername = async () => {
+  try {
+    return (await AsyncStorage.getItem("logged_in_username")) || "default";
+  } catch {
+    return "default";
+  }
+};
+
+const getPendingSyncKey = async () => {
+  const username = await getUsername();
+  return `${PENDING_SYNC_KEY}_${username}`;
+};
+
+const getProductIdentity = (item) => String(item.codigoArtigo ?? item.id ?? "");
+const getCollectionStorageKey = (item) =>
+  [item.semana, item.insignia, item.loja, getProductIdentity(item)]
+    .map((value) => String(value ?? "").trim())
+    .join("|");
+
+// Product lists are duplicated per store for offline use. Keep only fields
+// consumed by the collection screens so several stores fit in AsyncStorage.
+const compactProduct = (product) => {
+  const fields = [
+    "id", "semana", "codigoArtigo", "descricaoArtigo",
+    "descricaoArtigoConcorrente", "descricaoDivisao", "quantidadeLiquida",
+    "umv", "tipoMarca", "insignia", "loja", "precoRegular",
+    "precoPromocao", "temPromocao", "ean", "conteudoLiquido",
+    "observacoes", "recolhido", "dataRecolha", "diaRecolha",
+  ];
+  return Object.fromEntries(
+    fields
+      .filter((field) => product[field] !== undefined && product[field] !== null)
+      .map((field) => [field, product[field]]),
+  );
+};
+
+const compactExistingProductCaches = async () => {
+  const keys = (await AsyncStorage.getAllKeys()).filter((key) =>
+    key.startsWith(CACHED_PRODUCTS_PREFIX),
+  );
+
+  for (const key of keys) {
+    const raw = await AsyncStorage.getItem(key);
+    if (!raw) continue;
+    const compacted = JSON.stringify(JSON.parse(raw).map(compactProduct));
+
+    // Remove the large value first so SQLite has room for its replacement.
+    await AsyncStorage.removeItem(key);
+    await AsyncStorage.setItem(key, compacted);
+  }
+};
+
+const recoverStorageFromFull = async () => {
+  try {
+    await compactExistingProductCaches();
+  } catch {
+    // Legacy full-size lists can leave SQLite without enough temporary pages
+    // even to rewrite a smaller value. Drop only re-downloadable product
+    // lists; authentication, selections, progress and pending queues remain.
+    const productKeys = (await AsyncStorage.getAllKeys()).filter((key) =>
+      key.startsWith(CACHED_PRODUCTS_PREFIX),
+    );
+    if (productKeys.length > 0) {
+      await AsyncStorage.multiRemove(productKeys);
+    }
+  }
+};
 
 // Get list of pending collections to upload
 export const getPendingCollections = async () => {
   try {
-    const data = await AsyncStorage.getItem(PENDING_SYNC_KEY);
+    const syncKey = await getPendingSyncKey();
+    const data = await AsyncStorage.getItem(syncKey);
     return data ? JSON.parse(data) : {};
   } catch (e) {
     console.error("Error getting pending collections:", e);
@@ -19,12 +89,19 @@ export const getPendingCollections = async () => {
 export const saveCollectionLocally = async (item) => {
   try {
     const pending = await getPendingCollections();
-    pending[item.id] = {
+    pending[getCollectionStorageKey(item)] = {
       ...item,
       recolhido: true,
       dataRecolha: new Date().toISOString(),
     };
-    await AsyncStorage.setItem(PENDING_SYNC_KEY, JSON.stringify(pending));
+    const syncKey = await getPendingSyncKey();
+    try {
+      await AsyncStorage.setItem(syncKey, JSON.stringify(pending));
+    } catch (e) {
+      if (!String(e?.message || e).includes("SQLITE_FULL")) throw e;
+      await recoverStorageFromFull();
+      await AsyncStorage.setItem(syncKey, JSON.stringify(pending));
+    }
     
     // Also update any cached product lists so the offline UI reflects the collected status immediately
     await updateCachedProductStatus(item.id, true, item);
@@ -33,11 +110,38 @@ export const saveCollectionLocally = async (item) => {
   }
 };
 
+// Save pending collections dictionary directly
+export const savePendingCollections = async (pending) => {
+  try {
+    const syncKey = await getPendingSyncKey();
+    await AsyncStorage.setItem(syncKey, JSON.stringify(pending));
+  } catch (e) {
+    console.error("Error saving pending collections:", e);
+  }
+};
+
+// Remove only the collection that was successfully synchronized. The numeric
+// key is also removed for compatibility with queues created by older versions.
+export const removePendingCollection = async (item) => {
+  const pending = await getPendingCollections();
+  delete pending[getCollectionStorageKey(item)];
+  delete pending[item.id];
+  const syncKey = await getPendingSyncKey();
+  await AsyncStorage.setItem(syncKey, JSON.stringify(pending));
+};
+
 // Sync pending collections to backend
 export const syncPendingCollections = async () => {
   try {
     const pending = await getPendingCollections();
-    const items = Object.values(pending);
+    // Filter duplicates by item.id
+    const uniqueMap = {};
+    for (const [key, value] of Object.entries(pending)) {
+      if (value && value.id !== undefined) {
+        uniqueMap[value.id] = value;
+      }
+    }
+    const items = Object.values(uniqueMap);
     if (items.length === 0) {
       return { success: true, count: 0 };
     }
@@ -48,7 +152,8 @@ export const syncPendingCollections = async () => {
     });
     
     if (response.ok) {
-      await AsyncStorage.removeItem(PENDING_SYNC_KEY);
+      const syncKey = await getPendingSyncKey();
+      await AsyncStorage.removeItem(syncKey);
       return { success: true, count: items.length };
     } else {
       throw new Error("Failed to sync to server");
@@ -61,20 +166,48 @@ export const syncPendingCollections = async () => {
 
 // Cache downloaded products for a store/week
 export const cacheProducts = async (semana, insignia, loja, products) => {
+  const username = await getUsername();
+  const key = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}`;
+  const compacted = JSON.stringify(products.map(compactProduct));
   try {
-    const key = `${CACHED_PRODUCTS_PREFIX}${semana}_${insignia}_${loja}`;
-    await AsyncStorage.setItem(key, JSON.stringify(products));
+    await AsyncStorage.setItem(key, compacted);
   } catch (e) {
-    console.error("Error caching products:", e);
+    if (String(e?.message || e).includes("SQLITE_FULL")) {
+      try {
+        await recoverStorageFromFull();
+        await AsyncStorage.setItem(key, compacted);
+        return;
+      } catch (retryError) {
+        console.warn("Product cache remains unavailable after compaction.");
+        return;
+      }
+    }
+    console.warn("Product cache is temporarily unavailable.");
   }
 };
 
 // Get cached products for offline use
 export const getCachedProducts = async (semana, insignia, loja) => {
   try {
-    const key = `${CACHED_PRODUCTS_PREFIX}${semana}_${insignia}_${loja}`;
+    const username = await getUsername();
+    const key = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}`;
     const data = await AsyncStorage.getItem(key);
-    return data ? JSON.parse(data) : null;
+    if (!data) return null;
+
+    const products = JSON.parse(data);
+    const compactedProducts = products.map(compactProduct);
+    const compacted = JSON.stringify(compactedProducts);
+
+    if (compacted.length < data.length) {
+      try {
+        await AsyncStorage.removeItem(key);
+        await AsyncStorage.setItem(key, compacted);
+      } catch {
+        // The parsed in-memory list remains usable even if migration cannot
+        // be persisted during this access.
+      }
+    }
+    return compactedProducts;
   } catch (e) {
     console.error("Error getting cached products:", e);
     return null;
@@ -84,8 +217,12 @@ export const getCachedProducts = async (semana, insignia, loja) => {
 // Helper to update status in cache
 const updateCachedProductStatus = async (id, recolhido, details) => {
   try {
-    const keys = await AsyncStorage.getAllKeys();
-    const productKeys = keys.filter(k => k.startsWith(CACHED_PRODUCTS_PREFIX));
+    const username = await getUsername();
+    const exactKey = details?.semana && details?.insignia && details?.loja
+      ? `${CACHED_PRODUCTS_PREFIX}${username}_${details.semana}_${details.insignia}_${details.loja}`
+      : null;
+    const keys = exactKey ? [exactKey] : await AsyncStorage.getAllKeys();
+    const productKeys = keys.filter(k => k.startsWith(`${CACHED_PRODUCTS_PREFIX}${username}_`));
     for (const key of productKeys) {
       const dataStr = await AsyncStorage.getItem(key);
       if (dataStr) {
@@ -110,6 +247,125 @@ const updateCachedProductStatus = async (id, recolhido, details) => {
   } catch (e) {
     console.error("Error updating cached status:", e);
   }
+};
+
+export const cacheStoreProgress = async (semana, progress) => {
+  const username = await getUsername();
+  const key = `${STORE_PROGRESS_PREFIX}${username}_${semana}`;
+  const value = JSON.stringify(progress);
+  try {
+    await AsyncStorage.setItem(key, value);
+  } catch (e) {
+    if (String(e?.message || e).includes("SQLITE_FULL")) {
+      try {
+        await recoverStorageFromFull();
+        await AsyncStorage.setItem(key, value);
+        return;
+      } catch {
+        // The server response was already rendered before this cache attempt.
+      }
+    }
+    // Progress received from the server must still be rendered when the
+    // optional offline cache has reached its SQLite quota.
+    console.warn("Store progress cache is temporarily unavailable.");
+  }
+};
+
+/**
+ * Combines the last server response, downloaded product lists and pending
+ * collections. When freshProgress is supplied, it is treated as authoritative
+ * and only unsynchronized items are added to it.
+ *
+ * @param {string} semana
+ * @param {Array<object> | null} freshProgress
+ */
+export const getOfflineStoreProgress = async (semana, freshProgress = null) => {
+  const username = await getUsername();
+  const progressRaw = await AsyncStorage.getItem(`${STORE_PROGRESS_PREFIX}${username}_${semana}`);
+  const weeklyStatsRaw = await AsyncStorage.getItem(`home_stats_${username}_${semana}`);
+  const weeklyTotal = weeklyStatsRaw ? Number(JSON.parse(weeklyStatsRaw).total || 0) : 0;
+  const initial = freshProgress || (progressRaw ? JSON.parse(progressRaw) : []);
+  const byStore = new Map();
+  const cachedCollectedByStore = new Map();
+
+  for (const item of initial) {
+    byStore.set(`${item.insignia}|${item.loja}`, { ...item });
+  }
+
+  if (!freshProgress) {
+    const keys = await AsyncStorage.getAllKeys();
+    const productKeys = keys.filter((key) =>
+      key.startsWith(`${CACHED_PRODUCTS_PREFIX}${username}_${semana}_`),
+    );
+
+    for (const key of productKeys) {
+      const raw = await AsyncStorage.getItem(key);
+      const products = raw ? JSON.parse(raw) : [];
+      const sample = products.find((product) => product.insignia && product.loja);
+      if (!sample) continue;
+
+      const storeKey = `${sample.insignia}|${sample.loja}`;
+      const collectedProducts = products.filter((product) => product.recolhido);
+      cachedCollectedByStore.set(
+        storeKey,
+        new Set(collectedProducts.map(getProductIdentity)),
+      );
+
+      if (collectedProducts.length === 0) {
+        byStore.delete(storeKey);
+        continue;
+      }
+
+      const dates = collectedProducts
+        .map((product) => product.dataRecolha)
+        .filter(Boolean)
+        .sort();
+      byStore.set(storeKey, {
+        ...(byStore.get(storeKey) || {}),
+        semana,
+        insignia: sample.insignia,
+        loja: sample.loja,
+        recolhidos: collectedProducts.length,
+        total: products.length,
+        concluido: products.length > 0 && collectedProducts.length >= products.length,
+        ultimaRecolha: dates.at(-1) || null,
+      });
+    }
+  }
+
+  const pendingByStore = new Map();
+  for (const item of Object.values(await getPendingCollections())) {
+    if (item.semana !== semana || !item.recolhido || !item.insignia || !item.loja) continue;
+    const storeKey = `${item.insignia}|${item.loja}`;
+    if (cachedCollectedByStore.get(storeKey)?.has(getProductIdentity(item))) continue;
+    const products = pendingByStore.get(storeKey) || new Map();
+    products.set(getProductIdentity(item), item);
+    pendingByStore.set(storeKey, products);
+  }
+
+  for (const [storeKey, products] of pendingByStore.entries()) {
+    const values = Array.from(products.values());
+    const first = values[0];
+    const existing = byStore.get(storeKey);
+    const newProducts = values.filter((item) => Number(item.id) < 0).length;
+    const total = existing?.total
+      ? existing.total + newProducts
+      : (weeklyTotal || products.size);
+    const recolhidos = Math.min(total, (existing?.recolhidos || 0) + products.size);
+    const lastDate = values.map((item) => item.dataRecolha).filter(Boolean).sort().at(-1);
+    byStore.set(storeKey, {
+      ...(existing || {}),
+      semana,
+      insignia: first.insignia,
+      loja: first.loja,
+      recolhidos,
+      total,
+      concluido: total > 0 && recolhidos >= total,
+      ultimaRecolha: lastDate || existing?.ultimaRecolha || null,
+    });
+  }
+
+  return Array.from(byStore.values());
 };
 
 const PENDING_SHOPPING_LIVRE_KEY = "pending_sync_shopping_livre";
@@ -193,7 +449,8 @@ export const syncPendingShoppingLivre = async () => {
 // Update weekly progress stats cache in AsyncStorage directly
 export const updateWeeklyStatsCache = async (semana, wasCollectedBefore, isCollectedNow) => {
   try {
-    const cacheKey = `home_stats_${semana}`;
+    const username = await getUsername();
+    const cacheKey = `home_stats_${username}_${semana}`;
     const cachedStatsStr = await AsyncStorage.getItem(cacheKey);
     if (cachedStatsStr) {
       const stats = JSON.parse(cachedStatsStr);
@@ -212,7 +469,8 @@ export const updateWeeklyStatsCache = async (semana, wasCollectedBefore, isColle
 // Increment total and collected stats for a newly added product
 export const updateWeeklyStatsCacheForNew = async (semana) => {
   try {
-    const cacheKey = `home_stats_${semana}`;
+    const username = await getUsername();
+    const cacheKey = `home_stats_${username}_${semana}`;
     const cachedStatsStr = await AsyncStorage.getItem(cacheKey);
     if (cachedStatsStr) {
       const stats = JSON.parse(cachedStatsStr);
@@ -222,5 +480,19 @@ export const updateWeeklyStatsCacheForNew = async (semana) => {
     }
   } catch (e) {
     console.error("Error updating weekly stats cache for new product:", e);
+  }
+};
+
+// Clear product cache to force fresh download
+export const clearProductCache = async () => {
+  try {
+    const username = await getUsername();
+    const keys = await AsyncStorage.getAllKeys();
+    const productKeys = keys.filter(k => k.startsWith(`${CACHED_PRODUCTS_PREFIX}${username}_`));
+    if (productKeys.length > 0) {
+      await AsyncStorage.multiRemove(productKeys);
+    }
+  } catch (e) {
+    console.error("Error clearing product cache:", e);
   }
 };

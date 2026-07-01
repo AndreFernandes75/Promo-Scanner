@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+
 import java.util.List;
 
 @Repository
@@ -15,43 +16,103 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
     @Query("SELECT DISTINCT c.semana FROM CabazSemanal c ORDER BY c.semana ASC")
     List<String> findDistinctSemanas();
 
-    @Query("SELECT DISTINCT c.insignia, c.loja FROM CabazSemanal c WHERE c.semana = :semana ORDER BY c.insignia, c.loja")
-    List<Object[]> findDistinctInsigniasAndLojasBySemana(@Param("semana") String semana);
-
-    @Query("SELECT c FROM CabazSemanal c WHERE c.semana = :semana AND c.insignia = :insignia AND c.loja = :loja " +
-           "AND (:recolhido IS NULL OR c.recolhido = :recolhido) " +
-           "AND (:query IS NULL OR :query = '' OR LOWER(c.descricaoSubCategoria) LIKE LOWER(CONCAT('%', :query, '%')) " +
-           "OR LOWER(c.descricaoCategoria) LIKE LOWER(CONCAT('%', :query, '%')) " +
-           "OR LOWER(c.descricaoFamilia) LIKE LOWER(CONCAT('%', :query, '%')))")
-    Page<CabazSemanal> searchArticles(
+    @Query(value = "SELECT c.id, c.semana, c.nome_director, c.nome_category_manager, " +
+                   "       c.codigo_area, c.descricao_area, c.codigo_divisao, c.descricao_divisao, " +
+                   "       c.codigo_familia, c.descricao_familia, c.codigo_categoria, c.descricao_categoria, " +
+                   "       c.codigo_sub_categoria, c.descricao_sub_categoria, c.codigo_artigo, c.descricao_artigo, " +
+                   "       c.umv as umv_pingo_doce, c.tipo_marca as tipo_marca_pingo_doce, " +
+                   "       ac.descricao_artigo_concorrente, " +
+                   "       r.preco_regular, r.preco_promocao, r.tem_promocao, " +
+                   "       COALESCE(NULLIF(r.tipo_marca, ''), NULLIF(c.tipo_marca, '')) as tipo_marca, " +
+                   "       COALESCE(NULLIF(r.umv, ''), NULLIF(c.umv, '')) as umv, " +
+                   "       COALESCE(NULLIF(r.conteudo_liquido, ''), NULLIF(ac.quantidade_liquida, ''), NULLIF(c.quantidade_liquida, '')) as conteudo_liquido, " +
+                   "       r.observacoes, r.data_recolha, r.dia_recolha, " +
+                   "       COALESCE(r.recolhido, false) as recolhido " +
+                   "FROM cabaz_semanal c " +
+                   "LEFT JOIN artigos_concorrencia ac ON c.codigo_artigo = ac.codigo_artigo " +
+                   "                                 AND ac.semana = :semana " +
+                   "                                 AND ac.insignia = :insignia " +
+                   "LEFT JOIN cabaz_recolha r ON c.codigo_artigo = r.codigo_artigo " +
+                   "                         AND r.user_id = :userId " +
+                   "                         AND r.semana = :semana " +
+                   "                         AND r.loja_insignia_id = :lojaInsigniaId " +
+                   "WHERE c.semana = :semana " +
+                   "  AND (:query IS NULL OR :query = '' " +
+                   "  OR LOWER(c.descricao_sub_categoria) LIKE LOWER(CONCAT('%', :query, '%')) " +
+                   "  OR LOWER(c.descricao_categoria) LIKE LOWER(CONCAT('%', :query, '%')) " +
+                   "  OR LOWER(c.descricao_familia) LIKE LOWER(CONCAT('%', :query, '%')) " +
+                   "  OR LOWER(c.descricao_artigo) LIKE LOWER(CONCAT('%', :query, '%')) " +
+                   "  OR LOWER(ac.descricao_artigo_concorrente) LIKE LOWER(CONCAT('%', :query, '%'))) " +
+                   "  AND (:recolhido IS NULL OR COALESCE(r.recolhido, false) = :recolhido)",
+           countQuery = "SELECT COUNT(c.id) " +
+                        "FROM cabaz_semanal c " +
+                        "LEFT JOIN cabaz_recolha r ON c.codigo_artigo = r.codigo_artigo " +
+                        "                         AND r.user_id = :userId " +
+                        "                         AND r.semana = :semana " +
+                        "                         AND r.loja_insignia_id = :lojaInsigniaId " +
+                        "WHERE c.semana = :semana " +
+                        "  AND (:recolhido IS NULL OR COALESCE(r.recolhido, false) = :recolhido)",
+           nativeQuery = true)
+    Page<Object[]> searchUniqueArticles(
         @Param("semana") String semana,
         @Param("insignia") String insignia,
-        @Param("loja") String loja,
+        @Param("lojaInsigniaId") Long lojaInsigniaId,
+        @Param("userId") Long userId,
         @Param("recolhido") Boolean recolhido,
         @Param("query") String query,
         Pageable pageable
     );
 
-    @Query("SELECT COUNT(c) FROM CabazSemanal c WHERE c.semana = :semana AND c.insignia = :insignia AND c.loja = :loja")
-    long countBySemanaAndInsigniaAndLoja(@Param("semana") String semana, @Param("insignia") String insignia, @Param("loja") String loja);
+    @Query(value = "SELECT c.id, c.semana, c.nome_director, c.nome_category_manager, " +
+                   "       c.codigo_area, c.descricao_area, c.codigo_divisao, c.descricao_divisao, " +
+                   "       c.codigo_familia, c.descricao_familia, c.codigo_categoria, c.descricao_categoria, " +
+                   "       c.codigo_sub_categoria, c.descricao_sub_categoria, c.codigo_artigo, c.descricao_artigo, " +
+                   "       c.umv as umv_pingo_doce, c.tipo_marca as tipo_marca_pingo_doce, " +
+                   "       ac.descricao_artigo_concorrente, " +
+                   "       r.preco_regular, r.preco_promocao, r.tem_promocao, " +
+                   "       COALESCE(NULLIF(r.tipo_marca, ''), NULLIF(c.tipo_marca, '')) as tipo_marca, " +
+                   "       COALESCE(NULLIF(r.umv, ''), NULLIF(c.umv, '')) as umv, " +
+                   "       COALESCE(NULLIF(r.conteudo_liquido, ''), NULLIF(ac.quantidade_liquida, ''), NULLIF(c.quantidade_liquida, '')) as conteudo_liquido, " +
+                   "       r.observacoes, r.data_recolha, r.dia_recolha, " +
+                   "       COALESCE(r.recolhido, false) as recolhido " +
+                   "FROM cabaz_semanal c " +
+                   "LEFT JOIN artigos_concorrencia ac ON c.codigo_artigo = ac.codigo_artigo " +
+                   "                                 AND ac.semana = :semana " +
+                   "                                 AND ac.insignia = :insignia " +
+                   "LEFT JOIN cabaz_recolha r ON c.codigo_artigo = r.codigo_artigo " +
+                   "                         AND r.user_id = :userId " +
+                   "                         AND r.semana = :semana " +
+                   "                         AND r.loja_insignia_id = :lojaInsigniaId " +
+                   "WHERE c.semana = :semana " +
+                   "  AND (:recolhido IS NULL OR COALESCE(r.recolhido, false) = :recolhido)",
+           countQuery = "SELECT COUNT(c.id) " +
+                        "FROM cabaz_semanal c " +
+                        "LEFT JOIN cabaz_recolha r ON c.codigo_artigo = r.codigo_artigo " +
+                        "                         AND r.user_id = :userId " +
+                        "                         AND r.semana = :semana " +
+                        "                         AND r.loja_insignia_id = :lojaInsigniaId " +
+                        "WHERE c.semana = :semana " +
+                        "  AND (:recolhido IS NULL OR COALESCE(r.recolhido, false) = :recolhido)",
+           nativeQuery = true)
+    Page<Object[]> getArticlesWithoutQuery(
+        @Param("semana") String semana,
+        @Param("insignia") String insignia,
+        @Param("lojaInsigniaId") Long lojaInsigniaId,
+        @Param("userId") Long userId,
+        @Param("recolhido") Boolean recolhido,
+        Pageable pageable
+    );
 
-    @Query("SELECT COUNT(c) FROM CabazSemanal c WHERE c.semana = :semana AND c.insignia = :insignia AND c.loja = :loja AND c.recolhido = true")
-    long countRecolhidosBySemanaAndInsigniaAndLoja(@Param("semana") String semana, @Param("insignia") String insignia, @Param("loja") String loja);
-
-    @Query("SELECT COUNT(DISTINCT c.descricaoArtigo) FROM CabazSemanal c WHERE c.semana = :semana")
+    @Query("SELECT COUNT(c) FROM CabazSemanal c WHERE c.semana = :semana")
     long countBySemana(@Param("semana") String semana);
 
-    @Query("SELECT COUNT(DISTINCT c.descricaoArtigo) FROM CabazSemanal c WHERE c.semana = :semana AND c.recolhido = true")
-    long countRecolhidosBySemana(@Param("semana") String semana);
+    @Query("SELECT COUNT(c) FROM CabazSemanal c WHERE c.semana = :semana")
+    long countUniqueArticlesBySemana(@Param("semana") String semana);
 
-    @Query("SELECT c FROM CabazSemanal c WHERE c.ean = :ean ORDER BY c.id DESC")
-    List<CabazSemanal> findByEan(@Param("ean") String ean);
+    @Query("SELECT c FROM CabazSemanal c WHERE c.codigoArtigo = :codigoArtigo ORDER BY c.id DESC")
+    List<CabazSemanal> findByCodigoArtigo(@Param("codigoArtigo") String codigoArtigo);
 
-    @Query(value = "SELECT EXTRACT(ISODOW FROM data_recolha) as dow, COUNT(*) as cnt " +
-                   "FROM cabaz_semanal " +
-                   "WHERE semana = :semana AND recolhido = true AND data_recolha IS NOT NULL " +
-                   "GROUP BY EXTRACT(ISODOW FROM data_recolha)", nativeQuery = true)
-    List<Object[]> findDailyCollectionStatsBySemana(@Param("semana") String semana);
+    List<CabazSemanal> findBySemanaAndCodigoArtigo(String semana, String codigoArtigo);
 
     List<CabazSemanal> findByDescricaoAreaContainingIgnoreCase(String descricaoArea);
     List<CabazSemanal> findByDescricaoCategoriaContainingIgnoreCase(String descricaoCategoria);

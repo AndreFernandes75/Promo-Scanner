@@ -1,4 +1,5 @@
 import { API_BASE_URL_LOCAL } from "@/app/config/config";
+import { removeToken } from "../storage/authService";
 import React, { useState } from 'react';
 import {
   StyleSheet,
@@ -70,7 +71,15 @@ export default function ProfileScreen() {
         style: 'destructive',
         onPress: async () => {
           try {
-            await AsyncStorage.multiRemove(['user_name', 'selected_semana', 'selected_insignia', 'selected_store']);
+            await removeToken();
+            await AsyncStorage.multiRemove([
+              'user_name',
+              'selected_semana',
+              'selected_insignia',
+              'selected_store',
+              'cached_user_info',
+              'logged_in_username'
+            ]);
           } catch (e) {}
           router.replace('/login' as any);
         },

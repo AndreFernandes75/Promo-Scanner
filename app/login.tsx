@@ -170,7 +170,7 @@ export default function Login() {
             />
 
             <Ionicons
-              name={showPassword ? "eye-off" : "eye"}
+              name={showPassword ? "eye" : "eye-off"}
               size={20}
               color={COLORS.primary}
               onPress={() => setShowPassword(!showPassword)}
