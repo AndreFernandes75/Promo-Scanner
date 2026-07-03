@@ -157,10 +157,12 @@ export default function NewProduct() {
     }
 
     const regPrice = form.precoPrateleira
-      ? parseFloat(form.precoPrateleira)
+      ? parseFloat(form.precoPrateleira.replace(",", "."))
       : 0;
     const promoPrice =
-      isChecked && form.precoPromocao ? parseFloat(form.precoPromocao) : 0;
+      isChecked && form.precoPromocao
+        ? parseFloat(form.precoPromocao.replace(",", "."))
+        : 0;
 
     if (regPrice <= 0.01) {
       if (Platform.OS === "web") {

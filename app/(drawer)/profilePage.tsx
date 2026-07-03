@@ -42,6 +42,13 @@ export default function ProfilePage() {
         edges={["top"]}
       >
         <View style={GLOBAL_STYLES.navbar}>
+          <View style={GLOBAL_STYLES.logoNavbarContainer}>
+            <Image
+              source={require("@/assets/images/promo_scanner.png")}
+              style={GLOBAL_STYLES.logoNavbar}
+            />
+          </View>
+
           <TouchableOpacity
             style={GLOBAL_STYLES.menuIcon}
             onPress={() => navigation.dispatch(DrawerActions.openDrawer())}
@@ -52,15 +59,6 @@ export default function ProfilePage() {
               color={COLORS.white}
             />
           </TouchableOpacity>
-
-          <View style={GLOBAL_STYLES.logoNavbarContainer}>
-            <Image
-              source={require("@/assets/images/promo_scanner.png")}
-              style={GLOBAL_STYLES.logoNavbar}
-            />
-          </View>
-
-          <View style={GLOBAL_STYLES.rightPlaceholderNavbar} />
         </View>
       </SafeAreaView>
       <SafeAreaView style={{ flex: 1 }}>
