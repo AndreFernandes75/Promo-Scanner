@@ -132,6 +132,24 @@ export default function FormScan() {
     };
   }, []);
 
+  const handleCheckboxChange = (value: boolean) => {
+    setIsChecked(value);
+    if (value) {
+      form.setActivePriceField("promocao");
+      form.scrollToPromocao();
+    } else {
+      form.setPrecoPromocao("");
+    }
+  };
+
+  useEffect(() => {
+    if (form.precoPromocao && parseFloat(form.precoPromocao.replace(",", ".")) > 0) {
+      setIsChecked(true);
+    } else if (!form.precoPromocao) {
+      setIsChecked(false);
+    }
+  }, [form.precoPromocao]);
+
   const handleSubmit = async () => {
     if (!product) return;
 
@@ -160,42 +178,42 @@ export default function FormScan() {
           ? parseFloat(form.precoPromocao.replace(",", "."))
           : 0;
 
-      if (regPrice <= 0.01) {
+      if (regPrice <= 0 && promoPrice <= 0) {
+        const errorMsg = "Preço inválido! Insira o preço de prateleira ou o preço de promoção.";
         if (Platform.OS === "web") {
-          alert(
-            "Preço inválido! O preço de prateleira deve ser maior que 0.01 €.",
-          );
+          alert(errorMsg);
         } else {
-          Alert.alert(
-            "Erro",
-            "Preço inválido! O preço de prateleira deve ser maior que 0.01 €.",
-          );
+          Alert.alert("Erro", errorMsg);
         }
         return;
       }
+
+      if (regPrice > 0 && regPrice <= 0.01) {
+        const errorMsg = "Preço inválido! O preço de prateleira deve ser maior que 0.01 €.";
+        if (Platform.OS === "web") {
+          alert(errorMsg);
+        } else {
+          Alert.alert("Erro", errorMsg);
+        }
+        return;
+      }
+
       if (isChecked && promoPrice <= 0.01) {
+        const errorMsg = "Preço inválido! O preço de promoção deve ser maior que 0.01 €.";
         if (Platform.OS === "web") {
-          alert(
-            "Preço inválido! O preço de promoção deve ser maior que 0.01 €.",
-          );
+          alert(errorMsg);
         } else {
-          Alert.alert(
-            "Erro",
-            "Preço inválido! O preço de promoção deve ser maior que 0.01 €.",
-          );
+          Alert.alert("Erro", errorMsg);
         }
         return;
       }
-      if (isChecked && promoPrice >= regPrice) {
+
+      if (regPrice > 0 && isChecked && promoPrice >= regPrice) {
+        const errorMsg = "Erro: O preço de promoção deve ser inferior ao preço normal.";
         if (Platform.OS === "web") {
-          alert(
-            "Erro: O preço de promoção deve ser inferior ao preço normal.",
-          );
+          alert(errorMsg);
         } else {
-          Alert.alert(
-            "Erro",
-            "O preço de promoção deve ser inferior ao preço normal.",
-          );
+          Alert.alert("Erro", errorMsg);
         }
         return;
       }
@@ -203,8 +221,8 @@ export default function FormScan() {
       updatedProduct = {
         ...product,
         ean: form.codigoEan,
-        precoRegular: regPrice,
-        precoPromocao: isChecked ? promoPrice : null,
+        precoRegular: regPrice > 0 ? regPrice : null,
+        precoPromocao: isChecked && promoPrice > 0 ? promoPrice : null,
         temPromocao: isChecked,
         tipoMarca: form.tipoMarca,
         conteudoLiquido: form.conteudoLiquido,
@@ -216,7 +234,7 @@ export default function FormScan() {
       };
 
       const priceMsg = isChecked
-        ? `Prateleira: ${regPrice.toFixed(2)}€ | Promoção: ${promoPrice.toFixed(2)}€`
+        ? `${regPrice > 0 ? `Prateleira: ${regPrice.toFixed(2)}€ | ` : ""}Promoção: ${promoPrice.toFixed(2)}€`
         : `Prateleira: ${regPrice.toFixed(2)}€`;
       confirmMsg = `Preço levantado: ${priceMsg}`;
     }
@@ -227,35 +245,8 @@ export default function FormScan() {
       const isCollected = true; // since it is being saved as collected/naoEncontrado
       await updateWeeklyStatsCache(product.semana, wasCollected, isCollected);
 
-      // 1. Save locally offline first
+      // Save locally offline
       await saveCollectionLocally(updatedProduct);
-
-      // 2. Attempt immediately to sync with backend if online, ID is positive, and it was found
-      if (product.id >= 0 && !naoEncontrado) {
-        try {
-          const res = await apiFetch(`/api/cabaz/${product.id}`, {
-            method: "PUT",
-            body: JSON.stringify(updatedProduct),
-          });
-
-          if (res.ok) {
-            await removePendingCollection(product);
-          }
-        } catch (e) {
-          console.log("Saved offline, sync will happen later:", e);
-        }
-      } else if (product.id >= 0 && naoEncontrado) {
-        // If it was marked as not found, make sure it is not in pending sync
-        try {
-          const pending = await getPendingCollections();
-          if (pending[product.id]) {
-            delete pending[product.id];
-            await savePendingCollections(pending);
-          }
-        } catch (e) {
-          console.log("Error cleaning pending collection:", e);
-        }
-      }
 
       if (Platform.OS === "web") {
         alert("Dados guardados com sucesso!");
@@ -526,7 +517,7 @@ export default function FormScan() {
               </Text>
               <Checkbox
                 value={isChecked}
-                onValueChange={setIsChecked}
+                onValueChange={handleCheckboxChange}
                 color={isChecked ? COLORS.secondary : undefined}
                 style={{
                   width: 22,
@@ -537,38 +528,36 @@ export default function FormScan() {
               />
             </View>
 
-            {isChecked && (
-              <View>
-                <Text
-                  style={{
-                    color: COLORS.black,
-                    fontSize: FONT_SIZE.large,
-                    marginTop: 20,
-                    marginBottom: 10,
-                  }}
-                >
-                  PREÇO PROMOÇÃO
-                </Text>
-                <TouchableOpacity
-                  onPress={() => {
-                    form.setActivePriceField("promocao");
-                    form.scrollToPromocao();
-                  }}
-                >
-                  <View style={GLOBAL_STYLES.backgroundFormTextInput}>
-                    <TextInput
-                      value={form.precoPromocao}
-                      ref={form.promocaoRef}
-                      placeholder="Insira o preço"
-                      onFocus={() => form.focusAndScroll(form.promocaoRef)}
-                      editable={false}
-                      pointerEvents="none"
-                      style={GLOBAL_STYLES.textInputForm}
-                    />
-                  </View>
-                </TouchableOpacity>
-              </View>
-            )}
+            <View>
+              <Text
+                style={{
+                  color: COLORS.black,
+                  fontSize: FONT_SIZE.large,
+                  marginTop: 20,
+                  marginBottom: 10,
+                }}
+              >
+                PREÇO PROMOÇÃO
+              </Text>
+              <TouchableOpacity
+                onPress={() => {
+                  form.setActivePriceField("promocao");
+                  form.scrollToPromocao();
+                }}
+              >
+                <View style={GLOBAL_STYLES.backgroundFormTextInput}>
+                  <TextInput
+                    value={form.precoPromocao}
+                    ref={form.promocaoRef}
+                    placeholder="Insira o preço"
+                    onFocus={() => form.focusAndScroll(form.promocaoRef)}
+                    editable={false}
+                    pointerEvents="none"
+                    style={GLOBAL_STYLES.textInputForm}
+                  />
+                </View>
+              </TouchableOpacity>
+            </View>
           </>
         )}
 

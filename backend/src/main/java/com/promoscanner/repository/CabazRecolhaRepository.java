@@ -21,6 +21,9 @@ public interface CabazRecolhaRepository extends JpaRepository<CabazRecolha, Long
     
     long countByUserAndSemanaAndLojaInsigniaId(User user, String semana, Long lojaInsigniaId);
 
+    @org.springframework.transaction.annotation.Transactional
+    void deleteByUserAndSemanaAndLojaInsigniaId(User user, String semana, Long lojaInsigniaId);
+
     @Query(value = "SELECT EXTRACT(ISODOW FROM data_recolha) as dow, COUNT(*) as cnt " +
                    "FROM cabaz_recolha " +
                    "WHERE semana = :semana AND user_id = :userId AND data_recolha IS NOT NULL " +

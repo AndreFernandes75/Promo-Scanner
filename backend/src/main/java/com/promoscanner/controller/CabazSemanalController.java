@@ -384,4 +384,22 @@ public class CabazSemanalController {
         repository.deleteById(id);
         return ResponseEntity.noContent().build();
     }
+
+    // DELETE recolhas of a store
+    @DeleteMapping("/recolha")
+    public ResponseEntity<Void> deleteStoreRecolhas(
+            @RequestParam String semana,
+            @RequestParam String insignia,
+            @RequestParam String loja,
+            Principal principal) {
+        String username = principal.getName();
+        User user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        Optional<LojaInsignia> lojaInsigniaOpt = lojaInsigniaRepository.findBySemanaAndInsigniaAndLoja(semana, insignia, loja);
+        if (lojaInsigniaOpt.isPresent()) {
+            cabazRecolhaRepository.deleteByUserAndSemanaAndLojaInsigniaId(user, semana, lojaInsigniaOpt.get().getId());
+        }
+        return ResponseEntity.noContent().build();
+    }
 }

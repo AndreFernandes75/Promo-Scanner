@@ -496,3 +496,93 @@ export const clearProductCache = async () => {
     console.error("Error clearing product cache:", e);
   }
 };
+
+export const syncStorePendingCollections = async (semana, insignia, loja) => {
+  try {
+    const pending = await getPendingCollections();
+    const storeItems = [];
+    const keysToDelete = [];
+
+    for (const [key, value] of Object.entries(pending)) {
+      if (
+        value &&
+        value.semana === semana &&
+        value.insignia === insignia &&
+        value.loja === loja
+      ) {
+        storeItems.push(value);
+        keysToDelete.push(key);
+      }
+    }
+
+    if (storeItems.length === 0) {
+      return { success: true, count: 0 };
+    }
+
+    // Filter duplicates by item.id if any exist in this subset
+    const uniqueMap = {};
+    for (const item of storeItems) {
+      if (item && item.id !== undefined) {
+        uniqueMap[item.id] = item;
+      }
+    }
+    const listToSync = Object.values(uniqueMap);
+
+    const response = await apiFetch("/api/cabaz/bulk", {
+      method: "POST",
+      body: JSON.stringify(listToSync),
+    });
+
+    if (response.ok) {
+      // Remove successfully synced items from queue
+      for (const key of keysToDelete) {
+        delete pending[key];
+      }
+      const syncKey = await getPendingSyncKey();
+      await AsyncStorage.setItem(syncKey, JSON.stringify(pending));
+      return { success: true, count: listToSync.length };
+    } else {
+      throw new Error("Failed to sync store collections to server");
+    }
+  } catch (e) {
+    console.error("Store sync error:", e);
+    return { success: false, error: e.message };
+  }
+};
+
+export const deleteStoreProgressAndCache = async (semana, insignia, loja) => {
+  try {
+    const username = await getUsername();
+    
+    // 1. Remove cached products list
+    const productKey = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}`;
+    await AsyncStorage.removeItem(productKey);
+    
+    // 2. Remove pending collections for this store
+    const syncKey = await getPendingSyncKey();
+    const pendingStr = await AsyncStorage.getItem(syncKey);
+    if (pendingStr) {
+      const pending = JSON.parse(pendingStr);
+      const remainingPending = {};
+      for (const [key, value] of Object.entries(pending)) {
+        if (!(value.semana === semana && value.insignia === insignia && value.loja === loja)) {
+          remainingPending[key] = value;
+        }
+      }
+      await AsyncStorage.setItem(syncKey, JSON.stringify(remainingPending));
+    }
+    
+    // 3. Remove from cached store progress list
+    const progressKey = `${STORE_PROGRESS_PREFIX}${username}_${semana}`;
+    const progressStr = await AsyncStorage.getItem(progressKey);
+    if (progressStr) {
+      const progressList = JSON.parse(progressStr);
+      const updatedProgressList = progressList.filter(item => 
+        !(item.semana === semana && item.insignia === insignia && item.loja === loja)
+      );
+      await AsyncStorage.setItem(progressKey, JSON.stringify(updatedProgressList));
+    }
+  } catch (e) {
+    console.error("Error deleting store progress and cache:", e);
+  }
+};

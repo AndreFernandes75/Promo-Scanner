@@ -36,6 +36,8 @@ import {
   syncPendingShoppingLivre,
   cacheStoreProgress,
   getOfflineStoreProgress,
+  syncStorePendingCollections,
+  deleteStoreProgressAndCache,
 } from "../storage/offlineService";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Animated, Easing } from "react-native";
@@ -347,6 +349,118 @@ export default function Home() {
     router.replace("/(drawer)/listOfProducts");
   };
 
+  const handleStoreProgressSubmit = async (item: StoreProgress) => {
+    Alert.alert(
+      "Submeter Recolha",
+      `Artigos recolhidos: ${item.recolhidos} de ${item.total}.\nTem a certeza de que deseja submeter esta recolha?`,
+      [
+        { text: "Cancelar", style: "cancel" },
+        {
+          text: "Confirmar",
+          style: "default",
+          onPress: async () => {
+            try {
+              const res = await syncStorePendingCollections(item.semana, item.insignia, item.loja);
+              if (res.success) {
+                Alert.alert("Sucesso", "Recolha submetida com sucesso!");
+                if (currentWeekIndex !== -1 && weeks.length > 0) {
+                  const weekStr = weeks[currentWeekIndex];
+                  const resStats = await apiFetch(
+                    `/api/cabaz/progresso?semana=${encodeURIComponent(weekStr)}`,
+                  );
+                  if (resStats.ok) {
+                    const data = await resStats.json();
+                    setStats({ total: data.total, collected: data.collected });
+                    if (data.total > 0) {
+                      setProgress(Math.round((data.collected / data.total) * 100));
+                    }
+                  }
+                  const resStoreProgress = await apiFetch(
+                    `/api/cabaz/progresso-lojas?semana=${encodeURIComponent(weekStr)}`,
+                  );
+                  if (resStoreProgress.ok) {
+                    const storeData = await resStoreProgress.json();
+                    const mergedStoreData = await getOfflineStoreProgress(weekStr, storeData);
+                    setStoreProgress(mergedStoreData);
+                    await cacheStoreProgress(weekStr, storeData);
+                  }
+                }
+              } else {
+                Alert.alert(
+                  "Erro",
+                  `Não foi possível submeter a recolha: ${res.error || "Erro de rede"}.`
+                );
+              }
+            } catch (e) {
+              console.error("Submit error:", e);
+              Alert.alert("Erro", "Erro ao submeter a recolha.");
+            }
+          }
+        }
+      ]
+    );
+  };
+
+  const handleStoreProgressDelete = async (item: StoreProgress) => {
+    Alert.alert(
+      "Eliminar Lista",
+      `Tem a certeza de que deseja eliminar esta lista de recolha?\nTodo o progresso local desta loja será perdido permanentemente.`,
+      [
+        { text: "Cancelar", style: "cancel" },
+        {
+          text: "Eliminar",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              // 1. Delete from backend database first
+              try {
+                await apiFetch(
+                  `/api/cabaz/recolha?semana=${encodeURIComponent(item.semana)}&insignia=${encodeURIComponent(item.insignia)}&loja=${encodeURIComponent(item.loja)}`,
+                  {
+                    method: "DELETE",
+                  }
+                );
+              } catch (apiErr) {
+                console.log("Failed to delete from backend (possibly offline):", apiErr);
+              }
+
+              // 2. Clear local cache and progress card
+              await deleteStoreProgressAndCache(item.semana, item.insignia, item.loja);
+              Alert.alert("Sucesso", "Lista eliminada com sucesso!");
+              
+              if (currentWeekIndex !== -1 && weeks.length > 0) {
+                const weekStr = weeks[currentWeekIndex];
+                
+                // Fetch updated progress and stats from the server
+                const resStoreProgress = await apiFetch(
+                  `/api/cabaz/progresso-lojas?semana=${encodeURIComponent(weekStr)}`,
+                );
+                const storeData = resStoreProgress.ok ? await resStoreProgress.json() : [];
+                const mergedStoreData = await getOfflineStoreProgress(weekStr, storeData);
+                setStoreProgress(mergedStoreData);
+                await cacheStoreProgress(weekStr, storeData);
+                
+                const resStats = await apiFetch(
+                  `/api/cabaz/progresso?semana=${encodeURIComponent(weekStr)}`,
+                );
+                let serverStats = { total: 0, collected: 0 };
+                if (resStats.ok) {
+                  const data = await resStats.json();
+                  serverStats = { total: data.total, collected: data.collected };
+                }
+                const adjusted = await adjustStatsWithPending(serverStats, weekStr);
+                setStats(adjusted.stats);
+                setProgress(adjusted.progress);
+              }
+            } catch (e) {
+              console.error("Delete progress card error:", e);
+            }
+          }
+        }
+      ]
+    );
+  };
+
   // Fallback chart data if empty
   const displayChartData =
     chartData.length > 0
@@ -537,6 +651,8 @@ export default function Home() {
                     progress={item}
                     enabled={enabled}
                     onPress={() => handleStoreProgressPress(item)}
+                    onSubmit={() => handleStoreProgressSubmit(item)}
+                    onDelete={() => handleStoreProgressDelete(item)}
                   />
                 );
               })}

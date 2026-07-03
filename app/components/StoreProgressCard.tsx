@@ -15,9 +15,15 @@ export type StoreProgress = {
   ultimaRecolha?: string | null;
 };
 
-type Props = { progress: StoreProgress; enabled: boolean; onPress: () => void };
+type Props = {
+  progress: StoreProgress;
+  enabled: boolean;
+  onPress: () => void;
+  onSubmit?: () => void;
+  onDelete?: () => void;
+};
 
-export default function StoreProgressCard({ progress, enabled, onPress }: Props) {
+export default function StoreProgressCard({ progress, enabled, onPress, onSubmit, onDelete }: Props) {
   const percentage = progress.total > 0
     ? Math.min(100, Math.round((progress.recolhidos / progress.total) * 100))
     : 0;
@@ -48,6 +54,32 @@ export default function StoreProgressCard({ progress, enabled, onPress }: Props)
         <Text style={[styles.status, progress.concluido && styles.completed]}>
           {status}{progress.concluido ? " ✓" : ""}
         </Text>
+
+        {enabled && (
+          <View style={styles.actionsContainer}>
+            <TouchableOpacity
+              style={styles.deleteButton}
+              onPress={(e) => {
+                e.stopPropagation();
+                onDelete?.();
+              }}
+            >
+              <Ionicons name="trash-outline" size={16} color="#D32F2F" style={{ marginRight: 6 }} />
+              <Text style={styles.deleteButtonText}>Eliminar</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.submitButton}
+              onPress={(e) => {
+                e.stopPropagation();
+                onSubmit?.();
+              }}
+            >
+              <Ionicons name="cloud-upload-outline" size={16} color={COLORS.white} style={{ marginRight: 6 }} />
+              <Text style={styles.submitButtonText}>Submeter</Text>
+            </TouchableOpacity>
+          </View>
+        )}
       </View>
     </TouchableOpacity>
   );
@@ -71,4 +103,37 @@ const styles = StyleSheet.create({
   fill: { height: "100%", borderRadius: 4, backgroundColor: COLORS.secondary },
   status: { marginTop: 7, color: COLORS.primary, fontWeight: "600" },
   completed: { color: COLORS.gray },
+  actionsContainer: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 14,
+  },
+  deleteButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderColor: "#D32F2F",
+    borderWidth: 1,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    backgroundColor: "transparent",
+  },
+  deleteButtonText: {
+    color: "#D32F2F",
+    fontWeight: "600",
+    fontSize: 14,
+  },
+  submitButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: COLORS.secondary,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+  },
+  submitButtonText: {
+    color: COLORS.white,
+    fontWeight: "600",
+    fontSize: 14,
+  },
 });

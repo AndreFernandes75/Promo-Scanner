@@ -60,71 +60,36 @@ export function useFormScan() {
     if (!activePriceField) return;
 
     let setValue;
-    let currentValue;
+    let current;
 
     if (activePriceField === "prateleira") {
       setValue = setPrecoPrateleira;
-      currentValue = precoPrateleira;
+      current = precoPrateleira;
     } else if (activePriceField === "promocao") {
       setValue = setPrecoPromocao;
-      currentValue = precoPromocao;
+      current = precoPromocao;
     } else {
       setValue = setConteudoLiquido;
-      currentValue = conteudoLiquido;
+      current = conteudoLiquido;
     }
 
     if (key === "enter") {
-      // Check if field is empty
-      if (!precoPrateleira || !precoPrateleira.trim()) {
-        showPriceError("Por favor, insira o preço normal.");
-        return;
-      }
-
       const shelf = parseFloat(precoPrateleira.replace(",", "."));
+      const promo = parseFloat(precoPromocao.replace(",", "."));
 
       if (activePriceField === "prateleira") {
-        if (isNaN(shelf) || shelf < 0.01) {
-          showPriceError("O preço normal deve ser no mínimo 0,01 €.");
-          return;
-        }
-
-        // Format the price value
-        setPrecoPrateleira(formatPriceValue(precoPrateleira));
-
-        if (hasPromotion) {
-          setActivePriceField("promocao");
-          scrollToPromocao();
-        } else {
-          focusObservacoesAfterKeyboard();
-        }
+        setActivePriceField("promocao");
+        scrollToPromocao();
         return;
       }
 
       if (activePriceField === "promocao") {
-        // Check if field is empty
-        if (!precoPromocao || !precoPromocao.trim()) {
-          showPriceError("Por favor, insira o preço de promoção.");
-          return;
+        if (!isNaN(promo) && promo > 0.01) {
+          if (!isNaN(shelf) && shelf > 0.01 && promo >= shelf) {
+            showPriceError("O preço promocional deve ser inferior ao preço normal.");
+            return;
+          }
         }
-
-        const promo = parseFloat(precoPromocao.replace(",", "."));
-
-        if (isNaN(promo) || promo < 0.01) {
-          showPriceError("O preço de promoção deve ser no mínimo 0,01 €.");
-          return;
-        }
-
-        // Format the price value
-        setPrecoPromocao(formatPriceValue(precoPromocao));
-
-        const shelf = parseFloat(precoPrateleira.replace(",", "."));
-        if (promo >= shelf) {
-          showPriceError(
-            "O preço promocional deve ser inferior ao preço normal.",
-          );
-          return;
-        }
-
         focusObservacoesAfterKeyboard();
         return;
       }
@@ -142,34 +107,30 @@ export function useFormScan() {
       activePriceField === "prateleira" || activePriceField === "promocao";
 
     if (key === "⌫") {
-      setValue((v) => v.slice(0, -1));
+      if (isPriceField) {
+        const amount = Number(current.replace(",", "."));
+        const cents = Number.isFinite(amount)
+          ? String(Math.round(amount * 100))
+          : "";
+        const remaining = cents.slice(0, -1);
+        setValue(remaining ? (Number(remaining) / 100).toFixed(2) : "");
+      } else {
+        setValue((v) => v.slice(0, -1));
+      }
       return;
     }
 
-    // For price fields, handle digits and decimal point specially
-    if (isPriceField) {
-      if (/^\d$/.test(key)) {
-        // Append the digit directly
-        setValue((v) => v + key);
-        return;
-      }
-
-      if (key === ".") {
-        // Add decimal point only if it doesn't exist
-        setValue((v) => {
-          if (v.includes(".")) return v;
-          return v + key;
-        });
-        return;
-      }
-    }
-
-    // For other keys (non-price fields)
-    if (key === ".") {
-      if (currentValue.includes(".")) return;
-      setValue((v) => v + key);
+    if (isPriceField && /^\d$/.test(key)) {
+      const amount = Number(current.replace(",", "."));
+      const currentCents = current && Number.isFinite(amount)
+        ? String(Math.round(amount * 100))
+        : "";
+      const nextCents = `${currentCents}${key}`.replace(/^0+(?=\d)/, "");
+      setValue((Number(nextCents || "0") / 100).toFixed(2));
       return;
     }
+
+    if (key === "." && current.includes(".")) return;
 
     if (key === "space") {
       setValue((v) => v + " ");
