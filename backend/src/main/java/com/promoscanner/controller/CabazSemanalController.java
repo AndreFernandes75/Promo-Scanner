@@ -59,7 +59,7 @@ public class CabazSemanalController {
     // GET distinct insignias and stores for a week
     @GetMapping("/lojas-insignias")
     public List<Map<String, String>> getLojasAndInsignias(@RequestParam String semana) {
-        List<LojaInsignia> rawList = lojaInsigniaRepository.findBySemana(semana);
+        List<LojaInsignia> rawList = lojaInsigniaRepository.findAll();
         return rawList.stream().map(row -> {
             Map<String, String> map = new HashMap<>();
             map.put("insignia", row.getInsignia());
@@ -112,6 +112,8 @@ public class CabazSemanalController {
         dto.setRecolhido(row[28] != null ? (Boolean) row[28] : false);
         dto.setNumeroCabaz(row[29] != null ? (String) row[29] : null);
         dto.setDescricaoCabaz(row[30] != null ? (String) row[30] : null);
+        dto.setPesoVariavel(row[31] != null ? (Boolean) row[31] : false);
+        dto.setCabazSemanalId(row[32] != null ? ((Number) row[32]).longValue() : null);
         return dto;
     }
 
@@ -134,7 +136,7 @@ public class CabazSemanalController {
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
-        LojaInsignia lojaInsignia = lojaInsigniaRepository.findBySemanaAndInsigniaAndLoja(semana, insignia, loja)
+        LojaInsignia lojaInsignia = lojaInsigniaRepository.findBySemanaAndInsigniaAndLoja("ALL", insignia, loja)
                 .orElseThrow(() -> new RuntimeException("Loja/Insignia combination not found"));
 
         String sqlSortBy = convertCamelToSnake(sortBy);
@@ -192,15 +194,9 @@ public class CabazSemanalController {
 
             if (master != null) {
                 // Find or create LojaInsignia combination
-                LojaInsignia lojaInsignia = lojaInsigniaRepository.findBySemanaAndInsigniaAndLoja(item.getSemana(), item.getInsignia(), item.getLoja())
+                LojaInsignia lojaInsignia = lojaInsigniaRepository.findByInsigniaAndLoja(item.getInsignia(), item.getLoja())
                         .orElseGet(() -> {
-                            // Fallback to query by week
-                            List<LojaInsignia> list = lojaInsigniaRepository.findBySemana(item.getSemana());
-                            if (!list.isEmpty()) {
-                                return list.get(0);
-                            }
                             LojaInsignia li = new LojaInsignia();
-                            li.setSemana(item.getSemana());
                             li.setInsignia(item.getInsignia() != null ? item.getInsignia() : "Pingo Doce");
                             li.setLoja(item.getLoja() != null ? item.getLoja() : "Geral");
                             return lojaInsigniaRepository.save(li);
@@ -218,6 +214,8 @@ public class CabazSemanalController {
                 recolha.setPrecoRegular(item.getPrecoRegular());
                 recolha.setPrecoPromocao(item.getPrecoPromocao());
                 recolha.setTemPromocao(item.getTemPromocao());
+                recolha.setPesoVariavel(item.getPesoVariavel() != null ? item.getPesoVariavel() : false);
+                recolha.setCabazSemanalId(master.getId());
                 recolha.setTipoMarca(item.getTipoMarca() != null && !item.getTipoMarca().trim().isEmpty() ? item.getTipoMarca() : master.getTipoMarca());
                 recolha.setConteudoLiquido(item.getConteudoLiquido() != null && !item.getConteudoLiquido().trim().isEmpty() ? item.getConteudoLiquido() : null);
                 recolha.setUmv(item.getUmv() != null && !item.getUmv().trim().isEmpty() ? item.getUmv() : master.getUmv());
@@ -234,6 +232,8 @@ public class CabazSemanalController {
                 cabazRecolhaRepository.save(recolha);
 
                 item.setRecolhido(true);
+                item.setPesoVariavel(recolha.getPesoVariavel());
+                item.setCabazSemanalId(recolha.getCabazSemanalId());
                 result.add(item);
             }
         }
@@ -303,8 +303,8 @@ public class CabazSemanalController {
     // POST create new store/insignia (Nova Loja)
     @PostMapping("/lojas")
     public ResponseEntity<LojaInsignia> createLoja(@RequestBody LojaInsignia newLoja) {
-        Optional<LojaInsignia> existing = lojaInsigniaRepository.findBySemanaAndInsigniaAndLoja(
-            newLoja.getSemana(), newLoja.getInsignia(), newLoja.getLoja()
+        Optional<LojaInsignia> existing = lojaInsigniaRepository.findByInsigniaAndLoja(
+            newLoja.getInsignia(), newLoja.getLoja()
         );
         if (existing.isPresent()) {
             return ResponseEntity.ok(existing.get());
@@ -400,7 +400,7 @@ public class CabazSemanalController {
                 .orElseThrow(() -> new RuntimeException("Master article not found"));
 
         // Retrieve the LojaInsignia combination
-        LojaInsignia lojaInsignia = lojaInsigniaRepository.findBySemanaAndInsigniaAndLoja(master.getSemana(), updated.getInsignia(), updated.getLoja())
+        LojaInsignia lojaInsignia = lojaInsigniaRepository.findByInsigniaAndLoja(updated.getInsignia(), updated.getLoja())
                 .orElseThrow(() -> new RuntimeException("Loja/Insignia combination not found"));
 
         Optional<CabazRecolha> existingOpt = cabazRecolhaRepository.findByUserAndSemanaAndLojaInsigniaIdAndCodigoArtigo(
@@ -415,6 +415,8 @@ public class CabazSemanalController {
         recolha.setPrecoRegular(updated.getPrecoRegular());
         recolha.setPrecoPromocao(updated.getPrecoPromocao());
         recolha.setTemPromocao(updated.getTemPromocao());
+        recolha.setPesoVariavel(updated.getPesoVariavel() != null ? updated.getPesoVariavel() : false);
+        recolha.setCabazSemanalId(master.getId());
         recolha.setTipoMarca(updated.getTipoMarca() != null && !updated.getTipoMarca().trim().isEmpty() ? updated.getTipoMarca() : master.getTipoMarca());
         recolha.setConteudoLiquido(updated.getConteudoLiquido() != null && !updated.getConteudoLiquido().trim().isEmpty() ? updated.getConteudoLiquido() : null);
         recolha.setUmv(updated.getUmv() != null && !updated.getUmv().trim().isEmpty() ? updated.getUmv() : master.getUmv());
@@ -432,6 +434,8 @@ public class CabazSemanalController {
 
         updated.setId(id);
         updated.setRecolhido(true);
+        updated.setPesoVariavel(recolha.getPesoVariavel());
+        updated.setCabazSemanalId(recolha.getCabazSemanalId());
         updated.setDataRecolha(saved.getDataRecolha());
         updated.setDiaRecolha(saved.getDiaRecolha());
 
@@ -457,7 +461,7 @@ public class CabazSemanalController {
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
-        Optional<LojaInsignia> lojaInsigniaOpt = lojaInsigniaRepository.findBySemanaAndInsigniaAndLoja(semana, insignia, loja);
+        Optional<LojaInsignia> lojaInsigniaOpt = lojaInsigniaRepository.findByInsigniaAndLoja(insignia, loja);
         if (lojaInsigniaOpt.isPresent()) {
             cabazRecolhaRepository.deleteByUserAndSemanaAndLojaInsigniaId(user, semana, lojaInsigniaOpt.get().getId());
         }

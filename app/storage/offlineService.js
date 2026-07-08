@@ -34,6 +34,7 @@ const compactProduct = (product) => {
     "umv", "tipoMarca", "insignia", "loja", "precoRegular",
     "precoPromocao", "temPromocao", "ean", "conteudoLiquido",
     "observacoes", "recolhido", "dataRecolha", "diaRecolha",
+    "pesoVariavel", "cabazSemanalId",
   ];
   return Object.fromEntries(
     fields

@@ -14,10 +14,9 @@ CREATE TABLE IF NOT EXISTS users (
 
 CREATE TABLE IF NOT EXISTS lojas_insignias (
     id SERIAL PRIMARY KEY,
-    semana VARCHAR(20) NOT NULL,
     insignia VARCHAR(100) NOT NULL,
     loja VARCHAR(100) NOT NULL,
-    CONSTRAINT unique_loja_insignia UNIQUE (semana, insignia, loja)
+    CONSTRAINT unique_loja_insignia UNIQUE (insignia, loja)
 );
 
 CREATE TABLE IF NOT EXISTS cabaz_semanal (
@@ -62,12 +61,11 @@ CREATE TABLE IF NOT EXISTS cabaz_semanal (
 
 CREATE TABLE IF NOT EXISTS artigos_concorrencia (
     id SERIAL PRIMARY KEY,
-    semana VARCHAR(20) NOT NULL,
     insignia VARCHAR(100) NOT NULL,
     codigo_artigo VARCHAR(50) NOT NULL,
     descricao_artigo_concorrente VARCHAR(255),
     quantidade_liquida VARCHAR(50),
-    CONSTRAINT unique_artigo_concorrente UNIQUE (semana, insignia, codigo_artigo)
+    CONSTRAINT unique_artigo_concorrente UNIQUE (insignia, codigo_artigo)
 );
 
 CREATE TABLE IF NOT EXISTS cabaz_recolha (
@@ -86,6 +84,8 @@ CREATE TABLE IF NOT EXISTS cabaz_recolha (
     conteudo_liquido VARCHAR(50),
     umv VARCHAR(20),
     observacoes TEXT,
+    peso_variavel BOOLEAN DEFAULT FALSE,
+    cabaz_semanal_id BIGINT,
     CONSTRAINT unique_recolha UNIQUE (user_id, loja_insignia_id, codigo_artigo)
 );
 
@@ -111,7 +111,7 @@ CREATE TABLE IF NOT EXISTS shopping_livre_recolha (
 
 -- Performance Indexes
 CREATE INDEX IF NOT EXISTS idx_cabaz_semanal_semana ON cabaz_semanal (semana);
-CREATE INDEX IF NOT EXISTS idx_artigos_concorrencia_lookup_v2 ON artigos_concorrencia (codigo_artigo, semana, insignia);
+CREATE INDEX IF NOT EXISTS idx_artigos_concorrencia_lookup_v2 ON artigos_concorrencia (codigo_artigo, insignia);
 CREATE INDEX IF NOT EXISTS idx_cabaz_recolha_lookup ON cabaz_recolha (codigo_artigo, user_id, semana, loja_insignia_id);
 CREATE INDEX IF NOT EXISTS idx_shopping_livre_recolha_lookup ON shopping_livre_recolha (user_id, finalizado);
 

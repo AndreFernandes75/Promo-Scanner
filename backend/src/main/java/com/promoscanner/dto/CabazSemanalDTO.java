@@ -143,4 +143,13 @@ public class CabazSemanalDTO {
 
     public String getDescricaoCabaz() { return descricaoCabaz; }
     public void setDescricaoCabaz(String descricaoCabaz) { this.descricaoCabaz = descricaoCabaz; }
+
+    private Boolean pesoVariavel;
+    private Long cabazSemanalId;
+
+    public Boolean getPesoVariavel() { return pesoVariavel; }
+    public void setPesoVariavel(Boolean pesoVariavel) { this.pesoVariavel = pesoVariavel; }
+
+    public Long getCabazSemanalId() { return cabazSemanalId; }
+    public void setCabazSemanalId(Long cabazSemanalId) { this.cabazSemanalId = cabazSemanalId; }
 }

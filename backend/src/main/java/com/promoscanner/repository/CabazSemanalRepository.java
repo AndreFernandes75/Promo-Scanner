@@ -28,10 +28,10 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                    "       COALESCE(NULLIF(r.conteudo_liquido, ''), NULLIF(ac.quantidade_liquida, ''), NULLIF(c.quantidade_liquida, '')) as conteudo_liquido, " +
                    "       r.observacoes, r.data_recolha, r.dia_recolha, " +
                    "       COALESCE(r.recolhido, false) as recolhido, " +
-                   "       c.numero_cabaz, c.descricao_cabaz " +
+                   "       c.numero_cabaz, c.descricao_cabaz, " +
+                   "       r.peso_variavel, r.cabaz_semanal_id " +
                    "FROM cabaz_semanal c " +
                    "LEFT JOIN artigos_concorrencia ac ON c.codigo_artigo = ac.codigo_artigo " +
-                   "                                 AND ac.semana = :semana " +
                    "                                 AND ac.insignia = :insignia " +
                    "LEFT JOIN cabaz_recolha r ON c.codigo_artigo = r.codigo_artigo " +
                    "                         AND r.user_id = :userId " +
@@ -79,10 +79,10 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                    "       COALESCE(NULLIF(r.conteudo_liquido, ''), NULLIF(ac.quantidade_liquida, ''), NULLIF(c.quantidade_liquida, '')) as conteudo_liquido, " +
                    "       r.observacoes, r.data_recolha, r.dia_recolha, " +
                    "       COALESCE(r.recolhido, false) as recolhido, " +
-                   "       c.numero_cabaz, c.descricao_cabaz " +
+                   "       c.numero_cabaz, c.descricao_cabaz, " +
+                   "       r.peso_variavel, r.cabaz_semanal_id " +
                    "FROM cabaz_semanal c " +
                    "LEFT JOIN artigos_concorrencia ac ON c.codigo_artigo = ac.codigo_artigo " +
-                   "                                 AND ac.semana = :semana " +
                    "                                 AND ac.insignia = :insignia " +
                    "LEFT JOIN cabaz_recolha r ON c.codigo_artigo = r.codigo_artigo " +
                    "                         AND r.user_id = :userId " +

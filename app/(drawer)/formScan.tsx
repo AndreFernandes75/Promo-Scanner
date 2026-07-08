@@ -47,6 +47,11 @@ export default function FormScan() {
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [tipoMarcaDropdownOpen, setTipoMarcaDropdownOpen] = useState(false);
   const [umvDropdownOpen, setUmvDropdownOpen] = useState(false);
+  const [pesoVariavel, setPesoVariavel] = useState(false);
+
+  useEffect(() => {
+    form.setPesoVariavel(pesoVariavel);
+  }, [pesoVariavel]);
 
   // Load product details
   useEffect(() => {
@@ -97,6 +102,7 @@ export default function FormScan() {
           );
           setIsChecked(foundProduct.temPromocao || false);
           setNaoEncontrado(foundProduct.naoEncontrado || false);
+          setPesoVariavel(foundProduct.pesoVariavel || false);
           form.setTipoMarca(foundProduct.tipoMarca || "");
           form.setConteudoLiquido(foundProduct.conteudoLiquido || "");
           form.setUmv(foundProduct.umv || "");
@@ -228,6 +234,8 @@ export default function FormScan() {
         conteudoLiquido: form.conteudoLiquido,
         umv: form.umv,
         observacoes: form.observacoes,
+        pesoVariavel: pesoVariavel,
+        cabazSemanalId: product.id,
         recolhido: true,
         dataRecolha: new Date().toISOString(),
         naoEncontrado: false,
@@ -634,6 +642,28 @@ export default function FormScan() {
           </View>
         )}
 
+        <View style={{ flexDirection: "row", alignItems: "center", marginTop: 20, marginBottom: 10 }}>
+          <Text style={{ color: COLORS.black, fontSize: FONT_SIZE.large, flex: 1 }}>
+            PESO VARIÁVEL
+          </Text>
+          <Checkbox
+            value={pesoVariavel}
+            onValueChange={(val) => {
+              setPesoVariavel(val);
+              if (val) {
+                form.setConteudoLiquido("");
+                form.setActivePriceField("conteudoLiquido");
+                form.scrollToConteudoLiquido();
+              } else {
+                form.setActivePriceField(null);
+                form.setConteudoLiquido("");
+              }
+            }}
+            color={pesoVariavel ? COLORS.secondary : undefined}
+            style={{ width: 22, height: 22 }}
+          />
+        </View>
+
         <Text
           style={{
             color: COLORS.black,
@@ -644,16 +674,37 @@ export default function FormScan() {
         >
           CONTEÚDO LÍQUIDO
         </Text>
-        <View
-          style={[
-            GLOBAL_STYLES.backgroundFormTextInput,
-            { backgroundColor: "#F0F0F0", height: 50, paddingHorizontal: 15 },
-          ]}
-        >
-          <Text style={{ fontSize: 16, color: COLORS.gray }}>
-            {product?.quantidadeLiquida || "Lido da descrição"}
-          </Text>
-        </View>
+        {pesoVariavel ? (
+          <TouchableOpacity
+            onPress={() => {
+              form.setActivePriceField("conteudoLiquido");
+              form.scrollToConteudoLiquido();
+            }}
+          >
+            <View style={GLOBAL_STYLES.backgroundFormTextInput}>
+              <TextInput
+                value={form.conteudoLiquido}
+                ref={form.conteudoLiquidoRef}
+                placeholder="Insira o peso líquido"
+                onFocus={() => form.focusAndScroll(form.conteudoLiquidoRef)}
+                editable={false}
+                pointerEvents="none"
+                style={GLOBAL_STYLES.textInputForm}
+              />
+            </View>
+          </TouchableOpacity>
+        ) : (
+          <View
+            style={[
+              GLOBAL_STYLES.backgroundFormTextInput,
+              { backgroundColor: "#F0F0F0", height: 50, paddingHorizontal: 15, justifyContent: "center" },
+            ]}
+          >
+            <Text style={{ fontSize: 16, color: COLORS.gray }}>
+              {product?.quantidadeLiquida || "Lido da descrição"}
+            </Text>
+          </View>
+        )}
 
         <Text
           style={{

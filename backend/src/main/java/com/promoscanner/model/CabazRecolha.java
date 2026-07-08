@@ -104,4 +104,16 @@ public class CabazRecolha {
 
     public String getObservacoes() { return observacoes; }
     public void setObservacoes(String observacoes) { this.observacoes = observacoes; }
+
+    @Column(name = "peso_variavel")
+    private Boolean pesoVariavel = false;
+
+    @Column(name = "cabaz_semanal_id")
+    private Long cabazSemanalId;
+
+    public Boolean getPesoVariavel() { return pesoVariavel; }
+    public void setPesoVariavel(Boolean pesoVariavel) { this.pesoVariavel = pesoVariavel; }
+
+    public Long getCabazSemanalId() { return cabazSemanalId; }
+    public void setCabazSemanalId(Long cabazSemanalId) { this.cabazSemanalId = cabazSemanalId; }
 }

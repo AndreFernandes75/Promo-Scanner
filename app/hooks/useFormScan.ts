@@ -17,6 +17,7 @@ export function useFormScan() {
   const [conteudoLiquido, setConteudoLiquido] = useState("");
   const [umv, setUmv] = useState("");
   const [observacoes, setObservacoes] = useState("");
+  const [pesoVariavel, setPesoVariavel] = useState(false);
 
   const [activePriceField, setActivePriceField] =
     useState<ActivePriceField>(null);
@@ -92,6 +93,13 @@ export function useFormScan() {
         }
         focusObservacoesAfterKeyboard();
         return;
+      }
+
+      if (activePriceField === "conteudoLiquido") {
+        if (pesoVariavel) {
+          focusObservacoesAfterKeyboard();
+          return;
+        }
       }
 
       setActivePriceField(null);
@@ -201,6 +209,8 @@ export function useFormScan() {
 
     observacoes,
     setObservacoes,
+    pesoVariavel,
+    setPesoVariavel,
     activePriceField,
     setActivePriceField,
     handlePriceKeyPress,
