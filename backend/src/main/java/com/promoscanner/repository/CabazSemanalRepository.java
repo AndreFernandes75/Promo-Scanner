@@ -27,7 +27,8 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                    "       COALESCE(NULLIF(r.umv, ''), NULLIF(c.umv, '')) as umv, " +
                    "       COALESCE(NULLIF(r.conteudo_liquido, ''), NULLIF(ac.quantidade_liquida, ''), NULLIF(c.quantidade_liquida, '')) as conteudo_liquido, " +
                    "       r.observacoes, r.data_recolha, r.dia_recolha, " +
-                   "       COALESCE(r.recolhido, false) as recolhido " +
+                   "       COALESCE(r.recolhido, false) as recolhido, " +
+                   "       c.numero_cabaz, c.descricao_cabaz " +
                    "FROM cabaz_semanal c " +
                    "LEFT JOIN artigos_concorrencia ac ON c.codigo_artigo = ac.codigo_artigo " +
                    "                                 AND ac.semana = :semana " +
@@ -37,6 +38,7 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                    "                         AND r.semana = :semana " +
                    "                         AND r.loja_insignia_id = :lojaInsigniaId " +
                    "WHERE c.semana = :semana " +
+                   "  AND c.numero_cabaz = :numeroCabaz " +
                    "  AND (:query IS NULL OR :query = '' " +
                    "  OR LOWER(c.descricao_sub_categoria) LIKE LOWER(CONCAT('%', :query, '%')) " +
                    "  OR LOWER(c.descricao_categoria) LIKE LOWER(CONCAT('%', :query, '%')) " +
@@ -51,6 +53,7 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                         "                         AND r.semana = :semana " +
                         "                         AND r.loja_insignia_id = :lojaInsigniaId " +
                         "WHERE c.semana = :semana " +
+                        "  AND c.numero_cabaz = :numeroCabaz " +
                         "  AND (:recolhido IS NULL OR COALESCE(r.recolhido, false) = :recolhido)",
            nativeQuery = true)
     Page<Object[]> searchUniqueArticles(
@@ -60,6 +63,7 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
         @Param("userId") Long userId,
         @Param("recolhido") Boolean recolhido,
         @Param("query") String query,
+        @Param("numeroCabaz") String numeroCabaz,
         Pageable pageable
     );
 
@@ -74,7 +78,8 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                    "       COALESCE(NULLIF(r.umv, ''), NULLIF(c.umv, '')) as umv, " +
                    "       COALESCE(NULLIF(r.conteudo_liquido, ''), NULLIF(ac.quantidade_liquida, ''), NULLIF(c.quantidade_liquida, '')) as conteudo_liquido, " +
                    "       r.observacoes, r.data_recolha, r.dia_recolha, " +
-                   "       COALESCE(r.recolhido, false) as recolhido " +
+                   "       COALESCE(r.recolhido, false) as recolhido, " +
+                   "       c.numero_cabaz, c.descricao_cabaz " +
                    "FROM cabaz_semanal c " +
                    "LEFT JOIN artigos_concorrencia ac ON c.codigo_artigo = ac.codigo_artigo " +
                    "                                 AND ac.semana = :semana " +
@@ -84,6 +89,7 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                    "                         AND r.semana = :semana " +
                    "                         AND r.loja_insignia_id = :lojaInsigniaId " +
                    "WHERE c.semana = :semana " +
+                   "  AND c.numero_cabaz = :numeroCabaz " +
                    "  AND (:recolhido IS NULL OR COALESCE(r.recolhido, false) = :recolhido)",
            countQuery = "SELECT COUNT(c.id) " +
                         "FROM cabaz_semanal c " +
@@ -92,6 +98,7 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                         "                         AND r.semana = :semana " +
                         "                         AND r.loja_insignia_id = :lojaInsigniaId " +
                         "WHERE c.semana = :semana " +
+                        "  AND c.numero_cabaz = :numeroCabaz " +
                         "  AND (:recolhido IS NULL OR COALESCE(r.recolhido, false) = :recolhido)",
            nativeQuery = true)
     Page<Object[]> getArticlesWithoutQuery(
@@ -100,14 +107,21 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
         @Param("lojaInsigniaId") Long lojaInsigniaId,
         @Param("userId") Long userId,
         @Param("recolhido") Boolean recolhido,
+        @Param("numeroCabaz") String numeroCabaz,
         Pageable pageable
     );
 
-    @Query("SELECT COUNT(c) FROM CabazSemanal c WHERE c.semana = :semana")
-    long countBySemana(@Param("semana") String semana);
+    @Query("SELECT COUNT(c) FROM CabazSemanal c WHERE c.semana = :semana AND c.numeroCabaz = :numeroCabaz")
+    long countBySemana(@Param("semana") String semana, @Param("numeroCabaz") String numeroCabaz);
+
+    @Query("SELECT COUNT(c) FROM CabazSemanal c WHERE c.semana = :semana AND c.numeroCabaz = :numeroCabaz")
+    long countUniqueArticlesBySemanaAndNumeroCabaz(@Param("semana") String semana, @Param("numeroCabaz") String numeroCabaz);
 
     @Query("SELECT COUNT(c) FROM CabazSemanal c WHERE c.semana = :semana")
     long countUniqueArticlesBySemana(@Param("semana") String semana);
+
+    @Query("SELECT DISTINCT c.numeroCabaz, c.descricaoCabaz FROM CabazSemanal c WHERE c.semana = :semana ORDER BY c.descricaoCabaz ASC")
+    List<Object[]> findDistinctBasketsBySemana(@Param("semana") String semana);
 
     @Query("SELECT c FROM CabazSemanal c WHERE c.codigoArtigo = :codigoArtigo ORDER BY c.id DESC")
     List<CabazSemanal> findByCodigoArtigo(@Param("codigoArtigo") String codigoArtigo);

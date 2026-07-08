@@ -39,6 +39,8 @@ public class CabazSemanalDTO {
     private Boolean recolhido;
     private LocalDateTime dataRecolha;
     private String diaRecolha;
+    private String numeroCabaz;
+    private String descricaoCabaz;
 
     public CabazSemanalDTO() {}
 
@@ -135,4 +137,10 @@ public class CabazSemanalDTO {
 
     public String getDiaRecolha() { return diaRecolha; }
     public void setDiaRecolha(String diaRecolha) { this.diaRecolha = diaRecolha; }
+
+    public String getNumeroCabaz() { return numeroCabaz; }
+    public void setNumeroCabaz(String numeroCabaz) { this.numeroCabaz = numeroCabaz; }
+
+    public String getDescricaoCabaz() { return descricaoCabaz; }
+    public void setDescricaoCabaz(String descricaoCabaz) { this.descricaoCabaz = descricaoCabaz; }
 }

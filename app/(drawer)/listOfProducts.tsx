@@ -26,6 +26,7 @@ import {
   getSelectedLoja,
   getSelectedCategory,
   getSelectedCabazType,
+  getSelectedBasketId,
 } from "../storage/selectionService";
 import {
   getCachedProducts,
@@ -85,13 +86,14 @@ export default function ListOfProducts() {
           } else {
             // --- CABAZ SEMANAL MODE ---
             const category = await getSelectedCategory();
+            const basketId = await getSelectedBasketId();
             // 1. Try to load from offline cache first
             let articles = await getCachedProducts(week, insignia, loja);
 
             // 2. If not cached, fetch from server
             if (!articles) {
               const res = await apiFetch(
-                `/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&size=2000`,
+                `/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&numeroCabaz=${encodeURIComponent(basketId)}&size=2000`,
               );
               if (res.ok) {
                 const data = await res.json();
@@ -227,8 +229,9 @@ export default function ListOfProducts() {
         }
       } else {
         const category = await getSelectedCategory();
+        const basketId = await getSelectedBasketId();
         const res = await apiFetch(
-          `/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&size=2000`,
+          `/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&numeroCabaz=${encodeURIComponent(basketId)}&size=2000`,
         );
         if (res.ok) {
           const data = await res.json();

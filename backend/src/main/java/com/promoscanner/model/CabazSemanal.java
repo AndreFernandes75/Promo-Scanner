@@ -64,6 +64,12 @@ public class CabazSemanal {
     @Column(name = "quantidade_liquida")
     private String quantidadeLiquida;
 
+    @Column(name = "numero_cabaz")
+    private String numeroCabaz;
+
+    @Column(name = "descricao_cabaz")
+    private String descricaoCabaz;
+
     public CabazSemanal() {}
 
     // Getters and Setters
@@ -123,4 +129,10 @@ public class CabazSemanal {
 
     public String getDescricaoSubCategoria() { return descricaoSubCategoria; }
     public void setDescricaoSubCategoria(String descricaoSubCategoria) { this.descricaoSubCategoria = descricaoSubCategoria; }
+
+    public String getNumeroCabaz() { return numeroCabaz; }
+    public void setNumeroCabaz(String numeroCabaz) { this.numeroCabaz = numeroCabaz; }
+
+    public String getDescricaoCabaz() { return descricaoCabaz; }
+    public void setDescricaoCabaz(String descricaoCabaz) { this.descricaoCabaz = descricaoCabaz; }
 }

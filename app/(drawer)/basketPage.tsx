@@ -5,8 +5,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { TouchableOpacity, View, Image, Text, FlatList } from "react-native";
 import { DrawerActions, useNavigation } from "@react-navigation/native";
 import { router } from "expo-router";
-import { saveSelectedCabazType } from "../storage/selectionService";
+import { saveSelectedCabazType, saveSelectedBasketId, saveSelectedBasketName, getSelectedWeek } from "../storage/selectionService";
 import { userInfo } from "../services/userInfoService";
+import { apiFetch } from "../services/api";
+import { ActivityIndicator } from "react-native";
 
 export default function BasketPage() {
   const navigation = useNavigation();
@@ -16,6 +18,9 @@ export default function BasketPage() {
       type: "semanal",
     },
   ]);
+  const [showSubBaskets, setShowSubBaskets] = React.useState(false);
+  const [subBaskets, setSubBaskets] = React.useState<any[]>([]);
+  const [loading, setLoading] = React.useState(false);
 
   React.useEffect(() => {
     const checkRole = async () => {
@@ -39,6 +44,57 @@ export default function BasketPage() {
     checkRole();
   }, []);
 
+  const handleCabazSelect = async (item: any) => {
+    if (item.type === "livre") {
+      await saveSelectedCabazType("livre");
+      await saveSelectedBasketId("");
+      await saveSelectedBasketName("SHOPPING LIVRE");
+      router.replace("/brandPage");
+    } else {
+      setLoading(true);
+      try {
+        const week = await getSelectedWeek();
+        if (week) {
+          const res = await apiFetch(`/api/cabaz/cabazes-unicos?semana=${encodeURIComponent(week)}`);
+          if (res.ok) {
+            const data = await res.json();
+            if (data && data.length > 0) {
+              setSubBaskets(data);
+              setShowSubBaskets(true);
+            } else {
+              // No sub baskets seeded, fall back to default
+              await saveSelectedCabazType("semanal");
+              await saveSelectedBasketId("");
+              await saveSelectedBasketName("CABAZ SEMANAL");
+              router.replace("/brandPage");
+            }
+          } else {
+            // Error/offline fallback
+            await saveSelectedCabazType("semanal");
+            await saveSelectedBasketId("");
+            await saveSelectedBasketName("CABAZ SEMANAL");
+            router.replace("/brandPage");
+          }
+        }
+      } catch (e) {
+        console.error("Error fetching sub-baskets:", e);
+        await saveSelectedCabazType("semanal");
+        await saveSelectedBasketId("");
+        await saveSelectedBasketName("CABAZ SEMANAL");
+        router.replace("/brandPage");
+      } finally {
+        setLoading(false);
+      }
+    }
+  };
+
+  const handleSubBasketSelect = async (sub: any) => {
+    await saveSelectedCabazType("semanal");
+    await saveSelectedBasketId(sub.numeroCabaz);
+    await saveSelectedBasketName(sub.descricaoCabaz);
+    router.replace("/brandPage");
+  };
+
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.white }}>
       <SafeAreaView
@@ -50,7 +106,13 @@ export default function BasketPage() {
         <View style={GLOBAL_STYLES.navbar}>
           <TouchableOpacity
             style={GLOBAL_STYLES.menuIcon}
-            onPress={() => router.replace("/(drawer)/home")}
+            onPress={() => {
+              if (showSubBaskets) {
+                setShowSubBaskets(false);
+              } else {
+                router.replace("/(drawer)/home");
+              }
+            }}
           >
             <Ionicons
               name="arrow-back"
@@ -81,33 +143,44 @@ export default function BasketPage() {
 
       <View style={GLOBAL_STYLES.viewTitleListOfProducts}>
         <Text style={GLOBAL_STYLES.textTitleListOfProducts}>
-          SELECIONE O CABAZ
+          {showSubBaskets ? "SELECIONE O TIPO DE CABAZ" : "SELECIONE O CABAZ"}
         </Text>
       </View>
-      <FlatList
-        data={allowedBaskets}
-        keyExtractor={(item, index) => index.toString()}
-        contentContainerStyle={{ padding: 16 }}
-        renderItem={({ item }) => (
-          <View style={GLOBAL_STYLES.card}>
-            <TouchableOpacity
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-              onPress={async () => {
-                await saveSelectedCabazType(item.type);
-                router.replace("/brandPage");
-              }}
-            >
-              <Text style={[GLOBAL_STYLES.textSelectStore, { marginLeft: 0 }]}>
-                {item.name}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        )}
-      />
+
+      {loading ? (
+        <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
+          <ActivityIndicator size="large" color={COLORS.primary} />
+        </View>
+      ) : (
+        <FlatList
+          data={showSubBaskets ? subBaskets : allowedBaskets}
+          keyExtractor={(item, index) => index.toString()}
+          contentContainerStyle={{ padding: 16 }}
+          renderItem={({ item }) => (
+            <View style={GLOBAL_STYLES.card}>
+              <TouchableOpacity
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  paddingVertical: 4,
+                }}
+                onPress={() => {
+                  if (showSubBaskets) {
+                    handleSubBasketSelect(item);
+                  } else {
+                    handleCabazSelect(item);
+                  }
+                }}
+              >
+                <Text style={[GLOBAL_STYLES.textSelectStore, { marginLeft: 0, textAlign: "center" }]}>
+                  {showSubBaskets ? item.descricaoCabaz : item.name}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        />
+      )}
     </View>
   );
 }

@@ -10,9 +10,12 @@ import {
   FlatList,
   TextInput,
   ActivityIndicator,
+  Modal,
+  Alert,
 } from "react-native";
 import { DrawerActions, useNavigation } from "@react-navigation/native";
 import { router } from "expo-router";
+import * as Location from "expo-location";
 import { apiFetch } from "../services/api";
 import { getSelectedWeek, getSelectedInsignia, saveSelectedLoja, getSelectedCabazType } from "../storage/selectionService";
 
@@ -22,6 +25,14 @@ export default function LocationPage() {
   const [filteredLojas, setFilteredLojas] = useState<string[]>([]);
   const [searchText, setSearchText] = useState("");
   const [loading, setLoading] = useState(true);
+
+  // Nova Loja state
+  const [modalVisible, setModalVisible] = useState(false);
+  const [selectedInsignia, setSelectedInsignia] = useState("");
+  const [lojaName, setLojaName] = useState("");
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const [allInsignias, setAllInsignias] = useState<string[]>([]);
+  const [showInsigniaDropdown, setShowInsigniaDropdown] = useState(false);
 
   useEffect(() => {
     const fetchLojas = async () => {
@@ -48,7 +59,21 @@ export default function LocationPage() {
         setLoading(false);
       }
     };
+    
+    const fetchInsignias = async () => {
+      try {
+        const res = await apiFetch("/api/cabaz/insignias-todas");
+        if (res.ok) {
+          const data = await res.json();
+          setAllInsignias(data);
+        }
+      } catch (e) {
+        console.error("Error fetching insignias:", e);
+      }
+    };
+
     fetchLojas();
+    fetchInsignias();
   }, []);
 
   const handleSearch = (text: string) => {
@@ -70,6 +95,89 @@ export default function LocationPage() {
       router.replace("/(drawer)/listOfProducts");
     } else {
       router.replace("/(drawer)/scanOptions");
+    }
+  };
+
+  const handleGPSLocation = async () => {
+    setGpsLoading(true);
+    try {
+      let { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") {
+        Alert.alert("Permissão negada", "É necessária a permissão de localização para identificar a loja.");
+        return;
+      }
+
+      let location = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      const { latitude, longitude } = location.coords;
+
+      // Reverse geocode via Nominatim
+      const response = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`,
+        {
+          headers: {
+            "User-Agent": "PromoScannerApp/1.0",
+          },
+        }
+      );
+      if (response.ok) {
+        const data = await response.json();
+        const address = data.address;
+        const city = address.city || address.town || address.village || address.suburb || address.county || "Loja GPS";
+        setLojaName(city);
+      } else {
+        setLojaName(`Loja Lat: ${latitude.toFixed(4)}, Lon: ${longitude.toFixed(4)}`);
+      }
+    } catch (e) {
+      console.error("Error getting location:", e);
+      Alert.alert("Erro GPS", "Não foi possível obter a sua localização GPS.");
+    } finally {
+      setGpsLoading(false);
+    }
+  };
+
+  const handleSubmitNewStore = async () => {
+    if (!selectedInsignia || !lojaName.trim()) {
+      Alert.alert("Aviso", "Por favor, selecione a insígnia e introduza o local da loja.");
+      return;
+    }
+
+    try {
+      setLoading(true);
+      const week = await getSelectedWeek();
+      if (!week) return;
+
+      const body = {
+        semana: week,
+        insignia: selectedInsignia,
+        loja: lojaName.trim(),
+      };
+
+      const res = await apiFetch("/api/cabaz/lojas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+      if (res.ok) {
+        Alert.alert("Sucesso", "Nova loja registada com sucesso!");
+        setModalVisible(false);
+        await saveSelectedLoja(lojaName.trim());
+        const cabazType = await getSelectedCabazType();
+        if (cabazType === "livre") {
+          router.replace("/(drawer)/listOfProducts");
+        } else {
+          router.replace("/(drawer)/scanOptions");
+        }
+      } else {
+        Alert.alert("Erro", "Erro ao registar a nova loja no servidor.");
+      }
+    } catch (e) {
+      console.error("Error registering store:", e);
+      Alert.alert("Erro", "Erro de rede ao registar a loja.");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -191,6 +299,166 @@ export default function LocationPage() {
           )}
         />
       )}
+
+      {/* Floating Action Button (FAB) for Nova Loja */}
+      <TouchableOpacity
+        style={{
+          position: "absolute",
+          bottom: 24,
+          right: 24,
+          backgroundColor: COLORS.primary,
+          paddingHorizontal: 20,
+          paddingVertical: 14,
+          borderRadius: 30,
+          flexDirection: "row",
+          alignItems: "center",
+          shadowColor: "#000",
+          shadowOffset: { width: 0, height: 4 },
+          shadowOpacity: 0.3,
+          shadowRadius: 5,
+          elevation: 6,
+        }}
+        onPress={async () => {
+          const insignia = await getSelectedInsignia();
+          setSelectedInsignia(insignia || "");
+          setLojaName("");
+          setModalVisible(true);
+        }}
+      >
+        <Ionicons name="add" size={24} color={COLORS.white} style={{ marginRight: 6 }} />
+        <Text style={{ color: COLORS.white, fontWeight: "bold", fontSize: 16 }}>Nova Loja</Text>
+      </TouchableOpacity>
+
+      {/* Register New Store Modal */}
+      <Modal
+        animationType="slide"
+        transparent={true}
+        visible={modalVisible}
+        onRequestClose={() => setModalVisible(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "center", alignItems: "center" }}>
+          <View style={{ backgroundColor: COLORS.white, width: "90%", borderRadius: 16, padding: 24, shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.25, shadowRadius: 4, elevation: 5 }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+              <Text style={{ fontSize: 20, fontWeight: "bold", color: COLORS.primary }}>Registar Nova Loja</Text>
+              <TouchableOpacity onPress={() => setModalVisible(false)}>
+                <Ionicons name="close" size={24} color={COLORS.gray} />
+              </TouchableOpacity>
+            </View>
+
+            {/* Insignia Selection */}
+            <Text style={{ fontSize: 14, fontWeight: "bold", color: COLORS.gray, marginBottom: 8 }}>Insígnia</Text>
+            <TouchableOpacity
+              style={{
+                borderWidth: 1,
+                borderColor: COLORS.primary,
+                borderRadius: 8,
+                padding: 12,
+                flexDirection: "row",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: 16,
+              }}
+              onPress={() => setShowInsigniaDropdown(!showInsigniaDropdown)}
+            >
+              <Text style={{ fontSize: 16, color: COLORS.primary }}>
+                {selectedInsignia || "Selecione uma Insígnia"}
+              </Text>
+              <Ionicons name={showInsigniaDropdown ? "chevron-up" : "chevron-down"} size={20} color={COLORS.primary} />
+            </TouchableOpacity>
+
+            {/* Dropdown list */}
+            {showInsigniaDropdown && (
+              <View style={{ maxHeight: 150, borderWidth: 1, borderColor: COLORS.gray, borderRadius: 8, marginBottom: 16, overflow: "hidden" }}>
+                <FlatList
+                  data={allInsignias}
+                  keyExtractor={(item) => item}
+                  renderItem={({ item }) => (
+                    <TouchableOpacity
+                      style={{ padding: 12, borderBottomWidth: 1, borderBottomColor: COLORS.gray, backgroundColor: item === selectedInsignia ? COLORS.primary + "10" : COLORS.white }}
+                      onPress={() => {
+                        setSelectedInsignia(item);
+                        setShowInsigniaDropdown(false);
+                      }}
+                    >
+                      <Text style={{ fontSize: 16, color: COLORS.black }}>{item}</Text>
+                    </TouchableOpacity>
+                  )}
+                  nestedScrollEnabled={true}
+                />
+              </View>
+            )}
+
+            {/* Loja Input with GPS Button */}
+            <Text style={{ fontSize: 14, fontWeight: "bold", color: COLORS.gray, marginBottom: 8 }}>Localização da Loja</Text>
+            <View style={{ flexDirection: "row", marginBottom: 24 }}>
+              <TextInput
+                placeholder="Ex: Alverca, Alenquer, etc."
+                placeholderTextColor={COLORS.gray}
+                value={lojaName}
+                onChangeText={setLojaName}
+                style={{
+                  flex: 1,
+                  borderWidth: 1,
+                  borderColor: COLORS.primary,
+                  borderRadius: 8,
+                  padding: 12,
+                  fontSize: 16,
+                  marginRight: 8,
+                }}
+              />
+              <TouchableOpacity
+                onPress={handleGPSLocation}
+                disabled={gpsLoading}
+                style={{
+                  backgroundColor: COLORS.primary,
+                  justifyContent: "center",
+                  alignItems: "center",
+                  borderRadius: 8,
+                  paddingHorizontal: 16,
+                }}
+              >
+                {gpsLoading ? (
+                  <ActivityIndicator color={COLORS.white} />
+                ) : (
+                  <Ionicons name="navigate" size={20} color={COLORS.white} />
+                )}
+              </TouchableOpacity>
+            </View>
+
+            {/* Submit and Cancel Buttons */}
+            <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+              <TouchableOpacity
+                onPress={() => setModalVisible(false)}
+                style={{
+                  flex: 1,
+                  borderWidth: 1,
+                  borderColor: COLORS.primary,
+                  borderRadius: 8,
+                  paddingVertical: 12,
+                  alignItems: "center",
+                  marginRight: 8,
+                }}
+              >
+                <Text style={{ color: COLORS.primary, fontWeight: "bold", fontSize: 16 }}>Cancelar</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={handleSubmitNewStore}
+                style={{
+                  flex: 1,
+                  backgroundColor: COLORS.primary,
+                  borderRadius: 8,
+                  paddingVertical: 12,
+                  alignItems: "center",
+                  marginLeft: 8,
+                }}
+              >
+                <Text style={{ color: COLORS.white, fontWeight: "bold", fontSize: 16 }}>Submeter</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }

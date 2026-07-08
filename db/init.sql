@@ -2,7 +2,7 @@
 
 \c pingodoce;
 
-CREATE TABLE users (
+CREATE TABLE IF NOT EXISTS users (
     id SERIAL PRIMARY KEY,
     username VARCHAR(100) UNIQUE NOT NULL,
     password VARCHAR(255) NOT NULL,
@@ -12,49 +12,84 @@ CREATE TABLE users (
     reset_code_expiry TIMESTAMP
 );
 
-
-
-CREATE TABLE cabaz_semanal (
+CREATE TABLE IF NOT EXISTS lojas_insignias (
     id SERIAL PRIMARY KEY,
     semana VARCHAR(20) NOT NULL,
-    loja VARCHAR(100) NOT NULL,
     insignia VARCHAR(100) NOT NULL,
+    loja VARCHAR(100) NOT NULL,
+    CONSTRAINT unique_loja_insignia UNIQUE (semana, insignia, loja)
+);
+
+CREATE TABLE IF NOT EXISTS cabaz_semanal (
+    id SERIAL PRIMARY KEY,
+    semana VARCHAR(20) NOT NULL,
+    codigo_artigo VARCHAR(50) NOT NULL,
+    descricao_artigo VARCHAR(255),
+    umv VARCHAR(20),
+    tipo_marca VARCHAR(100),
     nome_director VARCHAR(100),
     nome_category_manager VARCHAR(100),
-    codigo_area INT,
-    descricao_area VARCHAR(255),
-    codigo_divisao INT,
-    descricao_divisao VARCHAR(255),
-    codigo_familia INT,
-    descricao_familia VARCHAR(255),
-    codigo_categoria INT,
-    descricao_categoria VARCHAR(255),
-    codigo_sub_categoria INT,
-    descricao_sub_categoria VARCHAR(255),
+    codigo_area INTEGER,
+    descricao_area VARCHAR(100),
+    codigo_divisao INTEGER,
+    descricao_divisao VARCHAR(100),
+    codigo_familia INTEGER,
+    descricao_familia VARCHAR(100),
+    codigo_categoria INTEGER,
+    descricao_categoria VARCHAR(100),
+    codigo_sub_categoria INTEGER,
+    descricao_sub_categoria VARCHAR(100),
+    quantidade_liquida VARCHAR(50),
+    numero_cabaz VARCHAR(50),
+    descricao_cabaz VARCHAR(255),
     
-    -- Price detection and promotion columns
+    -- Legacy/optional columns
+    loja VARCHAR(100),
+    insignia VARCHAR(100),
     preco_regular NUMERIC(10,2),
     preco_promocao NUMERIC(10,2),
     tem_promocao BOOLEAN DEFAULT FALSE,
     tipo_promocao VARCHAR(100),
     recolhido BOOLEAN DEFAULT FALSE,
     data_recolha TIMESTAMP,
-    
-    -- Extra columns from Excel
-    codigo_artigo INT,
-    descricao_artigo VARCHAR(255),
     descricao_artigo_concorrente VARCHAR(255),
-    
-    -- New fields from screenshots
     ean VARCHAR(100),
-    tipo_marca VARCHAR(100),
     conteudo_liquido VARCHAR(100),
-    umv VARCHAR(50),
     observacoes TEXT,
-    quantidade_liquida VARCHAR(100)
+    
+    CONSTRAINT unique_cabaz_artigo UNIQUE (semana, codigo_artigo, numero_cabaz)
 );
 
-CREATE TABLE shopping_livre_recolha (
+CREATE TABLE IF NOT EXISTS artigos_concorrencia (
+    id SERIAL PRIMARY KEY,
+    semana VARCHAR(20) NOT NULL,
+    insignia VARCHAR(100) NOT NULL,
+    codigo_artigo VARCHAR(50) NOT NULL,
+    descricao_artigo_concorrente VARCHAR(255),
+    quantidade_liquida VARCHAR(50),
+    CONSTRAINT unique_artigo_concorrente UNIQUE (semana, insignia, codigo_artigo)
+);
+
+CREATE TABLE IF NOT EXISTS cabaz_recolha (
+    id SERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    loja_insignia_id BIGINT NOT NULL,
+    semana VARCHAR(20) NOT NULL,
+    codigo_artigo VARCHAR(50) NOT NULL,
+    preco_regular NUMERIC(10, 2),
+    preco_promocao NUMERIC(10, 2),
+    tem_promocao BOOLEAN DEFAULT FALSE,
+    recolhido BOOLEAN DEFAULT TRUE,
+    data_recolha TIMESTAMP,
+    dia_recolha VARCHAR(10),
+    tipo_marca VARCHAR(100),
+    conteudo_liquido VARCHAR(50),
+    umv VARCHAR(20),
+    observacoes TEXT,
+    CONSTRAINT unique_recolha UNIQUE (user_id, loja_insignia_id, codigo_artigo)
+);
+
+CREATE TABLE IF NOT EXISTS shopping_livre_recolha (
     id SERIAL PRIMARY KEY,
     user_id INT REFERENCES users(id) ON DELETE CASCADE,
     ean VARCHAR(100),
@@ -75,11 +110,12 @@ CREATE TABLE shopping_livre_recolha (
 );
 
 -- Performance Indexes
-CREATE INDEX idx_cabaz_semanal_lookup ON cabaz_semanal (semana, insignia, loja);
-CREATE INDEX idx_cabaz_semanal_recolhido ON cabaz_semanal (recolhido);
-CREATE INDEX idx_cabaz_semanal_ean ON cabaz_semanal (ean);
-CREATE INDEX idx_shopping_livre_recolha_lookup ON shopping_livre_recolha (user_id, finalizado);
+CREATE INDEX IF NOT EXISTS idx_cabaz_semanal_semana ON cabaz_semanal (semana);
+CREATE INDEX IF NOT EXISTS idx_artigos_concorrencia_lookup_v2 ON artigos_concorrencia (codigo_artigo, semana, insignia);
+CREATE INDEX IF NOT EXISTS idx_cabaz_recolha_lookup ON cabaz_recolha (codigo_artigo, user_id, semana, loja_insignia_id);
+CREATE INDEX IF NOT EXISTS idx_shopping_livre_recolha_lookup ON shopping_livre_recolha (user_id, finalizado);
 
 -- Initial User (username: admin, password: admin123)
 INSERT INTO users (username, password, email, role) VALUES
-('admin', '$2a$10$8.46wvG7yTYt21XYTKJD/OaN3W.k90a9pWwAEXx2bV2vE523cRbeS', 'admin@promoscanner.com', 'Admin');
+('admin', '$2a$10$8.46wvG7yTYt21XYTKJD/OaN3W.k90a9pWwAEXx2bV2vE523cRbeS', 'admin@promoscanner.com', 'Admin')
+ON CONFLICT (username) DO NOTHING;

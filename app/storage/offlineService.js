@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { apiFetch } from "../services/api";
+import { getSelectedBasketId } from "./selectionService";
 
 const PENDING_SYNC_KEY = "pending_sync_collections";
 const CACHED_PRODUCTS_PREFIX = "cached_products_";
@@ -167,7 +168,8 @@ export const syncPendingCollections = async () => {
 // Cache downloaded products for a store/week
 export const cacheProducts = async (semana, insignia, loja, products) => {
   const username = await getUsername();
-  const key = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}`;
+  const basketId = await getSelectedBasketId();
+  const key = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}#${basketId}`;
   const compacted = JSON.stringify(products.map(compactProduct));
   try {
     await AsyncStorage.setItem(key, compacted);
@@ -190,7 +192,8 @@ export const cacheProducts = async (semana, insignia, loja, products) => {
 export const getCachedProducts = async (semana, insignia, loja) => {
   try {
     const username = await getUsername();
-    const key = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}`;
+    const basketId = await getSelectedBasketId();
+    const key = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}#${basketId}`;
     const data = await AsyncStorage.getItem(key);
     if (!data) return null;
 
@@ -289,7 +292,8 @@ export const getOfflineStoreProgress = async (semana, freshProgress = null) => {
   const cachedCollectedByStore = new Map();
 
   for (const item of initial) {
-    byStore.set(`${item.insignia}|${item.loja}`, { ...item });
+    const keyPart = item.numeroCabaz ? `${item.insignia}|${item.loja}|${item.numeroCabaz}` : `${item.insignia}|${item.loja}`;
+    byStore.set(keyPart, { ...item });
   }
 
   if (!freshProgress) {
@@ -301,18 +305,21 @@ export const getOfflineStoreProgress = async (semana, freshProgress = null) => {
     for (const key of productKeys) {
       const raw = await AsyncStorage.getItem(key);
       const products = raw ? JSON.parse(raw) : [];
+      
+      const hashIdx = key.indexOf("#");
+      const basketId = hashIdx !== -1 ? key.substring(hashIdx + 1) : "";
+
       const sample = products.find((product) => product.insignia && product.loja);
       if (!sample) continue;
 
-      const storeKey = `${sample.insignia}|${sample.loja}`;
+      const storeKey = basketId ? `${sample.insignia}|${sample.loja}|${basketId}` : `${sample.insignia}|${sample.loja}`;
       const collectedProducts = products.filter((product) => product.recolhido);
       cachedCollectedByStore.set(
         storeKey,
         new Set(collectedProducts.map(getProductIdentity)),
       );
 
-      if (collectedProducts.length === 0) {
-        byStore.delete(storeKey);
+      if (collectedProducts.length === 0 && !byStore.has(storeKey)) {
         continue;
       }
 
@@ -325,6 +332,8 @@ export const getOfflineStoreProgress = async (semana, freshProgress = null) => {
         semana,
         insignia: sample.insignia,
         loja: sample.loja,
+        numeroCabaz: basketId || sample.numeroCabaz || "",
+        descricaoCabaz: sample.descricaoCabaz || "",
         recolhidos: collectedProducts.length,
         total: products.length,
         concluido: products.length > 0 && collectedProducts.length >= products.length,
@@ -336,7 +345,7 @@ export const getOfflineStoreProgress = async (semana, freshProgress = null) => {
   const pendingByStore = new Map();
   for (const item of Object.values(await getPendingCollections())) {
     if (item.semana !== semana || !item.recolhido || !item.insignia || !item.loja) continue;
-    const storeKey = `${item.insignia}|${item.loja}`;
+    const storeKey = item.numeroCabaz ? `${item.insignia}|${item.loja}|${item.numeroCabaz}` : `${item.insignia}|${item.loja}`;
     if (cachedCollectedByStore.get(storeKey)?.has(getProductIdentity(item))) continue;
     const products = pendingByStore.get(storeKey) || new Map();
     products.set(getProductIdentity(item), item);
@@ -358,6 +367,8 @@ export const getOfflineStoreProgress = async (semana, freshProgress = null) => {
       semana,
       insignia: first.insignia,
       loja: first.loja,
+      numeroCabaz: first.numeroCabaz || "",
+      descricaoCabaz: first.descricaoCabaz || "",
       recolhidos,
       total,
       concluido: total > 0 && recolhidos >= total,
@@ -553,12 +564,43 @@ export const syncStorePendingCollections = async (semana, insignia, loja) => {
 export const deleteStoreProgressAndCache = async (semana, insignia, loja) => {
   try {
     const username = await getUsername();
+    const basketId = await getSelectedBasketId();
+    const productKey = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}#${basketId}`;
     
-    // 1. Remove cached products list
-    const productKey = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}`;
+    // 1. Subtract counts from stats cache
+    const statsKey = `home_stats_${username}_${semana}`;
+    const statsStr = await AsyncStorage.getItem(statsKey);
+    if (statsStr) {
+      const stats = JSON.parse(statsStr);
+      let storeCollected = 0;
+      let storeTotal = 0;
+      const cachedProductsStr = await AsyncStorage.getItem(productKey);
+      if (cachedProductsStr) {
+        const products = JSON.parse(cachedProductsStr);
+        storeTotal = products.length;
+        storeCollected = products.filter(p => p.recolhido).length;
+      } else {
+        const progressKey = `${STORE_PROGRESS_PREFIX}${username}_${semana}`;
+        const progressStr = await AsyncStorage.getItem(progressKey);
+        if (progressStr) {
+          const progressList = JSON.parse(progressStr);
+          const found = progressList.find(p => p.semana === semana && p.insignia === insignia && p.loja === loja);
+          if (found) {
+            storeCollected = found.recolhidos || 0;
+            storeTotal = found.total || 0;
+          }
+        }
+      }
+
+      stats.total = Math.max(0, stats.total - storeTotal);
+      stats.collected = Math.max(0, stats.collected - storeCollected);
+      await AsyncStorage.setItem(statsKey, JSON.stringify(stats));
+    }
+    
+    // 2. Remove cached products list
     await AsyncStorage.removeItem(productKey);
     
-    // 2. Remove pending collections for this store
+    // 3. Remove pending collections for this store
     const syncKey = await getPendingSyncKey();
     const pendingStr = await AsyncStorage.getItem(syncKey);
     if (pendingStr) {
@@ -572,7 +614,7 @@ export const deleteStoreProgressAndCache = async (semana, insignia, loja) => {
       await AsyncStorage.setItem(syncKey, JSON.stringify(remainingPending));
     }
     
-    // 3. Remove from cached store progress list
+    // 4. Remove from cached store progress list
     const progressKey = `${STORE_PROGRESS_PREFIX}${username}_${semana}`;
     const progressStr = await AsyncStorage.getItem(progressKey);
     if (progressStr) {

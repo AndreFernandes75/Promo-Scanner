@@ -62,6 +62,25 @@ export const getSelectedCabazType = async () => {
 
 // Kept separate from selected_week: dashboard arrows change the viewed week,
 // while this value changes only when the shopper presses DOWNLOAD.
+const BASKET_ID_KEY = "selected_basket_id";
+const BASKET_NAME_KEY = "selected_basket_name";
+
+export const saveSelectedBasketId = async (id) => {
+  await AsyncStorage.setItem(BASKET_ID_KEY, id);
+};
+
+export const getSelectedBasketId = async () => {
+  return await AsyncStorage.getItem(BASKET_ID_KEY) || "";
+};
+
+export const saveSelectedBasketName = async (name) => {
+  await AsyncStorage.setItem(BASKET_NAME_KEY, name);
+};
+
+export const getSelectedBasketName = async () => {
+  return await AsyncStorage.getItem(BASKET_NAME_KEY) || "";
+};
+
 export const saveActiveWeek = async (week) => {
   await AsyncStorage.setItem(ACTIVE_WEEK_KEY, week);
 };
@@ -71,5 +90,5 @@ export const getActiveWeek = async () => {
 };
 
 export const clearSelections = async () => {
-  await AsyncStorage.multiRemove([WEEK_KEY, INSIGNIA_KEY, LOJA_KEY, CATEGORY_KEY, CABAZ_TYPE_KEY]);
+  await AsyncStorage.multiRemove([WEEK_KEY, INSIGNIA_KEY, LOJA_KEY, CATEGORY_KEY, CABAZ_TYPE_KEY, BASKET_ID_KEY, BASKET_NAME_KEY]);
 };

@@ -13,6 +13,8 @@ export type StoreProgress = {
   total: number;
   concluido: boolean;
   ultimaRecolha?: string | null;
+  numeroCabaz?: string;
+  descricaoCabaz?: string;
 };
 
 type Props = {
@@ -46,6 +48,9 @@ export default function StoreProgressCard({ progress, enabled, onPress, onSubmit
           <View style={styles.titleContainer}>
             <Text style={styles.brand}>{progress.insignia}</Text>
             <Text style={styles.store}>{progress.loja}</Text>
+            {progress.descricaoCabaz ? (
+              <Text style={styles.basket}>{progress.descricaoCabaz}</Text>
+            ) : null}
           </View>
           {enabled && <Ionicons name="chevron-forward" size={24} color={COLORS.primary} />}
         </View>
@@ -98,6 +103,7 @@ const styles = StyleSheet.create({
   titleContainer: { flex: 1 },
   brand: { color: COLORS.primary, fontSize: 17, fontWeight: "bold" },
   store: { color: COLORS.gray, fontSize: 15, fontWeight: "600", marginTop: 2 },
+  basket: { color: COLORS.secondary, fontSize: 13, fontWeight: "600", marginTop: 2 },
   count: { color: COLORS.gray, marginTop: 10, marginBottom: 7 },
   track: { height: 8, borderRadius: 4, backgroundColor: "#E4E4E4", overflow: "hidden" },
   fill: { height: "100%", borderRadius: 4, backgroundColor: COLORS.secondary },

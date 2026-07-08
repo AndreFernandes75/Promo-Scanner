@@ -110,6 +110,8 @@ public class CabazSemanalController {
         }
         dto.setDiaRecolha(row[27] != null ? (String) row[27] : null);
         dto.setRecolhido(row[28] != null ? (Boolean) row[28] : false);
+        dto.setNumeroCabaz(row[29] != null ? (String) row[29] : null);
+        dto.setDescricaoCabaz(row[30] != null ? (String) row[30] : null);
         return dto;
     }
 
@@ -119,6 +121,7 @@ public class CabazSemanalController {
             @RequestParam String semana,
             @RequestParam String insignia,
             @RequestParam String loja,
+            @RequestParam String numeroCabaz,
             @RequestParam(required = false) Boolean recolhido,
             @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
@@ -142,9 +145,9 @@ public class CabazSemanalController {
 
         Page<Object[]> pageResult;
         if (q == null || q.trim().isEmpty()) {
-            pageResult = repository.getArticlesWithoutQuery(semana, insignia, lojaInsignia.getId(), user.getId(), recolhido, pageable);
+            pageResult = repository.getArticlesWithoutQuery(semana, insignia, lojaInsignia.getId(), user.getId(), recolhido, numeroCabaz, pageable);
         } else {
-            pageResult = repository.searchUniqueArticles(semana, insignia, lojaInsignia.getId(), user.getId(), recolhido, q, pageable);
+            pageResult = repository.searchUniqueArticles(semana, insignia, lojaInsignia.getId(), user.getId(), recolhido, q, numeroCabaz, pageable);
         }
         List<CabazSemanalDTO> dtoList = pageResult.getContent().stream().map(row -> {
             CabazSemanalDTO dto = mapToDTO(row);
@@ -153,8 +156,8 @@ public class CabazSemanalController {
             return dto;
         }).collect(Collectors.toList());
 
-        long totalStoreItems = repository.countUniqueArticlesBySemana(semana);
-        long collectedStoreItems = cabazRecolhaRepository.countByUserAndSemanaAndLojaInsigniaId(user, semana, lojaInsignia.getId());
+        long totalStoreItems = repository.countUniqueArticlesBySemanaAndNumeroCabaz(semana, numeroCabaz);
+        long collectedStoreItems = cabazRecolhaRepository.countByUserAndSemanaAndLojaInsigniaIdAndNumeroCabaz(user.getId(), semana, lojaInsignia.getId(), numeroCabaz);
 
         Map<String, Object> response = new HashMap<>();
         response.put("content", dtoList);
@@ -189,7 +192,7 @@ public class CabazSemanalController {
 
             if (master != null) {
                 // Find or create LojaInsignia combination
-                LojaInsignia lojaInsignia = lojaInsigniaRepository.findBySemanaAndInsigniaAndLoja(master.getSemana(), item.getSemana(), item.getSemana())
+                LojaInsignia lojaInsignia = lojaInsigniaRepository.findBySemanaAndInsigniaAndLoja(item.getSemana(), item.getInsignia(), item.getLoja())
                         .orElseGet(() -> {
                             // Fallback to query by week
                             List<LojaInsignia> list = lojaInsigniaRepository.findBySemana(item.getSemana());
@@ -198,8 +201,8 @@ public class CabazSemanalController {
                             }
                             LojaInsignia li = new LojaInsignia();
                             li.setSemana(item.getSemana());
-                            li.setInsignia("Pingo Doce");
-                            li.setLoja("Geral");
+                            li.setInsignia(item.getInsignia() != null ? item.getInsignia() : "Pingo Doce");
+                            li.setLoja(item.getLoja() != null ? item.getLoja() : "Geral");
                             return lojaInsigniaRepository.save(li);
                         });
 
@@ -277,6 +280,64 @@ public class CabazSemanalController {
     @GetMapping("/search/manager")
     public List<CabazSemanal> searchByManager(@RequestParam String q) {
         return repository.findByNomeCategoryManagerIgnoreCase(q);
+    }
+
+    // GET all distinct insignias
+    @GetMapping("/insignias-todas")
+    public List<String> getAllDistinctInsignias() {
+        return lojaInsigniaRepository.findDistinctInsignias();
+    }
+
+    // GET unique baskets for a week
+    @GetMapping("/cabazes-unicos")
+    public List<Map<String, String>> getCabazesUnicos(@RequestParam String semana) {
+        List<Object[]> raw = repository.findDistinctBasketsBySemana(semana);
+        return raw.stream().map(row -> {
+            Map<String, String> map = new HashMap<>();
+            map.put("numeroCabaz", row[0] != null ? (String) row[0] : "");
+            map.put("descricaoCabaz", row[1] != null ? (String) row[1] : "");
+            return map;
+        }).collect(Collectors.toList());
+    }
+
+    // POST create new store/insignia (Nova Loja)
+    @PostMapping("/lojas")
+    public ResponseEntity<LojaInsignia> createLoja(@RequestBody LojaInsignia newLoja) {
+        Optional<LojaInsignia> existing = lojaInsigniaRepository.findBySemanaAndInsigniaAndLoja(
+            newLoja.getSemana(), newLoja.getInsignia(), newLoja.getLoja()
+        );
+        if (existing.isPresent()) {
+            return ResponseEntity.ok(existing.get());
+        }
+        LojaInsignia saved = lojaInsigniaRepository.save(newLoja);
+        return ResponseEntity.ok(saved);
+    }
+
+    // GET progress cards (progresso-lojas)
+    @GetMapping("/progresso-lojas")
+    public ResponseEntity<List<Map<String, Object>>> getStoreProgress(@RequestParam String semana, Principal principal) {
+        String username = principal.getName();
+        User user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        List<Object[]> stats = cabazRecolhaRepository.getStoreProgressStats(semana, user.getId());
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Object[] row : stats) {
+            Map<String, Object> map = new HashMap<>();
+            map.put("insignia", row[0]);
+            map.put("loja", row[1]);
+            map.put("numeroCabaz", row[2]);
+            map.put("descricaoCabaz", row[3]);
+            map.put("recolhidos", row[4] != null ? ((Number) row[4]).longValue() : 0L);
+            map.put("total", row[5] != null ? ((Number) row[5]).longValue() : 0L);
+            map.put("semana", semana);
+            // Include concluido helper flag
+            long total = row[5] != null ? ((Number) row[5]).longValue() : 0L;
+            long recolhidos = row[4] != null ? ((Number) row[4]).longValue() : 0L;
+            map.put("concluido", total > 0 && recolhidos >= total);
+            result.add(map);
+        }
+        return ResponseEntity.ok(result);
     }
 
     // GET progress of a week

@@ -647,7 +647,7 @@ export default function Home() {
                 const enabled = item.semana === activeWeek && !item.concluido;
                 return (
                   <StoreProgressCard
-                    key={`${item.semana}|${item.insignia}|${item.loja}`}
+                    key={`${item.semana}|${item.insignia}|${item.loja}|${item.numeroCabaz || ""}`}
                     progress={item}
                     enabled={enabled}
                     onPress={() => handleStoreProgressPress(item)}
