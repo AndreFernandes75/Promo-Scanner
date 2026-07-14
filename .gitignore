@@ -2,8 +2,6 @@
 
 # dependencies
 node_modules/
-types/node_modules/
-**/node_modules/
 
 # Expo
 .expo/
@@ -43,5 +41,3 @@ app-example
 # generated native folders
 /ios
 /android
-node_modules
-node_modules

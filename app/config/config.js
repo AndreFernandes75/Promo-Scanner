@@ -11,6 +11,13 @@ const getHostIp = () => {
 };
 
 const getBaseUrl = () => {
+  // Set this to true to use the remote server during development
+  const USE_REMOTE_SERVER = false;
+
+  if (USE_REMOTE_SERVER) {
+    return "http://165.227.173.57:8080";
+  }
+
   if (__DEV__) {
     if (Platform.OS === "web") {
       return "http://localhost:8080";

@@ -123,7 +123,7 @@ public class CabazSemanalController {
             @RequestParam String semana,
             @RequestParam String insignia,
             @RequestParam String loja,
-            @RequestParam String numeroCabaz,
+            @RequestParam(required = false) String numeroCabaz,
             @RequestParam(required = false) Boolean recolhido,
             @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
@@ -136,7 +136,7 @@ public class CabazSemanalController {
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
-        LojaInsignia lojaInsignia = lojaInsigniaRepository.findBySemanaAndInsigniaAndLoja("ALL", insignia, loja)
+        LojaInsignia lojaInsignia = lojaInsigniaRepository.findByInsigniaAndLoja(insignia, loja)
                 .orElseThrow(() -> new RuntimeException("Loja/Insignia combination not found"));
 
         String sqlSortBy = convertCamelToSnake(sortBy);
@@ -158,8 +158,15 @@ public class CabazSemanalController {
             return dto;
         }).collect(Collectors.toList());
 
-        long totalStoreItems = repository.countUniqueArticlesBySemanaAndNumeroCabaz(semana, numeroCabaz);
-        long collectedStoreItems = cabazRecolhaRepository.countByUserAndSemanaAndLojaInsigniaIdAndNumeroCabaz(user.getId(), semana, lojaInsignia.getId(), numeroCabaz);
+        long totalStoreItems;
+        long collectedStoreItems;
+        if (numeroCabaz == null || numeroCabaz.trim().isEmpty() || "null".equals(numeroCabaz)) {
+            totalStoreItems = repository.countUniqueArticlesBySemana(semana);
+            collectedStoreItems = cabazRecolhaRepository.countByUserAndSemanaAndLojaInsigniaId(user, semana, lojaInsignia.getId());
+        } else {
+            totalStoreItems = repository.countUniqueArticlesBySemanaAndNumeroCabaz(semana, numeroCabaz);
+            collectedStoreItems = cabazRecolhaRepository.countByUserAndSemanaAndLojaInsigniaIdAndNumeroCabaz(user.getId(), semana, lojaInsignia.getId(), numeroCabaz);
+        }
 
         Map<String, Object> response = new HashMap<>();
         response.put("content", dtoList);

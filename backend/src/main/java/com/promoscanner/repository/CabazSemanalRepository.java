@@ -38,7 +38,7 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                    "                         AND r.semana = :semana " +
                    "                         AND r.loja_insignia_id = :lojaInsigniaId " +
                    "WHERE c.semana = :semana " +
-                   "  AND c.numero_cabaz = :numeroCabaz " +
+                   "  AND (:numeroCabaz IS NULL OR :numeroCabaz = '' OR :numeroCabaz = 'null' OR c.numero_cabaz = :numeroCabaz) " +
                    "  AND (:query IS NULL OR :query = '' " +
                    "  OR LOWER(c.descricao_sub_categoria) LIKE LOWER(CONCAT('%', :query, '%')) " +
                    "  OR LOWER(c.descricao_categoria) LIKE LOWER(CONCAT('%', :query, '%')) " +
@@ -53,7 +53,7 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                         "                         AND r.semana = :semana " +
                         "                         AND r.loja_insignia_id = :lojaInsigniaId " +
                         "WHERE c.semana = :semana " +
-                        "  AND c.numero_cabaz = :numeroCabaz " +
+                        "  AND (:numeroCabaz IS NULL OR :numeroCabaz = '' OR :numeroCabaz = 'null' OR c.numero_cabaz = :numeroCabaz) " +
                         "  AND (:recolhido IS NULL OR COALESCE(r.recolhido, false) = :recolhido)",
            nativeQuery = true)
     Page<Object[]> searchUniqueArticles(
@@ -89,7 +89,7 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                    "                         AND r.semana = :semana " +
                    "                         AND r.loja_insignia_id = :lojaInsigniaId " +
                    "WHERE c.semana = :semana " +
-                   "  AND c.numero_cabaz = :numeroCabaz " +
+                   "  AND (:numeroCabaz IS NULL OR :numeroCabaz = '' OR :numeroCabaz = 'null' OR c.numero_cabaz = :numeroCabaz) " +
                    "  AND (:recolhido IS NULL OR COALESCE(r.recolhido, false) = :recolhido)",
            countQuery = "SELECT COUNT(c.id) " +
                         "FROM cabaz_semanal c " +
@@ -98,7 +98,7 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                         "                         AND r.semana = :semana " +
                         "                         AND r.loja_insignia_id = :lojaInsigniaId " +
                         "WHERE c.semana = :semana " +
-                        "  AND c.numero_cabaz = :numeroCabaz " +
+                        "  AND (:numeroCabaz IS NULL OR :numeroCabaz = '' OR :numeroCabaz = 'null' OR c.numero_cabaz = :numeroCabaz) " +
                         "  AND (:recolhido IS NULL OR COALESCE(r.recolhido, false) = :recolhido)",
            nativeQuery = true)
     Page<Object[]> getArticlesWithoutQuery(
