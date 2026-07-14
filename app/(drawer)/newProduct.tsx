@@ -17,15 +17,15 @@ import {
 import { DrawerActions, useNavigation } from "@react-navigation/native";
 import { router } from "expo-router";
 import { useLocalSearchParams } from "expo-router/build/hooks";
-import { useFormScan } from "../hooks/useFormScan";
-import { apiFetch } from "../services/api";
+import { useFormScan } from "@/lib/hooks/useFormScan";
+import { apiFetch } from "@/lib/services/api";
 import {
   getSelectedWeek,
   getSelectedInsignia,
   getSelectedLoja,
   getSelectedCategory,
   getSelectedCabazType,
-} from "../storage/selectionService";
+} from "@/lib/storage/selectionService";
 import {
   saveCollectionLocally,
   getPendingCollections,
@@ -36,7 +36,7 @@ import {
   updateWeeklyStatsCacheForNew,
   savePendingCollections,
   removePendingCollection,
-} from "../storage/offlineService";
+} from "@/lib/storage/offlineService";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export default function NewProduct() {
@@ -447,7 +447,13 @@ export default function NewProduct() {
         keyboardShouldPersistTaps="handled"
         style={{ padding: 20, width: "95%", marginLeft: 10 }}
         contentContainerStyle={{
-          paddingBottom: keyboardVisible ? 250 : 40,
+          paddingBottom: form.activePriceField !== null
+            ? 220
+            : keyboardVisible
+            ? Platform.OS === "ios"
+              ? 130
+              : 110
+            : 40,
         }}
       >
         <Text
@@ -484,7 +490,10 @@ export default function NewProduct() {
               placeholderTextColor={COLORS.gray}
               style={[GLOBAL_STYLES.textInputForm, { width: "100%" }]}
               returnKeyType="next"
-              onSubmitEditing={() => form.setActivePriceField("prateleira")}
+              onSubmitEditing={() => {
+                form.setActivePriceField("prateleira");
+                form.scrollToPrecoPrateleira();
+              }}
             />
           </View>
           <TouchableOpacity
@@ -511,7 +520,10 @@ export default function NewProduct() {
           PREÇO PRATELEIRA
         </Text>
         <TouchableOpacity
-          onPress={() => form.setActivePriceField("prateleira")}
+          onPress={() => {
+            form.setActivePriceField("prateleira");
+            form.scrollToPrecoPrateleira();
+          }}
         >
           <View style={GLOBAL_STYLES.backgroundFormTextInput}>
             <TextInput
@@ -768,7 +780,6 @@ export default function NewProduct() {
             placeholder="Insira uma observação..."
             placeholderTextColor={COLORS.gray}
             style={GLOBAL_STYLES.textInputForm}
-            onFocus={() => form.focusAndScroll(form.observacoesRef)}
             returnKeyType="done"
             onSubmitEditing={handleSubmit}
           />

@@ -13,8 +13,8 @@ import {
 import { DrawerActions, useNavigation } from "@react-navigation/native";
 import { router } from "expo-router";
 import { useSearchParams } from "expo-router/build/hooks";
-import { getToken } from "../storage/authService";
-import { userInfo } from "../services/userInfoService";
+import { getToken } from "@/lib/storage/authService";
+import { userInfo } from "@/lib/services/userInfoService";
 import { UserInfo } from "@/types/types";
 
 export default function ProfilePage() {
@@ -44,10 +44,10 @@ export default function ProfilePage() {
         <View style={GLOBAL_STYLES.navbar}>
           <TouchableOpacity
             style={GLOBAL_STYLES.menuIcon}
-            onPress={() => navigation.dispatch(DrawerActions.openDrawer())}
+            onPress={() => router.replace("/(drawer)/home")}
           >
             <Ionicons
-              name="menu"
+              name="arrow-back"
               size={FONT_SIZE.xxlarge}
               color={COLORS.white}
             />
@@ -60,7 +60,16 @@ export default function ProfilePage() {
             />
           </View>
 
-          <View style={GLOBAL_STYLES.rightPlaceholderNavbar} />
+          <TouchableOpacity
+            style={{ width: 50, justifyContent: "center", alignItems: "flex-end" }}
+            onPress={() => navigation.dispatch(DrawerActions.openDrawer())}
+          >
+            <Ionicons
+              name="menu"
+              size={FONT_SIZE.xxlarge}
+              color={COLORS.white}
+            />
+          </TouchableOpacity>
         </View>
       </SafeAreaView>
       <SafeAreaView style={{ flex: 1 }}>
@@ -77,10 +86,10 @@ export default function ProfilePage() {
               <View style={{ alignItems: "center" }}>
                 <View
                   style={{
-                    width: 50,
-                    height: 50,
+                    width: 100,
+                    height: 100,
                     borderRadius: 25,
-                    marginTop: 20,
+                    marginTop: 10,
                     justifyContent: "center",
                     alignItems: "center",
                   }}
@@ -97,7 +106,7 @@ export default function ProfilePage() {
                 style={{
                   color: COLORS.black,
                   fontSize: FONT_SIZE.large,
-                  marginTop: 60,
+                  marginTop: 40,
                   marginBottom: 10,
                 }}
               >

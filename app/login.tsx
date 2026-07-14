@@ -7,9 +7,9 @@ import { useRef, useState, useEffect } from "react";
 import { useNavigation } from "expo-router";
 import { NavigationProp } from "@react-navigation/native";
 import { RootStackParamList } from "../types/types";
-import { login } from "./services/authService";
+import { login } from "@/lib/services/authService";
 import { Animated, Easing } from "react-native";
-import { getToken, saveToken } from "./storage/authService";
+import { getToken, saveToken } from "@/lib/storage/authService";
 
 type LoginScreenNavigationProp = NavigationProp<RootStackParamList, "login">;
 
@@ -213,38 +213,6 @@ export default function Login() {
             <Text style={GLOBAL_STYLES.buttonText}>ENTRAR</Text>
           )}
         </TouchableOpacity>
-        <View
-          style={{
-            width: "90%",
-            flexDirection: "row",
-            justifyContent: "flex-end",
-          }}
-        >
-          <Text
-            style={{
-              color: COLORS.white,
-              fontWeight: "bold",
-              marginLeft: 10,
-              marginTop: 5,
-            }}
-          >
-            Sem conta?
-          </Text>
-          <Text
-            onPress={() => {
-              inputRef.current?.blur();
-              navigation.navigate("screens/newUser");
-            }}
-            style={{
-              color: COLORS.primary,
-              fontWeight: "bold",
-              marginLeft: 10,
-              marginTop: 5,
-            }}
-          >
-            Registrar
-          </Text>
-        </View>
       </View>
       <View style={{ flex: 1, justifyContent: "flex-end" }}>
         <View style={GLOBAL_STYLES.poweredByView}>

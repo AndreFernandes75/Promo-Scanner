@@ -7,7 +7,7 @@ import { useRef, useState } from "react";
 import { router } from "expo-router";
 import { NavigationProp } from "@react-navigation/native";
 import { RootStackParamList } from "../../types/types";
-import { register } from "../services/authService";
+import { register } from "@/lib/services/authService";
 
 type NewUserScreenNavigationProp = NavigationProp<
   RootStackParamList,

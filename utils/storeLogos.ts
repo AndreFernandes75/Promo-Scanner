@@ -7,5 +7,6 @@ export const getStoreLogo = (insigniaName: string) => {
   if (name.includes("ALDI")) return require("../assets/images/stores/aldi.jpeg");
   if (name.includes("LIDL")) return require("../assets/images/stores/lidl.jpeg");
   if (name.includes("INTER")) return require("../assets/images/stores/intermache.png");
+  if (name.includes("PINGO DOCE")) return require("../assets/images/stores/pingodoce.jpg");
   return require("../assets/images/stores/mercadona.jpeg");
 };

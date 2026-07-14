@@ -7,8 +7,8 @@ import { useRef, useState } from "react";
 import { router, useNavigation } from "expo-router";
 import { NavigationProp } from "@react-navigation/native";
 import { RootStackParamList } from "../../types/types";
-import { resetPassword } from "../services/authService";
-import { saveToken } from "../storage/authService";
+import { resetPassword } from "@/lib/services/authService";
+import { saveToken } from "@/lib/storage/authService";
 
 type ForgotPasswordScreenNavigationProp = NavigationProp<
   RootStackParamList,

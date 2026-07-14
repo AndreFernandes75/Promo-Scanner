@@ -9,7 +9,7 @@ import {
 import { router, usePathname } from "expo-router"; // 👈 Adicionado usePathname
 import { Ionicons } from "@expo/vector-icons";
 import { View, Text, Image } from "react-native";
-import { userInfo } from "../services/userInfoService";
+import { userInfo } from "@/lib/services/userInfoService";
 import { UserInfo } from "@/types/types";
 
 export default function CustomDrawerContent(props: DrawerContentComponentProps) {

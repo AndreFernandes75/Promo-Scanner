@@ -1,6 +1,6 @@
 import { Redirect } from "expo-router";
 import { useEffect, useState } from "react";
-import { removeToken } from "./storage/authService";
+import { removeToken } from "@/lib/storage/authService";
 import { View, ActivityIndicator } from "react-native";
 import { COLORS } from "../styles/styles";
 

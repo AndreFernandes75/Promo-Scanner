@@ -19,7 +19,7 @@ import {
   useFocusEffect,
 } from "@react-navigation/native";
 import { router } from "expo-router";
-import { apiFetch } from "../services/api";
+import { apiFetch } from "@/lib/services/api";
 import {
   getSelectedWeek,
   getSelectedInsignia,
@@ -27,13 +27,13 @@ import {
   getSelectedCategory,
   getSelectedCabazType,
   getSelectedBasketId,
-} from "../storage/selectionService";
+} from "@/lib/storage/selectionService";
 import {
   getCachedProducts,
   cacheProducts,
   getShoppingLivreLocally,
   clearShoppingLivreLocally,
-} from "../storage/offlineService";
+} from "@/lib/storage/offlineService";
 
 export default function ListOfProducts() {
   const [products, setProducts] = useState<any[]>([]);
@@ -42,6 +42,27 @@ export default function ListOfProducts() {
   const [cabazType, setCabazType] = useState<string>("semanal");
   const navigation = useNavigation();
   const [searchText, setSearchText] = useState("");
+
+  const mergeShoppingLivreCollections = (
+    localItems: any[] = [],
+    remoteItems: any[] = [],
+  ) => {
+    const merged = new Map<string, any>();
+
+    const buildKey = (item: any) => {
+      if (item?.id !== undefined && item?.id !== null) {
+        return `id:${item.id}`;
+      }
+      return `tmp:${item?.ean || ""}|${item?.descricaoArtigo || ""}|${item?.dataRecolha || ""}`;
+    };
+
+    // Keep local-first order so newly added offline items remain visible.
+    for (const item of [...localItems, ...remoteItems]) {
+      merged.set(buildKey(item), item);
+    }
+
+    return Array.from(merged.values());
+  };
 
   useFocusEffect(
     useCallback(() => {
@@ -64,12 +85,17 @@ export default function ListOfProducts() {
             // --- SHOPPING LIVRE MODE ---
             // 1. Try to load local Shopping Livre collections
             let activeCollections = await getShoppingLivreLocally();
+            setProducts(activeCollections);
 
             // 2. Fetch fresh from server
             try {
               const res = await apiFetch("/api/shopping-livre");
               if (res.ok) {
-                activeCollections = await res.json();
+                const remoteCollections = await res.json();
+                activeCollections = mergeShoppingLivreCollections(
+                  activeCollections,
+                  remoteCollections,
+                );
                 // Cache locally
                 const AsyncStorage = (
                   await import("@react-native-async-storage/async-storage")
@@ -215,9 +241,15 @@ export default function ListOfProducts() {
       }
 
       if (type === "livre") {
+        let activeCollections = await getShoppingLivreLocally();
+        setProducts(activeCollections);
         const res = await apiFetch("/api/shopping-livre");
         if (res.ok) {
-          const activeCollections = await res.json();
+          const remoteCollections = await res.json();
+          activeCollections = mergeShoppingLivreCollections(
+            activeCollections,
+            remoteCollections,
+          );
           const AsyncStorage = (
             await import("@react-native-async-storage/async-storage")
           ).default;

@@ -16,8 +16,8 @@ import {
 import { DrawerActions, useNavigation } from "@react-navigation/native";
 import { router } from "expo-router";
 import * as Location from "expo-location";
-import { apiFetch } from "../services/api";
-import { getSelectedWeek, getSelectedInsignia, saveSelectedLoja, getSelectedCabazType } from "../storage/selectionService";
+import { apiFetch } from "@/lib/services/api";
+import { getSelectedWeek, getSelectedInsignia, saveSelectedLoja, getSelectedCabazType } from "@/lib/storage/selectionService";
 
 export default function LocationPage() {
   const navigation = useNavigation();

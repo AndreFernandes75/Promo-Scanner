@@ -5,9 +5,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { TouchableOpacity, View, Image, Text, FlatList } from "react-native";
 import { DrawerActions, useNavigation } from "@react-navigation/native";
 import { router } from "expo-router";
-import { saveSelectedCabazType, saveSelectedBasketId, saveSelectedBasketName, getSelectedWeek } from "../storage/selectionService";
-import { userInfo } from "../services/userInfoService";
-import { apiFetch } from "../services/api";
+import { saveSelectedCabazType, saveSelectedBasketId, saveSelectedBasketName, getSelectedWeek } from "@/lib/storage/selectionService";
+import { userInfo } from "@/lib/services/userInfoService";
+import { apiFetch } from "@/lib/services/api";
 import { ActivityIndicator } from "react-native";
 
 export default function BasketPage() {

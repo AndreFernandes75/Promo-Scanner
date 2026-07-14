@@ -18,8 +18,8 @@ import {
 // @ts-ignore
 import { VictoryBar, VictoryChart, VictoryAxis } from "victory-native";
 import { router } from "expo-router";
-import { apiFetch } from "../services/api";
-import { userInfo } from "../services/userInfoService";
+import { apiFetch } from "@/lib/services/api";
+import { userInfo } from "@/lib/services/userInfoService";
 import {
   getSelectedWeek,
   saveSelectedWeek,
@@ -29,7 +29,7 @@ import {
   saveSelectedCabazType,
   getActiveWeek,
   saveActiveWeek,
-} from "../storage/selectionService";
+} from "@/lib/storage/selectionService";
 import {
   syncPendingCollections,
   getPendingCollections,
@@ -38,7 +38,7 @@ import {
   getOfflineStoreProgress,
   syncStorePendingCollections,
   deleteStoreProgressAndCache,
-} from "../storage/offlineService";
+} from "@/lib/storage/offlineService";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Animated, Easing } from "react-native";
 import StoreProgressCard, { StoreProgress } from "../components/StoreProgressCard";
@@ -61,6 +61,7 @@ export default function Home() {
   const [stats, setStats] = useState({ total: 0, collected: 0 });
   const [chartData, setChartData] = useState<{ x: string; y: number }[]>([]);
   const [storeProgress, setStoreProgress] = useState<StoreProgress[]>([]);
+  const [hiddenSubmittedStoreKeys, setHiddenSubmittedStoreKeys] = useState<string[]>([]);
   const [activeWeek, setActiveWeek] = useState<string | null>(null);
   const spinValue = useRef(new Animated.Value(0)).current;
   const [loading, setLoading] = useState(false);
@@ -94,6 +95,54 @@ export default function Home() {
 
   const stopSpin = () => {
     spinValue.stopAnimation();
+  };
+
+  const buildStoreKey = (item: {
+    semana?: string;
+    insignia?: string;
+    loja?: string;
+    numeroCabaz?: string;
+  }) => {
+    if (!item?.semana || !item?.insignia || !item?.loja) return null;
+    return `${item.semana}|${item.insignia}|${item.loja}|${item.numeroCabaz || ""}`;
+  };
+
+  const shouldHideSubmittedStore = (
+    item: StoreProgress,
+    hiddenKeys: string[],
+  ) => {
+    const key = buildStoreKey(item);
+    return !!key && hiddenKeys.includes(key);
+  };
+
+  const hiddenStoresStorageKey = (username: string, weekStr: string) =>
+    `hidden_submitted_stores_${username}_${weekStr}`;
+
+  const getHiddenSubmittedStores = async (username: string, weekStr: string) => {
+    try {
+      const raw = await AsyncStorage.getItem(hiddenStoresStorageKey(username, weekStr));
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const addHiddenSubmittedStore = async (
+    username: string,
+    weekStr: string,
+    storeKey: string | null,
+  ) => {
+    if (!storeKey) {
+      return await getHiddenSubmittedStores(username, weekStr);
+    }
+    const current = await getHiddenSubmittedStores(username, weekStr);
+    if (current.includes(storeKey)) return current;
+    const next = [...current, storeKey];
+    await AsyncStorage.setItem(
+      hiddenStoresStorageKey(username, weekStr),
+      JSON.stringify(next),
+    );
+    return next;
   };
 
   // Load initial data
@@ -182,6 +231,8 @@ export default function Home() {
         const username = (await AsyncStorage.getItem("logged_in_username")) || "default";
         const cacheKey = `home_stats_${username}_${weekStr}`;
         const dailyCacheKey = `home_daily_${username}_${weekStr}`;
+        const hiddenStoreKeys = await getHiddenSubmittedStores(username, weekStr);
+        setHiddenSubmittedStoreKeys(hiddenStoreKeys);
 
         // 1. Try to load cached stats from AsyncStorage first (instant load!)
         try {
@@ -205,7 +256,12 @@ export default function Home() {
           if (localChart.length > 0) {
             setChartData(localChart);
           }
-          setStoreProgress(await getOfflineStoreProgress(weekStr));
+          const offlineStoreProgress = await getOfflineStoreProgress(weekStr);
+          setStoreProgress(
+            offlineStoreProgress.filter(
+              (item: StoreProgress) => !shouldHideSubmittedStore(item, hiddenStoreKeys),
+            ),
+          );
         } catch (e) {
           console.log("Error loading cached home stats:", e);
         }
@@ -242,7 +298,11 @@ export default function Home() {
           if (resStoreProgress.ok) {
             const storeData: StoreProgress[] = await resStoreProgress.json();
             const mergedStoreData = await getOfflineStoreProgress(weekStr, storeData);
-            setStoreProgress(mergedStoreData);
+            setStoreProgress(
+              mergedStoreData.filter(
+                (item: StoreProgress) => !shouldHideSubmittedStore(item, hiddenStoreKeys),
+              ),
+            );
             await cacheStoreProgress(weekStr, storeData);
           }
         } catch (e) {
@@ -362,6 +422,29 @@ export default function Home() {
             try {
               const res = await syncStorePendingCollections(item.semana, item.insignia, item.loja);
               if (res.success) {
+                const username = (await AsyncStorage.getItem("logged_in_username")) || "default";
+                const weekStr = item.semana;
+                const storeKey = buildStoreKey(item);
+                const nextHiddenKeys = await addHiddenSubmittedStore(
+                  username,
+                  weekStr,
+                  storeKey,
+                );
+                setHiddenSubmittedStoreKeys(nextHiddenKeys);
+
+                // Remove immediately from UI after successful submit.
+                setStoreProgress((prev) =>
+                  prev.filter(
+                    (p) =>
+                      !(
+                        p.semana === item.semana &&
+                        p.insignia === item.insignia &&
+                        p.loja === item.loja &&
+                        (p.numeroCabaz || "") === (item.numeroCabaz || "")
+                      ),
+                  ),
+                );
+
                 Alert.alert("Sucesso", "Recolha submetida com sucesso!");
                 if (currentWeekIndex !== -1 && weeks.length > 0) {
                   const weekStr = weeks[currentWeekIndex];
@@ -381,7 +464,12 @@ export default function Home() {
                   if (resStoreProgress.ok) {
                     const storeData = await resStoreProgress.json();
                     const mergedStoreData = await getOfflineStoreProgress(weekStr, storeData);
-                    setStoreProgress(mergedStoreData);
+                    // Keep submitted store hidden even if backend refresh lags.
+                    setStoreProgress(
+                      mergedStoreData.filter(
+                        (p: StoreProgress) => !shouldHideSubmittedStore(p, nextHiddenKeys),
+                      ),
+                    );
                     await cacheStoreProgress(weekStr, storeData);
                   }
                 }
@@ -475,10 +563,11 @@ export default function Home() {
           { x: "Dom", y: 0 },
         ];
 
-  const sortedStoreProgress = [...storeProgress].sort((a, b) => {
-    if (a.concluido !== b.concluido) return a.concluido ? 1 : -1;
-    return String(b.ultimaRecolha || "").localeCompare(String(a.ultimaRecolha || ""));
-  });
+  const sortedStoreProgress = storeProgress
+    .filter((item) => !item.concluido)
+    .sort((a, b) =>
+      String(b.ultimaRecolha || "").localeCompare(String(a.ultimaRecolha || "")),
+    );
 
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.white }}>
@@ -518,17 +607,16 @@ export default function Home() {
             {user?.username ? user.username.toUpperCase() : "UTILIZADOR"}
           </Text>
           <View style={GLOBAL_STYLES.containerWeek}>
-            <TouchableOpacity
-              style={GLOBAL_STYLES.buttonWeek}
-              onPress={prevWeek}
+            <View
+              style={[
+                GLOBAL_STYLES.labelWeek,
+                {
+                  width: "90%",
+                  alignItems: "center",
+                  alignSelf: "center",
+                },
+              ]}
             >
-              <Ionicons
-                name="chevron-back"
-                size={FONT_SIZE.medium}
-                color={COLORS.white}
-              />
-            </TouchableOpacity>
-            <View style={GLOBAL_STYLES.labelWeek}>
               {loading ||
               currentWeekIndex === -1 ||
               !weeks[currentWeekIndex] ? (
@@ -541,17 +629,6 @@ export default function Home() {
                 </Text>
               )}
             </View>
-
-            <TouchableOpacity
-              style={GLOBAL_STYLES.buttonChangeWeek}
-              onPress={nextWeek}
-            >
-              <Ionicons
-                name="chevron-forward"
-                size={FONT_SIZE.medium}
-                color={COLORS.white}
-              />
-            </TouchableOpacity>
           </View>
           <View style={GLOBAL_STYLES.card}>
             <View style={{ width: "100%", alignItems: "center" }}>

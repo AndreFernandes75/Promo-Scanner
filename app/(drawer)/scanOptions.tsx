@@ -5,7 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { TouchableOpacity, View, Image, Text } from "react-native";
 import { DrawerActions, useNavigation } from "@react-navigation/native";
 import { router } from "expo-router";
-import { saveSelectedCategory } from "../storage/selectionService";
+import { saveSelectedCategory } from "@/lib/storage/selectionService";
 
 export default function ScanOptions() {
   const navigation = useNavigation();

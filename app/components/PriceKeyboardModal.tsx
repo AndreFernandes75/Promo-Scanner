@@ -31,15 +31,12 @@ export default function PriceKeyboardModal({
     [{ key: "LIMPAR" }, { key: "0" }, { key: "." }],
   ];
 
-  const formatDisplayValue = (val: string, isPrice: boolean) => {
-    if (!val) return isPrice ? "€ 0,00" : "-";
-    if (!isPrice) return val;
-    let formatted = val.replace(".", ",");
-    return `€ ${formatted}`;
+  const formatDisplayValue = (val: string) => {
+    if (!val) return "0.00";
+    return val;
   };
 
-  const isPrice = title.toLowerCase().includes("preço") || title.toLowerCase().includes("preco");
-  const displayValue = formatDisplayValue(value, isPrice);
+  const displayValue = formatDisplayValue(value);
 
   const keyboard = (
     <Pressable
@@ -115,7 +112,7 @@ const styles = StyleSheet.create({
   overlay: {
     flex: 1,
     justifyContent: "flex-end",
-    backgroundColor: "rgba(0, 0, 0, 0.4)", // Overlay dimming
+    backgroundColor: "transparent",
   },
 
   webOverlay: {

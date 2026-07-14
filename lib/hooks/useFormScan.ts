@@ -1,11 +1,21 @@
 
 
-import { useState, useRef } from "react";
-import { TextInput, ScrollView, Alert, Platform } from "react-native";
+import { useState, useRef, useEffect } from "react";
+import {
+  TextInput,
+  ScrollView,
+  Alert,
+  Platform,
+  Keyboard,
+  findNodeHandle,
+} from "react-native";
 export type ActivePriceField = "prateleira" | "promocao" | "conteudoLiquido" | null;
 
 export function useFormScan() {
   const scrollRef = useRef<ScrollView>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const observacoesFocusTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scrollRetryTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [codigoEan, setcodigoEan] = useState("");
 
@@ -28,6 +38,30 @@ export function useFormScan() {
   const umvRef = useRef<TextInput>(null);
   const observacoesRef = useRef<TextInput>(null);
 
+  useEffect(() => {
+    const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+
+    const showSub = Keyboard.addListener(showEvent, (event) => {
+      setKeyboardHeight(event.endCoordinates?.height ?? 0);
+    });
+
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+      if (observacoesFocusTimeoutRef.current) {
+        clearTimeout(observacoesFocusTimeoutRef.current);
+      }
+      if (scrollRetryTimeoutRef.current) {
+        clearTimeout(scrollRetryTimeoutRef.current);
+      }
+    };
+  }, []);
+
   const showPriceError = (message: string) => {
     if (Platform.OS === "web") {
       window.alert(message);
@@ -48,10 +82,12 @@ export function useFormScan() {
 
   const focusObservacoesAfterKeyboard = () => {
     setActivePriceField(null);
-    setTimeout(() => {
+    if (observacoesFocusTimeoutRef.current) {
+      clearTimeout(observacoesFocusTimeoutRef.current);
+    }
+    observacoesFocusTimeoutRef.current = setTimeout(() => {
       observacoesRef.current?.focus();
-      focusAndScroll(observacoesRef);
-    }, 150);
+    }, 180);
   };
 
   const handlePriceKeyPress = (
@@ -115,26 +151,20 @@ export function useFormScan() {
       activePriceField === "prateleira" || activePriceField === "promocao";
 
     if (key === "⌫") {
-      if (isPriceField) {
-        const amount = Number(current.replace(",", "."));
-        const cents = Number.isFinite(amount)
-          ? String(Math.round(amount * 100))
-          : "";
-        const remaining = cents.slice(0, -1);
-        setValue(remaining ? (Number(remaining) / 100).toFixed(2) : "");
-      } else {
-        setValue((v) => v.slice(0, -1));
-      }
+      setValue((v) => v.slice(0, -1));
       return;
     }
 
-    if (isPriceField && /^\d$/.test(key)) {
-      const amount = Number(current.replace(",", "."));
-      const currentCents = current && Number.isFinite(amount)
-        ? String(Math.round(amount * 100))
-        : "";
-      const nextCents = `${currentCents}${key}`.replace(/^0+(?=\d)/, "");
-      setValue((Number(nextCents || "0") / 100).toFixed(2));
+    if (isPriceField) {
+      if (/^\d$/.test(key)) {
+        setValue((v) => v + key);
+      }
+
+      if (key === ".") {
+        if (current.includes(".")) return;
+        setValue((v) => v + ".");
+      }
+
       return;
     }
 
@@ -149,23 +179,52 @@ export function useFormScan() {
   };
 
   const focusAndScroll = (ref: any) => {
-    requestAnimationFrame(() => {
-      ref?.current?.measureLayout(
-        scrollRef.current as any,
-        (_x: number, y: number) => {
-          scrollRef.current?.scrollTo({
-            y: y - 120,
-            animated: true,
-          });
-        },
+    if (scrollRetryTimeoutRef.current) {
+      clearTimeout(scrollRetryTimeoutRef.current);
+    }
+
+    const scrollTargetToKeyboard = () => {
+      if (!ref?.current || !scrollRef.current) return;
+
+      const nodeHandle = findNodeHandle(ref.current);
+      if (!nodeHandle) return;
+
+      const baseOffset = Platform.OS === "ios" ? 220 : 190;
+      const keyboardAwareExtra = keyboardHeight > 0
+        ? Math.min(140, Math.round(keyboardHeight * 0.35))
+        : 0;
+
+      (scrollRef.current as any).scrollResponderScrollNativeHandleToKeyboard(
+        nodeHandle,
+        baseOffset + keyboardAwareExtra,
+        true,
       );
-    });
+    };
+
+    requestAnimationFrame(scrollTargetToKeyboard);
+
+    // Optional single retry only while keyboard height is still settling.
+    if (keyboardHeight === 0) {
+      scrollRetryTimeoutRef.current = setTimeout(
+        scrollTargetToKeyboard,
+        Platform.OS === "ios" ? 260 : 200,
+      );
+    }
   };
 
   const scrollToPromocao = () => {
     requestAnimationFrame(() => {
       scrollRef.current?.scrollTo({
-        y: Math.max(0, 200),
+        y: Math.max(0, 260),
+        animated: true,
+      });
+    });
+  };
+
+  const scrollToPrecoPrateleira = () => {
+    requestAnimationFrame(() => {
+      scrollRef.current?.scrollTo({
+        y: Math.max(0, 160),
         animated: true,
       });
     });
@@ -182,6 +241,7 @@ export function useFormScan() {
 
   return {
     scrollRef,
+    keyboardHeight,
     tipoMarcaRef,
     conteudoLiquidoRef,
     umvRef,
@@ -216,6 +276,7 @@ export function useFormScan() {
     handlePriceKeyPress,
     formatPriceValue,
     focusAndScroll,
+    scrollToPrecoPrateleira,
     scrollToPromocao,
     scrollToConteudoLiquido,
   };

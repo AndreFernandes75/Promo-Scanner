@@ -5,8 +5,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { TouchableOpacity, View, Image, Text, FlatList, ActivityIndicator } from "react-native";
 import { DrawerActions, useNavigation } from "@react-navigation/native";
 import { router } from "expo-router";
-import { apiFetch } from "../services/api";
-import { getSelectedWeek, saveSelectedInsignia } from "../storage/selectionService";
+import { apiFetch } from "@/lib/services/api";
+import { getSelectedWeek, saveSelectedInsignia } from "@/lib/storage/selectionService";
 import { getStoreLogo } from "@/utils/storeLogos";
 
 export default function BrandPage() {

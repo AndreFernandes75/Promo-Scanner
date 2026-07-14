@@ -1,4 +1,4 @@
-import { API_BASE_URL_LOCAL } from "@/app/config/config";
+import { API_BASE_URL_LOCAL } from "@/lib/config/config";
 import React, { useState, useEffect, useRef } from 'react';
 import {
   StyleSheet,

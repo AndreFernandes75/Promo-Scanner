@@ -16,8 +16,8 @@ import {
 import { DrawerActions, useNavigation } from "@react-navigation/native";
 import { router } from "expo-router";
 import * as Location from "expo-location";
-import { apiFetch } from "../services/api";
-import { getSelectedWeek, getSelectedInsignia, saveSelectedLoja, getSelectedCabazType } from "../storage/selectionService";
+import { apiFetch } from "@/lib/services/api";
+import { getSelectedWeek, getSelectedInsignia, saveSelectedLoja, getSelectedCabazType } from "@/lib/storage/selectionService";
 
 export default function LocationPage() {
   const navigation = useNavigation();
@@ -298,31 +298,45 @@ export default function LocationPage() {
             </View>
           )}
           ListFooterComponent={() => (
-            <TouchableOpacity
-              style={{
-                backgroundColor: COLORS.primary,
-                paddingVertical: 16,
-                borderRadius: 8,
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "center",
-                marginTop: 30,
-                shadowColor: "#000",
-                shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.1,
-                shadowRadius: 3,
-                elevation: 3,
-              }}
-              onPress={async () => {
-                const insignia = await getSelectedInsignia();
-                setSelectedInsignia(insignia || "");
-                setLojaName("");
-                setModalVisible(true);
-              }}
+            <View
+              style={[
+                GLOBAL_STYLES.card,
+                {
+                  marginTop: 30,
+                  padding: 0,
+                  paddingBottom: 0,
+                  overflow: "hidden",
+                },
+              ]}
             >
-              <Ionicons name="add" size={24} color={COLORS.white} style={{ marginRight: 6 }} />
-              <Text style={{ color: COLORS.white, fontWeight: "bold", fontSize: 16 }}>Nova Loja</Text>
-            </TouchableOpacity>
+              <TouchableOpacity
+                style={{
+                  backgroundColor: COLORS.primary,
+                  borderRadius: 16,
+                  width: "100%",
+                  paddingVertical: 16,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+                onPress={async () => {
+                  const insignia = await getSelectedInsignia();
+                  setSelectedInsignia(insignia || "");
+                  setLojaName("");
+                  setModalVisible(true);
+                }}
+              >
+                <Ionicons
+                  name="add"
+                  size={24}
+                  color={COLORS.white}
+                  style={{ marginRight: 6 }}
+                />
+                <Text style={{ color: COLORS.white, fontWeight: "bold", fontSize: 16 }}>
+                  Nova Loja
+                </Text>
+              </TouchableOpacity>
+            </View>
           )}
         />
       )}

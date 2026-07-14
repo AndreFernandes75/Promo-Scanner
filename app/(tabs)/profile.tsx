@@ -1,5 +1,5 @@
-import { API_BASE_URL_LOCAL } from "@/app/config/config";
-import { removeToken } from "../storage/authService";
+import { API_BASE_URL_LOCAL } from "@/lib/config/config";
+import { removeToken } from "@/lib/storage/authService";
 import React, { useState } from 'react';
 import {
   StyleSheet,

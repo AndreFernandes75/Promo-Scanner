@@ -16,14 +16,14 @@ import {
   useFocusEffect,
 } from "@react-navigation/native";
 import { router } from "expo-router";
-import { apiFetch } from "../services/api";
+import { apiFetch } from "@/lib/services/api";
 import {
   getSelectedWeek,
   getSelectedInsignia,
   getSelectedLoja,
   saveSelectedCategory,
-} from "../storage/selectionService";
-import { cacheProducts, getCachedProducts } from "../storage/offlineService";
+} from "@/lib/storage/selectionService";
+import { cacheProducts, getCachedProducts } from "@/lib/storage/offlineService";
 
 export default function CategoriesPage() {
   const navigation = useNavigation();
