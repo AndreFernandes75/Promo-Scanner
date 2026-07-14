@@ -263,7 +263,7 @@ export default function LocationPage() {
         <FlatList
           data={filteredLojas}
           keyExtractor={(item, index) => index.toString()}
-          contentContainerStyle={{ padding: 16, paddingBottom: 30 }}
+          contentContainerStyle={{ padding: 16 }}
           renderItem={({ item }) => (
             <View style={[GLOBAL_STYLES.card, { marginTop: 30 }]}>
               <TouchableOpacity
@@ -297,49 +297,37 @@ export default function LocationPage() {
               </TouchableOpacity>
             </View>
           )}
-          ListFooterComponent={() => (
-            <View
-              style={[
-                GLOBAL_STYLES.card,
-                {
-                  marginTop: 30,
-                  padding: 0,
-                  paddingBottom: 0,
-                  overflow: "hidden",
-                },
-              ]}
-            >
-              <TouchableOpacity
-                style={{
-                  backgroundColor: COLORS.primary,
-                  borderRadius: 16,
-                  width: "100%",
-                  paddingVertical: 16,
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-                onPress={async () => {
-                  const insignia = await getSelectedInsignia();
-                  setSelectedInsignia(insignia || "");
-                  setLojaName("");
-                  setModalVisible(true);
-                }}
-              >
-                <Ionicons
-                  name="add"
-                  size={24}
-                  color={COLORS.white}
-                  style={{ marginRight: 6 }}
-                />
-                <Text style={{ color: COLORS.white, fontWeight: "bold", fontSize: 16 }}>
-                  Nova Loja
-                </Text>
-              </TouchableOpacity>
-            </View>
-          )}
         />
       )}
+
+      {/* Floating Action Button (FAB) for Nova Loja */}
+      <TouchableOpacity
+        style={{
+          position: "absolute",
+          bottom: 24,
+          right: 24,
+          backgroundColor: COLORS.primary,
+          paddingHorizontal: 20,
+          paddingVertical: 14,
+          borderRadius: 30,
+          flexDirection: "row",
+          alignItems: "center",
+          shadowColor: "#000",
+          shadowOffset: { width: 0, height: 4 },
+          shadowOpacity: 0.3,
+          shadowRadius: 5,
+          elevation: 6,
+        }}
+        onPress={async () => {
+          const insignia = await getSelectedInsignia();
+          setSelectedInsignia(insignia || "");
+          setLojaName("");
+          setModalVisible(true);
+        }}
+      >
+        <Ionicons name="add" size={24} color={COLORS.white} style={{ marginRight: 6 }} />
+        <Text style={{ color: COLORS.white, fontWeight: "bold", fontSize: 16 }}>Nova Loja</Text>
+      </TouchableOpacity>
 
       {/* Register New Store Modal */}
       <Modal

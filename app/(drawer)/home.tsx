@@ -29,6 +29,8 @@ import {
   saveSelectedCabazType,
   getActiveWeek,
   saveActiveWeek,
+  saveSelectedBasketId,
+  saveSelectedBasketName,
 } from "@/lib/storage/selectionService";
 import {
   syncPendingCollections,
@@ -405,6 +407,8 @@ export default function Home() {
     await saveSelectedInsignia(item.insignia);
     await saveSelectedLoja(item.loja);
     await saveSelectedCabazType("semanal");
+    await saveSelectedBasketId(item.numeroCabaz || "");
+    await saveSelectedBasketName(item.descricaoCabaz || "CABAZ SEMANAL");
     await saveSelectedCategory(null);
     router.replace("/(drawer)/listOfProducts");
   };
@@ -513,7 +517,7 @@ export default function Home() {
               }
 
               // 2. Clear local cache and progress card
-              await deleteStoreProgressAndCache(item.semana, item.insignia, item.loja);
+              await deleteStoreProgressAndCache(item.semana, item.insignia, item.loja, item.numeroCabaz);
               Alert.alert("Sucesso", "Lista eliminada com sucesso!");
               
               if (currentWeekIndex !== -1 && weeks.length > 0) {

@@ -25,6 +25,8 @@ import {
   getSelectedLoja,
   getSelectedCategory,
   getSelectedCabazType,
+  getSelectedBasketId,
+  getSelectedBasketName,
 } from "@/lib/storage/selectionService";
 import {
   saveCollectionLocally,
@@ -257,6 +259,8 @@ export default function NewProduct() {
       const insignia = await getSelectedInsignia();
       const loja = await getSelectedLoja();
       const category = await getSelectedCategory();
+      const basketId = await getSelectedBasketId();
+      const basketName = await getSelectedBasketName();
 
       if (!week || !insignia || !loja) {
         if (Platform.OS === "web") {
@@ -288,6 +292,8 @@ export default function NewProduct() {
         descricaoCategoria: category || "OUTROS",
         descricaoDivisao: category || "OUTROS",
         descricaoSubCategoria: "ADICIONADO MANUALMENTE",
+        numeroCabaz: basketId || "",
+        descricaoCabaz: basketName || "CABAZ SEMANAL",
       };
 
       const priceMsg = isChecked
