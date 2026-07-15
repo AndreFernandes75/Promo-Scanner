@@ -228,7 +228,7 @@ export default function Home() {
         if (currentWeekIndex === -1 || weeks.length === 0) return;
         const weekStr = weeks[currentWeekIndex];
         await saveSelectedWeek(weekStr);
-        setActiveWeek(await getActiveWeek());
+        setActiveWeek(weekStr);
 
         const username = (await AsyncStorage.getItem("logged_in_username")) || "default";
         const cacheKey = `home_stats_${username}_${weekStr}`;
@@ -339,6 +339,7 @@ export default function Home() {
         // Load cached instantly first so the UI feels fast
         if (currentWeekIndex !== -1 && weeks.length > 0) {
           const weekStr = weeks[currentWeekIndex];
+          setActiveWeek(weekStr);
           const username = (await AsyncStorage.getItem("logged_in_username")) || "default";
           const cacheKey = `home_stats_${username}_${weekStr}`;
           const cachedStatsStr = await AsyncStorage.getItem(cacheKey);
