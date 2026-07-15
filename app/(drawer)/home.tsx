@@ -40,6 +40,7 @@ import {
   getOfflineStoreProgress,
   syncStorePendingCollections,
   deleteStoreProgressAndCache,
+  clearAllProductCaches,
 } from "@/lib/storage/offlineService";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Animated, Easing } from "react-native";
@@ -94,6 +95,10 @@ export default function Home() {
       stopSpin();
     }
   }, [loading]);
+
+  useEffect(() => {
+    clearAllProductCaches();
+  }, []);
 
   const stopSpin = () => {
     spinValue.stopAnimation();
