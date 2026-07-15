@@ -209,8 +209,8 @@ public class CabazSemanalController {
                             return lojaInsigniaRepository.save(li);
                         });
 
-                Optional<CabazRecolha> existingOpt = cabazRecolhaRepository.findByUserAndSemanaAndLojaInsigniaIdAndCodigoArtigo(
-                        user, master.getSemana(), lojaInsignia.getId(), master.getCodigoArtigo());
+                Optional<CabazRecolha> existingOpt = cabazRecolhaRepository.findByUserAndSemanaAndLojaInsigniaIdAndCabazSemanalId(
+                        user, master.getSemana(), lojaInsignia.getId(), master.getId());
 
                 CabazRecolha recolha = existingOpt.orElse(new CabazRecolha());
                 recolha.setUser(user);
@@ -410,8 +410,8 @@ public class CabazSemanalController {
         LojaInsignia lojaInsignia = lojaInsigniaRepository.findByInsigniaAndLoja(updated.getInsignia(), updated.getLoja())
                 .orElseThrow(() -> new RuntimeException("Loja/Insignia combination not found"));
 
-        Optional<CabazRecolha> existingOpt = cabazRecolhaRepository.findByUserAndSemanaAndLojaInsigniaIdAndCodigoArtigo(
-                user, master.getSemana(), lojaInsignia.getId(), master.getCodigoArtigo());
+        Optional<CabazRecolha> existingOpt = cabazRecolhaRepository.findByUserAndSemanaAndLojaInsigniaIdAndCabazSemanalId(
+                user, master.getSemana(), lojaInsignia.getId(), master.getId());
 
         CabazRecolha recolha = existingOpt.orElse(new CabazRecolha());
         recolha.setUser(user);
@@ -463,6 +463,7 @@ public class CabazSemanalController {
             @RequestParam String semana,
             @RequestParam String insignia,
             @RequestParam String loja,
+            @RequestParam(required = false) String numeroCabaz,
             Principal principal) {
         String username = principal.getName();
         User user = userRepository.findByUsername(username)
@@ -470,7 +471,12 @@ public class CabazSemanalController {
 
         Optional<LojaInsignia> lojaInsigniaOpt = lojaInsigniaRepository.findByInsigniaAndLoja(insignia, loja);
         if (lojaInsigniaOpt.isPresent()) {
-            cabazRecolhaRepository.deleteByUserAndSemanaAndLojaInsigniaId(user, semana, lojaInsigniaOpt.get().getId());
+            if (numeroCabaz == null || numeroCabaz.trim().isEmpty() || numeroCabaz.equals("null")) {
+                cabazRecolhaRepository.deleteByUserAndSemanaAndLojaInsigniaId(user, semana, lojaInsigniaOpt.get().getId());
+            } else {
+                cabazRecolhaRepository.deleteByUserAndSemanaAndLojaInsigniaIdAndNumeroCabaz(
+                        user.getId(), semana, lojaInsigniaOpt.get().getId(), numeroCabaz);
+            }
         }
         return ResponseEntity.noContent().build();
     }

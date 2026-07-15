@@ -33,7 +33,7 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                    "FROM cabaz_semanal c " +
                    "LEFT JOIN artigos_concorrencia ac ON c.codigo_artigo = ac.codigo_artigo " +
                    "                                 AND ac.insignia = :insignia " +
-                   "LEFT JOIN cabaz_recolha r ON c.codigo_artigo = r.codigo_artigo " +
+                   "LEFT JOIN cabaz_recolha r ON c.id = r.cabaz_semanal_id " +
                    "                         AND r.user_id = :userId " +
                    "                         AND r.semana = :semana " +
                    "                         AND r.loja_insignia_id = :lojaInsigniaId " +
@@ -48,7 +48,7 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                    "  AND (:recolhido IS NULL OR COALESCE(r.recolhido, false) = :recolhido)",
            countQuery = "SELECT COUNT(c.id) " +
                         "FROM cabaz_semanal c " +
-                        "LEFT JOIN cabaz_recolha r ON c.codigo_artigo = r.codigo_artigo " +
+                        "LEFT JOIN cabaz_recolha r ON c.id = r.cabaz_semanal_id " +
                         "                         AND r.user_id = :userId " +
                         "                         AND r.semana = :semana " +
                         "                         AND r.loja_insignia_id = :lojaInsigniaId " +
@@ -84,7 +84,7 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                    "FROM cabaz_semanal c " +
                    "LEFT JOIN artigos_concorrencia ac ON c.codigo_artigo = ac.codigo_artigo " +
                    "                                 AND ac.insignia = :insignia " +
-                   "LEFT JOIN cabaz_recolha r ON c.codigo_artigo = r.codigo_artigo " +
+                   "LEFT JOIN cabaz_recolha r ON c.id = r.cabaz_semanal_id " +
                    "                         AND r.user_id = :userId " +
                    "                         AND r.semana = :semana " +
                    "                         AND r.loja_insignia_id = :lojaInsigniaId " +
@@ -93,7 +93,7 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                    "  AND (:recolhido IS NULL OR COALESCE(r.recolhido, false) = :recolhido)",
            countQuery = "SELECT COUNT(c.id) " +
                         "FROM cabaz_semanal c " +
-                        "LEFT JOIN cabaz_recolha r ON c.codigo_artigo = r.codigo_artigo " +
+                        "LEFT JOIN cabaz_recolha r ON c.id = r.cabaz_semanal_id " +
                         "                         AND r.user_id = :userId " +
                         "                         AND r.semana = :semana " +
                         "                         AND r.loja_insignia_id = :lojaInsigniaId " +

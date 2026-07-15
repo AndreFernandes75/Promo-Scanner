@@ -319,7 +319,6 @@ export default function Home() {
             console.log(
               `Auto-synchronized ${syncRes.count} pending items in the background.`,
             );
-            await fetchStats();
           }
           const syncLivreRes = await syncPendingShoppingLivre();
           if (
@@ -336,8 +335,34 @@ export default function Home() {
         }
       };
 
-      fetchStats();
-      runSilentSync();
+      const loadData = async () => {
+        // Load cached instantly first so the UI feels fast
+        if (currentWeekIndex !== -1 && weeks.length > 0) {
+          const weekStr = weeks[currentWeekIndex];
+          const username = (await AsyncStorage.getItem("logged_in_username")) || "default";
+          const cacheKey = `home_stats_${username}_${weekStr}`;
+          const cachedStatsStr = await AsyncStorage.getItem(cacheKey);
+          if (cachedStatsStr) {
+            const localStats = JSON.parse(cachedStatsStr);
+            const adjusted = await adjustStatsWithPending(localStats, weekStr);
+            setStats(adjusted.stats);
+            setProgress(adjusted.progress);
+          }
+          const offlineStoreProgress = await getOfflineStoreProgress(weekStr);
+          const hiddenStoreKeys = await getHiddenSubmittedStores(username, weekStr);
+          setStoreProgress(
+            offlineStoreProgress.filter(
+              (item: StoreProgress) => !shouldHideSubmittedStore(item, hiddenStoreKeys),
+            ),
+          );
+        }
+
+        // Sync first, then fetch fresh data
+        await runSilentSync();
+        await fetchStats();
+      };
+
+      loadData();
     }, [currentWeekIndex, weeks]),
   );
 
@@ -507,7 +532,7 @@ export default function Home() {
               // 1. Delete from backend database first
               try {
                 await apiFetch(
-                  `/api/cabaz/recolha?semana=${encodeURIComponent(item.semana)}&insignia=${encodeURIComponent(item.insignia)}&loja=${encodeURIComponent(item.loja)}`,
+                  `/api/cabaz/recolha?semana=${encodeURIComponent(item.semana)}&insignia=${encodeURIComponent(item.insignia)}&loja=${encodeURIComponent(item.loja)}&numeroCabaz=${encodeURIComponent(item.numeroCabaz || "")}`,
                   {
                     method: "DELETE",
                   }

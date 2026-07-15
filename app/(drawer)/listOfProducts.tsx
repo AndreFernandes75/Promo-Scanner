@@ -31,6 +31,7 @@ import {
 import {
   getCachedProducts,
   cacheProducts,
+  mergePendingWithProducts,
   getShoppingLivreLocally,
   clearShoppingLivreLocally,
 } from "@/lib/storage/offlineService";
@@ -58,7 +59,10 @@ export default function ListOfProducts() {
 
     // Keep local-first order so newly added offline items remain visible.
     for (const item of [...localItems, ...remoteItems]) {
-      merged.set(buildKey(item), item);
+      const key = buildKey(item);
+      if (!merged.has(key)) {
+        merged.set(key, item);
+      }
     }
 
     return Array.from(merged.values());
@@ -123,7 +127,8 @@ export default function ListOfProducts() {
               );
               if (res.ok) {
                 const data = await res.json();
-                articles = data.content || [];
+                const rawArticles = data.content || [];
+                articles = await mergePendingWithProducts(rawArticles, week, insignia, loja, basketId);
                 await cacheProducts(week, insignia, loja, articles);
               }
             }
@@ -267,7 +272,8 @@ export default function ListOfProducts() {
         );
         if (res.ok) {
           const data = await res.json();
-          let articles = data.content || [];
+          const rawArticles = data.content || [];
+          let articles = await mergePendingWithProducts(rawArticles, week, insignia, loja, basketId);
           await cacheProducts(week, insignia, loja, articles);
           if (category) {
             articles = articles.filter(

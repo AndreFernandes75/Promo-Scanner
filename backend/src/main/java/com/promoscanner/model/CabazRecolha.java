@@ -6,7 +6,7 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "cabaz_recolha", uniqueConstraints = {
-    @UniqueConstraint(columnNames = {"user_id", "loja_insignia_id", "codigo_artigo"})
+    @UniqueConstraint(columnNames = {"user_id", "loja_insignia_id", "cabaz_semanal_id"})
 })
 public class CabazRecolha {
 
