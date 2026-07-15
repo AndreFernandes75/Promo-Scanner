@@ -461,6 +461,9 @@ export default function Home() {
                 );
                 setHiddenSubmittedStoreKeys(nextHiddenKeys);
 
+                // Clear local cache for this submitted store/basket
+                await deleteStoreProgressAndCache(item.semana, item.insignia, item.loja, item.numeroCabaz);
+
                 // Remove immediately from UI after successful submit.
                 setStoreProgress((prev) =>
                   prev.filter(
