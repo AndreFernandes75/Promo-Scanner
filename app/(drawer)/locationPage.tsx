@@ -18,6 +18,7 @@ import { router } from "expo-router";
 import * as Location from "expo-location";
 import { apiFetch } from "@/lib/services/api";
 import { getSelectedWeek, getSelectedInsignia, saveSelectedLoja, getSelectedCabazType } from "@/lib/storage/selectionService";
+import { hasActiveStoreProgress } from "@/lib/storage/offlineService";
 
 export default function LocationPage() {
   const navigation = useNavigation();
@@ -33,6 +34,20 @@ export default function LocationPage() {
   const [gpsLoading, setGpsLoading] = useState(false);
   const [allInsignias, setAllInsignias] = useState<string[]>([]);
   const [showInsigniaDropdown, setShowInsigniaDropdown] = useState(false);
+
+  useEffect(() => {
+    const checkActive = async () => {
+      const active = await hasActiveStoreProgress();
+      if (active) {
+        Alert.alert(
+          "Recolha em curso",
+          "Tem uma recolha em curso. Conclua-a ou elimine-a antes de poder selecionar outra loja.",
+          [{ text: "OK", onPress: () => router.replace("/home") }]
+        );
+      }
+    };
+    checkActive();
+  }, []);
 
   useEffect(() => {
     const fetchLojas = async () => {

@@ -2,17 +2,32 @@ import { COLORS, FONT_SIZE, GLOBAL_STYLES } from "@/styles/styles";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useState, useEffect } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { TouchableOpacity, View, Image, Text, FlatList, ActivityIndicator } from "react-native";
+import { TouchableOpacity, View, Image, Text, FlatList, ActivityIndicator, Alert } from "react-native";
 import { DrawerActions, useNavigation } from "@react-navigation/native";
 import { router } from "expo-router";
 import { apiFetch } from "@/lib/services/api";
 import { getSelectedWeek, saveSelectedInsignia } from "@/lib/storage/selectionService";
 import { getStoreLogo } from "@/utils/storeLogos";
+import { hasActiveStoreProgress } from "@/lib/storage/offlineService";
 
 export default function BrandPage() {
   const navigation = useNavigation();
   const [insignias, setInsignias] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const checkActive = async () => {
+      const active = await hasActiveStoreProgress();
+      if (active) {
+        Alert.alert(
+          "Recolha em curso",
+          "Tem uma recolha em curso. Conclua-a ou elimine-a antes de poder selecionar outra marca.",
+          [{ text: "OK", onPress: () => router.replace("/home") }]
+        );
+      }
+    };
+    checkActive();
+  }, []);
 
   useEffect(() => {
     const fetchInsignias = async () => {

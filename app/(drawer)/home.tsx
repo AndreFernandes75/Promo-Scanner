@@ -558,7 +558,13 @@ export default function Home() {
                 );
                 const storeData = resStoreProgress.ok ? await resStoreProgress.json() : [];
                 const mergedStoreData = await getOfflineStoreProgress(weekStr, storeData);
-                setStoreProgress(mergedStoreData);
+                const username = (await AsyncStorage.getItem("logged_in_username")) || "default";
+                const hiddenKeys = await getHiddenSubmittedStores(username, weekStr);
+                setStoreProgress(
+                  mergedStoreData.filter(
+                    (p: StoreProgress) => !shouldHideSubmittedStore(p, hiddenKeys),
+                  ),
+                );
                 await cacheStoreProgress(weekStr, storeData);
                 
                 const resStats = await apiFetch(
@@ -773,8 +779,16 @@ export default function Home() {
               style={[
                 GLOBAL_STYLES.button,
                 { alignSelf: "center", marginTop: 30, marginBottom: 30 },
+                sortedStoreProgress.length > 0 && { backgroundColor: COLORS.gray, opacity: 0.6 }
               ]}
-              onPress={handleSyncAndNavigate}
+              onPress={() => {
+                if (sortedStoreProgress.length > 0) {
+                  Alert.alert("Aviso", "Tem uma recolha em curso. Conclua-a ou elimine-a antes de descarregar outra.");
+                  return;
+                }
+                handleSyncAndNavigate();
+              }}
+              disabled={sortedStoreProgress.length > 0}
             >
               <Text style={GLOBAL_STYLES.buttonText}>DESCARREGAR</Text>
             </TouchableOpacity>

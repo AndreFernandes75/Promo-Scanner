@@ -2,13 +2,14 @@ import { COLORS, FONT_SIZE, GLOBAL_STYLES } from "@/styles/styles";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { TouchableOpacity, View, Image, Text, FlatList } from "react-native";
+import { TouchableOpacity, View, Image, Text, FlatList, Alert } from "react-native";
 import { DrawerActions, useNavigation } from "@react-navigation/native";
 import { router } from "expo-router";
 import { saveSelectedCabazType, saveSelectedBasketId, saveSelectedBasketName, getSelectedWeek } from "@/lib/storage/selectionService";
 import { userInfo } from "@/lib/services/userInfoService";
 import { apiFetch } from "@/lib/services/api";
 import { ActivityIndicator } from "react-native";
+import { hasActiveStoreProgress } from "@/lib/storage/offlineService";
 
 export default function BasketPage() {
   const navigation = useNavigation();
@@ -21,6 +22,20 @@ export default function BasketPage() {
   const [showSubBaskets, setShowSubBaskets] = React.useState(false);
   const [subBaskets, setSubBaskets] = React.useState<any[]>([]);
   const [loading, setLoading] = React.useState(false);
+
+  React.useEffect(() => {
+    const checkActive = async () => {
+      const active = await hasActiveStoreProgress();
+      if (active) {
+        Alert.alert(
+          "Recolha em curso",
+          "Tem uma recolha em curso. Conclua-a ou elimine-a antes de poder selecionar outro cabaz.",
+          [{ text: "OK", onPress: () => router.replace("/home") }]
+        );
+      }
+    };
+    checkActive();
+  }, []);
 
   React.useEffect(() => {
     const checkRole = async () => {
