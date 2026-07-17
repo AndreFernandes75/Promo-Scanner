@@ -313,7 +313,18 @@ export default function LocationPage() {
             </View>
           )}
           ListFooterComponent={() => (
-            <View style={[GLOBAL_STYLES.card, { marginTop: 30, marginBottom: 20 }]}>
+            <View
+              style={[
+                GLOBAL_STYLES.button,
+                {
+                  marginTop: 30,
+                  marginBottom: 20,
+                  height: 66,
+                  alignSelf: "center",
+                  justifyContent: "center",
+                },
+              ]}
+            > 
               <TouchableOpacity
                 onPress={async () => {
                   const insignia = await getSelectedInsignia();
@@ -322,31 +333,20 @@ export default function LocationPage() {
                   setModalVisible(true);
                 }}
                 style={{
-                  flexDirection: "row",
+                  width: "100%",
+                  height: "100%",
                   alignItems: "center",
-                  justifyContent: "space-around",
+                  justifyContent: "center",
                 }}
               >
-                <Ionicons
-                  name="add-circle"
-                  size={FONT_SIZE.xxlarge}
-                  color={COLORS.primary}
-                  style={{ marginTop: 15, marginLeft: 15 }}
-                />
                 <Text
                   style={[
-                    GLOBAL_STYLES.textSelectStore,
-                    { flex: 1, marginLeft: 0 },
+                    GLOBAL_STYLES.buttonText,
+                    { textAlign: "center", fontSize: FONT_SIZE.large },
                   ]}
                 >
-                  Nova Loja
+                  Adicionar Nova Loja
                 </Text>
-                <Ionicons
-                  name="chevron-forward"
-                  size={FONT_SIZE.xxlarge}
-                  color={COLORS.primary}
-                  style={{ marginTop: 15, marginRight: 15 }}
-                />
               </TouchableOpacity>
             </View>
           )}

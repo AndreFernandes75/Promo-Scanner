@@ -443,11 +443,6 @@ export default function NewProduct() {
           </TouchableOpacity>
         </View>
       </SafeAreaView>
-      <View style={GLOBAL_STYLES.viewTitleListOfProducts}>
-        <Text style={GLOBAL_STYLES.textTitleListOfProducts}>
-          {id ? "EDITAR PRODUTO" : "ADICIONAR PRODUTO"}
-        </Text>
-      </View>
       <ScrollView
         ref={form.scrollRef}
         keyboardShouldPersistTaps="handled"
@@ -457,11 +452,16 @@ export default function NewProduct() {
             ? 220
             : keyboardVisible
             ? Platform.OS === "ios"
-              ? 130
-              : 110
+              ? 180
+              : 220
             : 40,
         }}
       >
+        <View style={[GLOBAL_STYLES.viewTitleListOfProducts, { width: "100%" }]}>
+          <Text style={GLOBAL_STYLES.textTitleListOfProducts}>
+            {id ? "EDITAR PRODUTO" : "ADICIONAR PRODUTO"}
+          </Text>
+        </View>
         <Text
           style={{
             color: COLORS.black,
@@ -786,6 +786,7 @@ export default function NewProduct() {
             placeholder="Insira uma observação..."
             placeholderTextColor={COLORS.gray}
             style={GLOBAL_STYLES.textInputForm}
+            onFocus={() => form.focusAndScroll(form.observacoesRef)}
             returnKeyType="done"
             onSubmitEditing={handleSubmit}
           />
@@ -794,7 +795,7 @@ export default function NewProduct() {
           style={[
             GLOBAL_STYLES.button,
             {
-              marginTop: 30,
+              marginTop: 46,
               width: "100%",
               marginBottom: Platform.OS === "android" ? 36 : 10, // Avoid overlapping system navbar
             },
@@ -803,6 +804,9 @@ export default function NewProduct() {
         >
           <Text style={GLOBAL_STYLES.buttonText}>GUARDAR</Text>
         </TouchableOpacity>
+        {keyboardVisible && form.activePriceField === null && (
+          <View style={{ height: Platform.OS === "android" ? 120 : 70 }} />
+        )}
       </ScrollView>
       <PriceKeyboardModal
         visible={form.activePriceField !== null}

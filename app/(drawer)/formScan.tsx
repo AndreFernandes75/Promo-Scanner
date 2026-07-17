@@ -351,47 +351,6 @@ export default function FormScan() {
           </TouchableOpacity>
         </View>
       </SafeAreaView>
-      <View
-        style={[
-          GLOBAL_STYLES.card2,
-          {
-            width: "85%",
-            height: "auto",
-            minHeight: 80,
-            paddingVertical: 10,
-            paddingHorizontal: 15,
-          },
-        ]}
-      >
-        {product ? (
-          <>
-            <Text
-              style={{
-                color: COLORS.black,
-                textAlign: "center",
-                fontSize: FONT_SIZE.medium,
-                fontWeight: "bold",
-              }}
-            >
-              {product.descricaoArtigo}
-            </Text>
-            {product.descricaoArtigoConcorrente && (
-              <Text
-                style={{
-                  color: COLORS.gray,
-                  textAlign: "center",
-                  fontSize: FONT_SIZE.small,
-                  marginTop: 4,
-                }}
-              >
-                {product.descricaoArtigoConcorrente}
-              </Text>
-            )}
-          </>
-        ) : (
-          <Text>Nenhum produto selecionado</Text>
-        )}
-      </View>
       <ScrollView
         ref={form.scrollRef}
         keyboardShouldPersistTaps="handled"
@@ -401,11 +360,53 @@ export default function FormScan() {
             ? 220
             : keyboardVisible
             ? Platform.OS === "ios"
-              ? 130
-              : 110
+              ? 180
+              : 220
             : 40,
         }}
       >
+        <View
+          style={[
+            GLOBAL_STYLES.card2,
+            {
+              width: "100%",
+              height: "auto",
+              minHeight: 80,
+              paddingVertical: 10,
+              paddingHorizontal: 15,
+              alignSelf: "center",
+            },
+          ]}
+        >
+          {product ? (
+            <>
+              <Text
+                style={{
+                  color: COLORS.black,
+                  textAlign: "center",
+                  fontSize: FONT_SIZE.medium,
+                  fontWeight: "bold",
+                }}
+              >
+                {product.descricaoArtigo}
+              </Text>
+              {product.descricaoArtigoConcorrente && (
+                <Text
+                  style={{
+                    color: COLORS.gray,
+                    textAlign: "center",
+                    fontSize: FONT_SIZE.small,
+                    marginTop: 4,
+                  }}
+                >
+                  {product.descricaoArtigoConcorrente}
+                </Text>
+              )}
+            </>
+          ) : (
+            <Text>Nenhum produto selecionado</Text>
+          )}
+        </View>
         <View style={{ flexDirection: "row", width: "100%", marginTop: 20 }}>
           <View
             style={[GLOBAL_STYLES.backgroundFormTextInput, { width: "80%" }]}
@@ -816,6 +817,7 @@ export default function FormScan() {
             placeholder="Insira uma observação..."
             placeholderTextColor={COLORS.gray}
             style={GLOBAL_STYLES.textInputForm}
+            onFocus={() => form.focusAndScroll(form.observacoesRef)}
             returnKeyType="done"
             onSubmitEditing={handleSubmit}
           />
@@ -824,7 +826,7 @@ export default function FormScan() {
           style={[
             GLOBAL_STYLES.button,
             {
-              marginTop: 30,
+              marginTop: 46,
               width: "100%",
               marginBottom: Platform.OS === "android" ? 36 : 10, // Avoid overlapping system navbar
             },
@@ -833,6 +835,9 @@ export default function FormScan() {
         >
           <Text style={GLOBAL_STYLES.buttonText}>GUARDAR</Text>
         </TouchableOpacity>
+        {keyboardVisible && form.activePriceField === null && (
+          <View style={{ height: Platform.OS === "android" ? 120 : 70 }} />
+        )}
       </ScrollView>
       <PriceKeyboardModal
         visible={form.activePriceField !== null}

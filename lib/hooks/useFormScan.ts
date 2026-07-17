@@ -85,9 +85,29 @@ export function useFormScan() {
     if (observacoesFocusTimeoutRef.current) {
       clearTimeout(observacoesFocusTimeoutRef.current);
     }
-    observacoesFocusTimeoutRef.current = setTimeout(() => {
+
+    const focusAndLiftObservacoes = () => {
       observacoesRef.current?.focus();
-    }, 180);
+      focusAndScroll(observacoesRef);
+
+      // Keep the field visible on Android after keyboard animates in.
+      if (Platform.OS === "android") {
+        setTimeout(() => {
+          scrollRef.current?.scrollToEnd({ animated: true });
+          focusAndScroll(observacoesRef);
+        }, 170);
+
+        setTimeout(() => {
+          focusAndScroll(observacoesRef);
+        }, 320);
+      }
+    };
+
+    // Wait for custom numeric keyboard modal to fully close before focusing text input.
+    observacoesFocusTimeoutRef.current = setTimeout(
+      focusAndLiftObservacoes,
+      Platform.OS === "android" ? 320 : 180,
+    );
   };
 
   const handlePriceKeyPress = (
@@ -213,21 +233,43 @@ export function useFormScan() {
   };
 
   const scrollToPromocao = () => {
+    const primaryY = Platform.OS === "ios" ? 340 : 440;
+    const settleY = Platform.OS === "ios" ? 370 : 370;
+
     requestAnimationFrame(() => {
       scrollRef.current?.scrollTo({
-        y: Math.max(0, 260),
+        y: Math.max(0, primaryY),
         animated: true,
       });
     });
+
+    // Extra correction pass after transition from shelf -> promo on Enter.
+    setTimeout(() => {
+      scrollRef.current?.scrollTo({
+        y: Math.max(0, settleY),
+        animated: true,
+      });
+    }, Platform.OS === "ios" ? 170 : 140);
   };
 
   const scrollToPrecoPrateleira = () => {
+    const primaryY = Platform.OS === "ios" ? 260 : 270;
+    const settleY = Platform.OS === "ios" ? 290 : 290;
+
     requestAnimationFrame(() => {
       scrollRef.current?.scrollTo({
-        y: Math.max(0, 160),
+        y: Math.max(0, primaryY),
         animated: true,
       });
     });
+
+    // A second pass helps after the bottom modal keyboard finishes opening.
+    setTimeout(() => {
+      scrollRef.current?.scrollTo({
+        y: Math.max(0, settleY),
+        animated: true,
+      });
+    }, Platform.OS === "ios" ? 170 : 140);
   };
 
   const scrollToConteudoLiquido = () => {

@@ -130,7 +130,6 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     backgroundColor: "#F7FAF2", // Premium cream-green background matching the screenshot
     padding: 16,
-    paddingBottom: Platform.OS === "android" ? 40 : 16, // Clear Android system navbar overlay
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     shadowColor: "#000",
@@ -173,7 +172,7 @@ const styles = StyleSheet.create({
   key: {
     width: "31%",
     marginHorizontal: 0,
-    height: 76, // Increased height to make keys larger
+    height: 60, // Increased height to make keys larger
     borderRadius: 14,
     backgroundColor: "#8BC43F", // Primary key color
     justifyContent: "center",
