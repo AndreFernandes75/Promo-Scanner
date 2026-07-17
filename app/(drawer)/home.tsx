@@ -576,9 +576,16 @@ export default function Home() {
                   `/api/cabaz/progresso?semana=${encodeURIComponent(weekStr)}`,
                 );
                 let serverStats = { total: 0, collected: 0 };
+                const statsCacheKey = `home_stats_${username}_${weekStr}`;
                 if (resStats.ok) {
                   const data = await resStats.json();
                   serverStats = { total: data.total, collected: data.collected };
+                  await AsyncStorage.setItem(statsCacheKey, JSON.stringify(data));
+                } else {
+                  const cachedStatsStr = await AsyncStorage.getItem(statsCacheKey);
+                  if (cachedStatsStr) {
+                    serverStats = JSON.parse(cachedStatsStr);
+                  }
                 }
                 const adjusted = await adjustStatsWithPending(serverStats, weekStr);
                 setStats(adjusted.stats);

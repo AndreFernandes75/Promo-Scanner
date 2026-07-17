@@ -23,6 +23,7 @@ import {
   getSelectedWeek,
   getSelectedInsignia,
   getSelectedLoja,
+  getSelectedBasketId,
 } from "@/lib/storage/selectionService";
 import {
   getCachedProducts,
@@ -159,6 +160,11 @@ export default function FormScan() {
   const handleSubmit = async () => {
     if (!product) return;
 
+    const week = await getSelectedWeek();
+    const insignia = await getSelectedInsignia();
+    const loja = await getSelectedLoja();
+    const basketId = await getSelectedBasketId();
+
     let updatedProduct: any;
     let confirmMsg = "";
 
@@ -172,6 +178,10 @@ export default function FormScan() {
         precoPromocao: null,
         temPromocao: false,
         observacoes: form.observacoes,
+        semana: week || product.semana,
+        insignia: insignia || product.insignia,
+        loja: loja || product.loja,
+        numeroCabaz: basketId || product.numeroCabaz,
       };
       confirmMsg =
         "O artigo será marcado como NÃO ENCONTRADO e removido da lista.";
@@ -239,6 +249,10 @@ export default function FormScan() {
         recolhido: true,
         dataRecolha: new Date().toISOString(),
         naoEncontrado: false,
+        semana: week || product.semana,
+        insignia: insignia || product.insignia,
+        loja: loja || product.loja,
+        numeroCabaz: basketId || product.numeroCabaz,
       };
 
       const priceMsg = isChecked
