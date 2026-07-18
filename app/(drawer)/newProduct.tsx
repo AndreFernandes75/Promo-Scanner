@@ -1,6 +1,6 @@
 import { COLORS, FONT_SIZE, GLOBAL_STYLES } from "@/styles/styles";
 import { Ionicons } from "@expo/vector-icons";
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState, useRef, useCallback } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
 // @ts-ignore
 import Checkbox from "expo-checkbox";
@@ -14,7 +14,7 @@ import {
   TextInput,
   ScrollView,
 } from "react-native";
-import { DrawerActions, useNavigation } from "@react-navigation/native";
+import { DrawerActions, useNavigation, useFocusEffect } from "@react-navigation/native";
 import { router } from "expo-router";
 import { useLocalSearchParams } from "expo-router/build/hooks";
 import { useFormScan } from "@/lib/hooks/useFormScan";
@@ -53,6 +53,13 @@ export default function NewProduct() {
   const [isFoundInDb, setIsFoundInDb] = useState(false);
   const [tipoMarcaDropdownOpen, setTipoMarcaDropdownOpen] = useState(false);
   const [umvDropdownOpen, setUmvDropdownOpen] = useState(false);
+  const [reloadToken, setReloadToken] = useState(0);
+
+  useFocusEffect(
+    useCallback(() => {
+      setReloadToken((value) => value + 1);
+    }, []),
+  );
 
   useEffect(() => {
     if (ean) form.setcodigoEan(String(ean));
@@ -90,6 +97,15 @@ export default function NewProduct() {
   // Load product details if editing, otherwise reset form fields
   useEffect(() => {
     const initForm = async () => {
+      form.setActivePriceField(null);
+      form.setPrecoPrateleira("");
+      form.setPrecoPromocao("");
+      form.setObservacoes("");
+      form.setTipoMarca("");
+      form.setConteudoLiquido("");
+      form.setUmv("");
+      setIsChecked(false);
+
       if (id) {
         // Load details for editing
         try {
@@ -132,7 +148,7 @@ export default function NewProduct() {
       }
     };
     initForm();
-  }, [id, ean]);
+  }, [id, ean, reloadToken]);
 
   useEffect(() => {
     const show = Keyboard.addListener("keyboardDidShow", () =>

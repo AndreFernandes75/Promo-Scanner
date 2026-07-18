@@ -1,6 +1,6 @@
 import { COLORS, FONT_SIZE, GLOBAL_STYLES } from "@/styles/styles";
 import { Ionicons } from "@expo/vector-icons";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
 // @ts-ignore
 import Checkbox from "expo-checkbox";
@@ -14,7 +14,7 @@ import {
   TextInput,
   ScrollView,
 } from "react-native";
-import { DrawerActions, useNavigation } from "@react-navigation/native";
+import { DrawerActions, useNavigation, useFocusEffect } from "@react-navigation/native";
 import { router } from "expo-router";
 import { useLocalSearchParams } from "expo-router/build/hooks";
 import { useFormScan } from "@/lib/hooks/useFormScan";
@@ -49,18 +49,41 @@ export default function FormScan() {
   const [tipoMarcaDropdownOpen, setTipoMarcaDropdownOpen] = useState(false);
   const [umvDropdownOpen, setUmvDropdownOpen] = useState(false);
   const [pesoVariavel, setPesoVariavel] = useState(false);
+  const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
     form.setPesoVariavel(pesoVariavel);
   }, [pesoVariavel]);
 
+  useFocusEffect(
+    useCallback(() => {
+      setReloadToken((value) => value + 1);
+    }, []),
+  );
+
   // Load product details
   useEffect(() => {
     const loadProduct = async () => {
+      setProduct(null);
+      form.setPrecoPrateleira("");
+      form.setPrecoPromocao("");
+      form.setTipoMarca("");
+      form.setConteudoLiquido("");
+      form.setUmv("");
+      form.setObservacoes("");
+      form.setActivePriceField(null);
+      setIsChecked(false);
+      setNaoEncontrado(false);
+      setPesoVariavel(false);
+
       if (!id) {
+        form.setcodigoEan(ean ? String(ean) : "");
+        form.setNomeProduto("");
         setLoading(false);
         return;
       }
+
+      setLoading(true);
 
       try {
         // 1. Search in local offline cache first
@@ -108,6 +131,9 @@ export default function FormScan() {
           form.setConteudoLiquido(foundProduct.conteudoLiquido || "");
           form.setUmv(foundProduct.umv || "");
           form.setObservacoes(foundProduct.observacoes || "");
+        } else {
+          form.setcodigoEan(ean ? String(ean) : "");
+          form.setNomeProduto("");
         }
       } catch (e) {
         console.error("Error loading product details:", e);
@@ -116,7 +142,7 @@ export default function FormScan() {
       }
     };
     loadProduct();
-  }, [id]);
+  }, [id, ean, reloadToken]);
 
   // Set scanned EAN code
   useEffect(() => {

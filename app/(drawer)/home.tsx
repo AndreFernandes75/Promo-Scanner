@@ -9,6 +9,7 @@ import {
   Text,
   ScrollView,
   Alert,
+  ActivityIndicator,
 } from "react-native";
 import {
   DrawerActions,
@@ -68,6 +69,7 @@ export default function Home() {
   const [activeWeek, setActiveWeek] = useState<string | null>(null);
   const spinValue = useRef(new Animated.Value(0)).current;
   const [loading, setLoading] = useState(false);
+  const [isHomeUpdating, setIsHomeUpdating] = useState(false);
   const navigation = useNavigation();
 
   const spin = spinValue.interpolate({
@@ -264,9 +266,11 @@ export default function Home() {
             setChartData(localChart);
           }
           const offlineStoreProgress = await getOfflineStoreProgress(weekStr);
+          const latestHiddenSubmitted = await getHiddenSubmittedStores(username, weekStr);
           setStoreProgress(
             offlineStoreProgress.filter(
-              (item: StoreProgress) => !shouldHideSubmittedStore(item, hiddenStoreKeys),
+              (item: StoreProgress) =>
+                !shouldHideSubmittedStore(item, latestHiddenSubmitted),
             ),
           );
         } catch (e) {
@@ -305,9 +309,11 @@ export default function Home() {
           if (resStoreProgress.ok) {
             const storeData: StoreProgress[] = await resStoreProgress.json();
             const mergedStoreData = await getOfflineStoreProgress(weekStr, storeData);
+            const latestHiddenSubmitted = await getHiddenSubmittedStores(username, weekStr);
             setStoreProgress(
               mergedStoreData.filter(
-                (item: StoreProgress) => !shouldHideSubmittedStore(item, hiddenStoreKeys),
+                (item: StoreProgress) =>
+                  !shouldHideSubmittedStore(item, latestHiddenSubmitted),
               ),
             );
             await cacheStoreProgress(weekStr, storeData);
@@ -341,31 +347,38 @@ export default function Home() {
       };
 
       const loadData = async () => {
-        // Load cached instantly first so the UI feels fast
-        if (currentWeekIndex !== -1 && weeks.length > 0) {
-          const weekStr = weeks[currentWeekIndex];
-          setActiveWeek(weekStr);
-          const username = (await AsyncStorage.getItem("logged_in_username")) || "default";
-          const cacheKey = `home_stats_${username}_${weekStr}`;
-          const cachedStatsStr = await AsyncStorage.getItem(cacheKey);
-          if (cachedStatsStr) {
-            const localStats = JSON.parse(cachedStatsStr);
-            const adjusted = await adjustStatsWithPending(localStats, weekStr);
-            setStats(adjusted.stats);
-            setProgress(adjusted.progress);
+        setIsHomeUpdating(true);
+        try {
+          // Load cached instantly first so the UI feels fast
+          if (currentWeekIndex !== -1 && weeks.length > 0) {
+            const weekStr = weeks[currentWeekIndex];
+            setActiveWeek(weekStr);
+            const username = (await AsyncStorage.getItem("logged_in_username")) || "default";
+            const cacheKey = `home_stats_${username}_${weekStr}`;
+            const cachedStatsStr = await AsyncStorage.getItem(cacheKey);
+            if (cachedStatsStr) {
+              const localStats = JSON.parse(cachedStatsStr);
+              const adjusted = await adjustStatsWithPending(localStats, weekStr);
+              setStats(adjusted.stats);
+              setProgress(adjusted.progress);
+            }
+            const offlineStoreProgress = await getOfflineStoreProgress(weekStr);
+            const hiddenStoreKeys = await getHiddenSubmittedStores(username, weekStr);
+            setHiddenSubmittedStoreKeys(hiddenStoreKeys);
+            setStoreProgress(
+              offlineStoreProgress.filter(
+                (item: StoreProgress) =>
+                  !shouldHideSubmittedStore(item, hiddenStoreKeys),
+              ),
+            );
           }
-          const offlineStoreProgress = await getOfflineStoreProgress(weekStr);
-          const hiddenStoreKeys = await getHiddenSubmittedStores(username, weekStr);
-          setStoreProgress(
-            offlineStoreProgress.filter(
-              (item: StoreProgress) => !shouldHideSubmittedStore(item, hiddenStoreKeys),
-            ),
-          );
-        }
 
-        // Sync first, then fetch fresh data
-        await runSilentSync();
-        await fetchStats();
+          // Sync first, then fetch fresh data
+          await runSilentSync();
+          await fetchStats();
+        } finally {
+          setIsHomeUpdating(false);
+        }
       };
 
       loadData();
@@ -385,6 +398,7 @@ export default function Home() {
   };
 
   const handleSyncAndNavigate = async () => {
+    if (isHomeUpdating) return;
     if (currentWeekIndex !== -1 && weeks[currentWeekIndex]) {
       const weekStr = weeks[currentWeekIndex];
       await saveSelectedWeek(weekStr);
@@ -433,6 +447,7 @@ export default function Home() {
   };
 
   const handleStoreProgressPress = async (item: StoreProgress) => {
+    if (isHomeUpdating) return;
     if (item.semana !== activeWeek || item.concluido) return;
     await saveSelectedWeek(item.semana);
     await saveSelectedInsignia(item.insignia);
@@ -445,6 +460,7 @@ export default function Home() {
   };
 
   const handleStoreProgressSubmit = async (item: StoreProgress) => {
+    if (isHomeUpdating) return;
     Alert.alert(
       "Submeter Recolha",
       `Artigos recolhidos: ${item.recolhidos} de ${item.total}.\nTem a certeza de que deseja submeter esta recolha?`,
@@ -468,7 +484,12 @@ export default function Home() {
                 setHiddenSubmittedStoreKeys(nextHiddenKeys);
 
                 // Clear local cache for this submitted store/basket
-                await deleteStoreProgressAndCache(item.semana, item.insignia, item.loja, item.numeroCabaz);
+                await deleteStoreProgressAndCache(
+                  item.semana,
+                  item.insignia,
+                  item.loja,
+                  (item.numeroCabaz ?? null) as any,
+                );
 
                 // Remove immediately from UI after successful submit.
                 setStoreProgress((prev) =>
@@ -528,6 +549,7 @@ export default function Home() {
   };
 
   const handleStoreProgressDelete = async (item: StoreProgress) => {
+    if (isHomeUpdating) return;
     Alert.alert(
       "Eliminar Lista",
       `Tem a certeza de que deseja eliminar esta lista de recolha?\nTodo o progresso local desta loja será perdido permanentemente.`,
@@ -538,6 +560,8 @@ export default function Home() {
           style: "destructive",
           onPress: async () => {
             try {
+              const username = (await AsyncStorage.getItem("logged_in_username")) || "default";
+
               // 1. Delete from backend database first
               try {
                 await apiFetch(
@@ -551,46 +575,153 @@ export default function Home() {
               }
 
               // 2. Clear local cache and progress card
-              await deleteStoreProgressAndCache(item.semana, item.insignia, item.loja, item.numeroCabaz);
-              Alert.alert("Sucesso", "Lista eliminada com sucesso!");
-              
-              if (currentWeekIndex !== -1 && weeks.length > 0) {
-                const weekStr = weeks[currentWeekIndex];
-                
-                // Fetch updated progress and stats from the server
-                const resStoreProgress = await apiFetch(
-                  `/api/cabaz/progresso-lojas?semana=${encodeURIComponent(weekStr)}`,
-                );
-                const storeData = resStoreProgress.ok ? await resStoreProgress.json() : [];
-                const mergedStoreData = await getOfflineStoreProgress(weekStr, storeData);
-                const username = (await AsyncStorage.getItem("logged_in_username")) || "default";
-                const hiddenKeys = await getHiddenSubmittedStores(username, weekStr);
-                setStoreProgress(
-                  mergedStoreData.filter(
-                    (p: StoreProgress) => !shouldHideSubmittedStore(p, hiddenKeys),
+              await deleteStoreProgressAndCache(
+                item.semana,
+                item.insignia,
+                item.loja,
+                (item.numeroCabaz ?? null) as any,
+              );
+
+              // Optimistic UI update so card/progress refresh immediately.
+              const optimisticStats = {
+                total: Math.max(0, stats.total),
+                collected: Math.max(
+                  0,
+                  Math.min(
+                    Math.max(0, stats.total),
+                    stats.collected - (item.recolhidos || 0),
                   ),
-                );
-                await cacheStoreProgress(weekStr, storeData);
-                
-                const resStats = await apiFetch(
-                  `/api/cabaz/progresso?semana=${encodeURIComponent(weekStr)}`,
-                );
-                let serverStats = { total: 0, collected: 0 };
-                const statsCacheKey = `home_stats_${username}_${weekStr}`;
-                if (resStats.ok) {
-                  const data = await resStats.json();
-                  serverStats = { total: data.total, collected: data.collected };
-                  await AsyncStorage.setItem(statsCacheKey, JSON.stringify(data));
-                } else {
-                  const cachedStatsStr = await AsyncStorage.getItem(statsCacheKey);
-                  if (cachedStatsStr) {
-                    serverStats = JSON.parse(cachedStatsStr);
-                  }
-                }
-                const adjusted = await adjustStatsWithPending(serverStats, weekStr);
-                setStats(adjusted.stats);
-                setProgress(adjusted.progress);
-              }
+                ),
+              };
+
+              setStoreProgress((prev) =>
+                prev.filter(
+                  (p) =>
+                    !(
+                      p.semana === item.semana &&
+                      p.insignia === item.insignia &&
+                      p.loja === item.loja &&
+                      (p.numeroCabaz || "") === (item.numeroCabaz || "")
+                    ),
+                ),
+              );
+              setStats(optimisticStats);
+              setProgress(
+                optimisticStats.total > 0
+                  ? Math.round((optimisticStats.collected / optimisticStats.total) * 100)
+                  : 0,
+              );
+
+              Alert.alert(
+                "Sucesso",
+                "Lista eliminada com sucesso!",
+                [
+                  {
+                    text: "OK",
+                    onPress: async () => {
+                      setIsHomeUpdating(true);
+                      try {
+                        if (currentWeekIndex !== -1 && weeks.length > 0) {
+                          const weekStr = weeks[currentWeekIndex];
+
+                          // Refresh store progress after user confirms success message.
+                          const resStoreProgress = await apiFetch(
+                            `/api/cabaz/progresso-lojas?semana=${encodeURIComponent(weekStr)}`,
+                          );
+                          const storeData = resStoreProgress.ok ? await resStoreProgress.json() : [];
+                          const mergedStoreData = await getOfflineStoreProgress(weekStr, storeData);
+                          const hiddenKeys = await getHiddenSubmittedStores(username, weekStr);
+                          const visibleStoreData = mergedStoreData.filter(
+                            (p: StoreProgress) => !shouldHideSubmittedStore(p, hiddenKeys),
+                          );
+                          setStoreProgress(visibleStoreData);
+                          await cacheStoreProgress(weekStr, storeData);
+
+                          // Keep total from backend/cache and only force collected down
+                          // after delete to avoid stale "1 recolhido" states.
+                          const resStats = await apiFetch(
+                            `/api/cabaz/progresso?semana=${encodeURIComponent(weekStr)}`,
+                          );
+                          let serverStats = {
+                            total: Math.max(0, Number(stats.total || 0)),
+                            collected: optimisticStats.collected,
+                          };
+                          const statsCacheKey = `home_stats_${username}_${weekStr}`;
+                          if (resStats.ok) {
+                            const data = await resStats.json();
+                            const backendTotal = Math.max(0, Number(data.total || 0));
+                            const backendCollected = Math.max(0, Number(data.collected || 0));
+                            serverStats = {
+                              total: backendTotal,
+                              collected: Math.min(
+                                backendTotal,
+                                Math.min(backendCollected, optimisticStats.collected),
+                              ),
+                            };
+                          } else {
+                            const cachedStatsStr = await AsyncStorage.getItem(statsCacheKey);
+                            if (cachedStatsStr) {
+                              const cachedStats = JSON.parse(cachedStatsStr);
+                              const cachedTotal = Math.max(0, Number(cachedStats.total || 0));
+                              const cachedCollected = Math.max(0, Number(cachedStats.collected || 0));
+                              serverStats = {
+                                total: cachedTotal,
+                                collected: Math.min(
+                                  cachedTotal,
+                                  Math.min(cachedCollected, optimisticStats.collected),
+                                ),
+                              };
+                            }
+                          }
+                          await AsyncStorage.setItem(statsCacheKey, JSON.stringify(serverStats));
+                          setStats(serverStats);
+                          setProgress(
+                            serverStats.total > 0
+                              ? Math.round((serverStats.collected / serverStats.total) * 100)
+                              : 0,
+                          );
+
+                          const dailyCacheKey = `home_daily_${username}_${weekStr}`;
+                          const zeroDailyData = [
+                            { x: "Seg", y: 0 },
+                            { x: "Ter", y: 0 },
+                            { x: "Qua", y: 0 },
+                            { x: "Qui", y: 0 },
+                            { x: "Sex", y: 0 },
+                            { x: "Sab", y: 0 },
+                            { x: "Dom", y: 0 },
+                          ];
+
+                          if (serverStats.collected === 0) {
+                            setChartData(zeroDailyData);
+                            await saveHomeCache(dailyCacheKey, zeroDailyData);
+                          } else {
+                            const resDaily = await apiFetch(
+                              `/api/cabaz/progresso-diario?semana=${encodeURIComponent(weekStr)}`,
+                            );
+                            if (resDaily.ok) {
+                              const dailyData = await resDaily.json();
+                              const safeDailyData = Array.isArray(dailyData)
+                                ? dailyData.map((d: any) => ({
+                                    x: d?.x,
+                                    y: Math.max(0, Number(d?.y || 0)),
+                                  }))
+                                : zeroDailyData;
+                              setChartData(safeDailyData);
+                              await saveHomeCache(dailyCacheKey, safeDailyData);
+                            }
+                          }
+                        }
+                      } catch (refreshErr) {
+                        console.error("Post-delete refresh error:", refreshErr);
+                      } finally {
+                        setIsHomeUpdating(false);
+                      }
+                    },
+                  },
+                ],
+                { cancelable: false },
+              );
             } catch (e) {
               console.error("Delete progress card error:", e);
             }
@@ -639,6 +770,7 @@ export default function Home() {
 
           <TouchableOpacity
             style={GLOBAL_STYLES.menuIcon}
+            disabled={isHomeUpdating}
             onPress={() => navigation.dispatch(DrawerActions.openDrawer())}
           >
             <Ionicons
@@ -777,7 +909,7 @@ export default function Home() {
                   <StoreProgressCard
                     key={`${item.semana}|${item.insignia}|${item.loja}|${item.numeroCabaz || ""}`}
                     progress={item}
-                    enabled={enabled}
+                    enabled={enabled && !isHomeUpdating}
                     onPress={() => handleStoreProgressPress(item)}
                     onSubmit={() => handleStoreProgressSubmit(item)}
                     onDelete={() => handleStoreProgressDelete(item)}
@@ -794,19 +926,62 @@ export default function Home() {
                 sortedStoreProgress.length > 0 && { backgroundColor: COLORS.gray, opacity: 0.6 }
               ]}
               onPress={() => {
+                if (isHomeUpdating) {
+                  return;
+                }
                 if (sortedStoreProgress.length > 0) {
                   Alert.alert("Aviso", "Tem uma recolha em curso. Conclua-a ou elimine-a antes de descarregar outra.");
                   return;
                 }
                 handleSyncAndNavigate();
               }}
-              disabled={sortedStoreProgress.length > 0}
+              disabled={sortedStoreProgress.length > 0 || isHomeUpdating}
             >
               <Text style={GLOBAL_STYLES.buttonText}>DESCARREGAR</Text>
             </TouchableOpacity>
           </View>
         </View>
       </ScrollView>
+
+      {isHomeUpdating && !loading && (
+        <View
+          style={{
+            position: "absolute",
+            top: 0,
+            right: 0,
+            bottom: 0,
+            left: 0,
+            backgroundColor: "rgba(0,0,0,0.18)",
+            justifyContent: "center",
+            alignItems: "center",
+            zIndex: 20,
+          }}
+          pointerEvents="auto"
+        >
+          <View
+            style={{
+              backgroundColor: COLORS.white,
+              borderRadius: 14,
+              paddingVertical: 16,
+              paddingHorizontal: 22,
+              minWidth: 220,
+              alignItems: "center",
+            }}
+          >
+            <ActivityIndicator size="small" color={COLORS.primary} />
+            <Text
+              style={{
+                marginTop: 10,
+                color: COLORS.primary,
+                fontWeight: "700",
+                textAlign: "center",
+              }}
+            >
+              A atualizar página inicial...
+            </Text>
+          </View>
+        </View>
+      )}
     </View>
   );
 }

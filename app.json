@@ -2,7 +2,7 @@
   "expo": {
     "name": "Promo Scanner",
     "slug": "test",
-    "owner": "oneperspectiveoflife",
+    "owner": "andr3",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -59,7 +59,7 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "053e39a1-1134-49c9-97bb-a66774fcaa5e"
+        "projectId": "2b461383-51f7-4673-a07b-8f9013cfc6c2"
       }
     }
   }

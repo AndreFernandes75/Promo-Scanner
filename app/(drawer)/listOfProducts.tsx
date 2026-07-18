@@ -40,6 +40,7 @@ export default function ListOfProducts() {
   const [products, setProducts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [isContextUpdating, setIsContextUpdating] = useState(false);
   const [cabazType, setCabazType] = useState<string>("semanal");
   const navigation = useNavigation();
   const [searchText, setSearchText] = useState("");
@@ -72,6 +73,7 @@ export default function ListOfProducts() {
     useCallback(() => {
       setSearchText("");
       const fetchProducts = async () => {
+        setIsContextUpdating(true);
         try {
           const type = await getSelectedCabazType();
           setCabazType(type || "semanal");
@@ -152,6 +154,7 @@ export default function ListOfProducts() {
         } catch (e) {
           console.error("Error fetching products:", e);
         } finally {
+          setIsContextUpdating(false);
           setLoading(false);
         }
       };
@@ -335,6 +338,7 @@ export default function ListOfProducts() {
         <View style={GLOBAL_STYLES.navbar}>
           <TouchableOpacity
             style={GLOBAL_STYLES.menuIcon}
+            disabled={isContextUpdating}
             onPress={async () => {
               if (cabazType === "livre") {
                 router.replace("/(drawer)/locationPage");
@@ -368,6 +372,7 @@ export default function ListOfProducts() {
               justifyContent: "center",
               alignItems: "flex-end",
             }}
+            disabled={isContextUpdating}
             onPress={() => navigation.dispatch(DrawerActions.openDrawer())}
           >
             <Ionicons
@@ -439,6 +444,7 @@ export default function ListOfProducts() {
                 alignItems: "center",
               },
             ]}
+            disabled={isContextUpdating}
             onPress={() => router.push("/(drawer)/newProduct")}
           >
             <Ionicons
@@ -527,6 +533,7 @@ export default function ListOfProducts() {
                     paddingVertical: 12,
                   },
                 ]}
+                disabled={isContextUpdating}
                 onPress={() => handleProductSelect(item)}
               >
                 <View style={{ flex: 1, marginRight: 10 }}>
@@ -608,12 +615,53 @@ export default function ListOfProducts() {
                     backgroundColor: COLORS.primary,
                   },
                 ]}
+                disabled={isContextUpdating}
                 onPress={handleCompleteLivre}
               >
                 <Text style={GLOBAL_STYLES.buttonText}>COMPLETAR RECOLHA</Text>
               </TouchableOpacity>
             </View>
           )}
+        </View>
+      )}
+
+      {isContextUpdating && !loading && (
+        <View
+          style={{
+            position: "absolute",
+            top: 0,
+            right: 0,
+            bottom: 0,
+            left: 0,
+            backgroundColor: "rgba(0,0,0,0.18)",
+            justifyContent: "center",
+            alignItems: "center",
+            zIndex: 20,
+          }}
+          pointerEvents="auto"
+        >
+          <View
+            style={{
+              backgroundColor: COLORS.white,
+              borderRadius: 14,
+              paddingVertical: 16,
+              paddingHorizontal: 22,
+              minWidth: 220,
+              alignItems: "center",
+            }}
+          >
+            <ActivityIndicator size="small" color={COLORS.primary} />
+            <Text
+              style={{
+                marginTop: 10,
+                color: COLORS.primary,
+                fontWeight: "700",
+                textAlign: "center",
+              }}
+            >
+              A atualizar lista...
+            </Text>
+          </View>
         </View>
       )}
     </View>
