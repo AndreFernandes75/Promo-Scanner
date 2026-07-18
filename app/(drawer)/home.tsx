@@ -154,6 +154,40 @@ export default function Home() {
     return next;
   };
 
+  const filterVisibleStoreProgress = async (
+    items: StoreProgress[],
+    hiddenKeys: string[],
+    weekStr: string,
+  ) => {
+    try {
+      const pending = await getPendingCollections();
+      const pendingKeys = new Set<string>();
+
+      for (const value of Object.values(pending) as any[]) {
+        if (
+          value?.semana === weekStr &&
+          value?.recolhido &&
+          value?.insignia &&
+          value?.loja
+        ) {
+          const key = `${value.semana}|${value.insignia}|${value.loja}|${value.numeroCabaz || ""}`;
+          pendingKeys.add(key);
+        }
+      }
+
+      return items.filter((item) => {
+        const key = buildStoreKey(item);
+        if (!key) return true;
+        // If the store has fresh pending data, it must be visible even if it
+        // was previously hidden after a submit.
+        if (pendingKeys.has(key)) return true;
+        return !hiddenKeys.includes(key);
+      });
+    } catch {
+      return items.filter((item) => !shouldHideSubmittedStore(item, hiddenKeys));
+    }
+  };
+
   // Load initial data
   useEffect(() => {
     const initData = async () => {
@@ -267,11 +301,13 @@ export default function Home() {
           }
           const offlineStoreProgress = await getOfflineStoreProgress(weekStr);
           const latestHiddenSubmitted = await getHiddenSubmittedStores(username, weekStr);
+          const visibleStores = await filterVisibleStoreProgress(
+            offlineStoreProgress,
+            latestHiddenSubmitted,
+            weekStr,
+          );
           setStoreProgress(
-            offlineStoreProgress.filter(
-              (item: StoreProgress) =>
-                !shouldHideSubmittedStore(item, latestHiddenSubmitted),
-            ),
+            visibleStores,
           );
         } catch (e) {
           console.log("Error loading cached home stats:", e);
@@ -310,11 +346,13 @@ export default function Home() {
             const storeData: StoreProgress[] = await resStoreProgress.json();
             const mergedStoreData = await getOfflineStoreProgress(weekStr, storeData);
             const latestHiddenSubmitted = await getHiddenSubmittedStores(username, weekStr);
+            const visibleStores = await filterVisibleStoreProgress(
+              mergedStoreData,
+              latestHiddenSubmitted,
+              weekStr,
+            );
             setStoreProgress(
-              mergedStoreData.filter(
-                (item: StoreProgress) =>
-                  !shouldHideSubmittedStore(item, latestHiddenSubmitted),
-              ),
+              visibleStores,
             );
             await cacheStoreProgress(weekStr, storeData);
           }
@@ -365,11 +403,13 @@ export default function Home() {
             const offlineStoreProgress = await getOfflineStoreProgress(weekStr);
             const hiddenStoreKeys = await getHiddenSubmittedStores(username, weekStr);
             setHiddenSubmittedStoreKeys(hiddenStoreKeys);
+            const visibleStores = await filterVisibleStoreProgress(
+              offlineStoreProgress,
+              hiddenStoreKeys,
+              weekStr,
+            );
             setStoreProgress(
-              offlineStoreProgress.filter(
-                (item: StoreProgress) =>
-                  !shouldHideSubmittedStore(item, hiddenStoreKeys),
-              ),
+              visibleStores,
             );
           }
 
@@ -524,10 +564,13 @@ export default function Home() {
                     const storeData = await resStoreProgress.json();
                     const mergedStoreData = await getOfflineStoreProgress(weekStr, storeData);
                     // Keep submitted store hidden even if backend refresh lags.
+                    const visibleStores = await filterVisibleStoreProgress(
+                      mergedStoreData,
+                      nextHiddenKeys,
+                      weekStr,
+                    );
                     setStoreProgress(
-                      mergedStoreData.filter(
-                        (p: StoreProgress) => !shouldHideSubmittedStore(p, nextHiddenKeys),
-                      ),
+                      visibleStores,
                     );
                     await cacheStoreProgress(weekStr, storeData);
                   }
@@ -631,8 +674,10 @@ export default function Home() {
                           const storeData = resStoreProgress.ok ? await resStoreProgress.json() : [];
                           const mergedStoreData = await getOfflineStoreProgress(weekStr, storeData);
                           const hiddenKeys = await getHiddenSubmittedStores(username, weekStr);
-                          const visibleStoreData = mergedStoreData.filter(
-                            (p: StoreProgress) => !shouldHideSubmittedStore(p, hiddenKeys),
+                          const visibleStoreData = await filterVisibleStoreProgress(
+                            mergedStoreData,
+                            hiddenKeys,
+                            weekStr,
                           );
                           setStoreProgress(visibleStoreData);
                           await cacheStoreProgress(weekStr, storeData);
