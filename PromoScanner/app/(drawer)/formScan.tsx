@@ -65,6 +65,10 @@ export default function FormScan() {
 
   useEffect(() => {
     if (modalScannerInput.length >= 6) {
+      if (modalScannerInput === notFoundEan || modalScannerInput === ean || modalScannerInput === form.codigoEan) {
+        setModalScannerInput("");
+        return;
+      }
       const timer = setTimeout(() => {
         setShowNotFoundModal(false);
         router.replace({
@@ -82,6 +86,7 @@ export default function FormScan() {
   const pendingNextEanRef = useRef<string | null>(null);
 
   const handleContinuousScan = (newEan: string) => {
+    if (newEan === form.codigoEan || newEan === ean || newEan === pendingNextEanRef.current) return;
     pendingNextEanRef.current = newEan;
     form.setActivePriceField(null);
     handleSubmit();
@@ -174,10 +179,11 @@ export default function FormScan() {
                 const targetEan = String(ean).trim();
                 const cleanTargetEan = targetEan.replace(/^0+/, "");
                 const prodEan = String(p.ean || "").trim();
+                const cleanProdEan = prodEan.replace(/^0+/, "");
                 const prodCod = String(p.codigoArtigo || "").trim();
                 const cleanProdCod = prodCod.replace(/^0+/, "");
                 
-                const matches = (prodEan && (prodEan === targetEan || prodEan === cleanTargetEan)) ||
+                const matches = (prodEan && (prodEan === targetEan || cleanProdEan === cleanTargetEan)) ||
                                 (prodCod && (prodCod === targetEan || cleanProdCod === cleanTargetEan));
                 return matches && !p.recolhido && !p.naoEncontrado;
               }
@@ -192,10 +198,11 @@ export default function FormScan() {
                   const targetEan = String(ean).trim();
                   const cleanTargetEan = targetEan.replace(/^0+/, "");
                   const prodEan = String(p.ean || "").trim();
+                  const cleanProdEan = prodEan.replace(/^0+/, "");
                   const prodCod = String(p.codigoArtigo || "").trim();
                   const cleanProdCod = prodCod.replace(/^0+/, "");
                   
-                  return (prodEan && (prodEan === targetEan || prodEan === cleanTargetEan)) ||
+                  return (prodEan && (prodEan === targetEan || cleanProdEan === cleanTargetEan)) ||
                          (prodCod && (prodCod === targetEan || cleanProdCod === cleanTargetEan));
                 }
                 return false;
@@ -1273,6 +1280,10 @@ export default function FormScan() {
               onSubmitEditing={(e) => {
                   const val = e.nativeEvent.text.trim();
                   if (val.length > 3) {
+                      if (val === notFoundEan || val === ean || val === form.codigoEan) {
+                          setModalScannerInput("");
+                          return;
+                      }
                       setShowNotFoundModal(false);
                       router.replace({
                         pathname: "/formScan",

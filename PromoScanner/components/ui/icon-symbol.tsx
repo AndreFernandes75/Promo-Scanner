@@ -18,6 +18,11 @@ const MAPPING = {
   'paperplane.fill': 'send',
   'chevron.left.forwardslash.chevron.right': 'code',
   'chevron.right': 'chevron-right',
+  // Extended mappings for app tabs
+  'list.bullet': 'format-list-bulleted',
+  'location': 'location-on',
+  'person.fill': 'person',
+  'wifi': 'wifi',
 } as IconMapping;
 
 /**
@@ -29,13 +34,12 @@ export function IconSymbol({
   name,
   size = 24,
   color,
-  style,
 }: {
   name: IconSymbolName;
   size?: number;
   color: string | OpaqueColorValue;
-  style?: StyleProp<TextStyle>;
   weight?: SymbolWeight;
+  style?: any;
 }) {
-  return <MaterialIcons color={color} size={size} name={MAPPING[name]} style={style} />;
+  return <MaterialIcons color={color} size={size} name={MAPPING[name]} />;
 }

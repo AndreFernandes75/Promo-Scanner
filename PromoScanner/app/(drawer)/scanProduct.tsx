@@ -1,0 +1,621 @@
+import { useState, useCallback, useRef, useEffect } from "react";
+import { View, Text, StyleSheet, Dimensions, Button, TouchableOpacity, TextInput } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { COLORS, FONT_SIZE } from "@/styles/styles";
+import {
+  CameraView,
+  BarcodeScanningResult,
+  useCameraPermissions,
+} from "expo-camera";
+import { useRouter, useLocalSearchParams } from "expo-router";
+import { useIsFocused, useFocusEffect } from "@react-navigation/native";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { getPreferredScanMode, savePreferredScanMode } from "@/lib/storage/selectionService";
+
+const { width } = Dimensions.get("window");
+const SCAN_BOX_WIDTH = width * 0.75;
+const SCAN_BOX_HEIGHT = 160;
+
+export default function ScanProduct() {
+  const router = useRouter();
+  const params = useLocalSearchParams<{ id?: string; scanMethod?: string }>();
+  const [scanned, setScanned] = useState(false);
+  const [scanMode, setScanMode] = useState<"select" | "camera" | "hardware">("select");
+  const [hardwareInput, setHardwareInput] = useState("");
+  const inputRef = useRef<TextInput>(null);
+  const isFocused = useIsFocused();
+
+  const [permission, requestPermission] = useCameraPermissions();
+
+  useFocusEffect(
+    useCallback(() => {
+      setScanned(false);
+      setHardwareInput("");
+
+      const loadPreferredMode = async () => {
+        if (params.scanMethod === "camera" || params.scanMethod === "hardware") {
+          setScanMode(params.scanMethod);
+          await savePreferredScanMode(params.scanMethod);
+        } else {
+          const pref = await getPreferredScanMode();
+          if (pref === "camera" || pref === "hardware") {
+            setScanMode(pref);
+          } else {
+            setScanMode("select");
+          }
+        }
+      };
+
+      loadPreferredMode();
+    }, [params.scanMethod])
+  );
+
+  // Focus input automatically in hardware scan mode
+  useEffect(() => {
+    if (scanMode === "hardware" && isFocused) {
+      const timer = setTimeout(() => {
+        inputRef.current?.focus();
+      }, 150);
+      return () => clearTimeout(timer);
+    }
+  }, [scanMode, isFocused]);
+
+  if (!permission) {
+    return (
+      <View style={styles.centerContainer}>
+        <Text style={styles.permissionText}>A carregar permissões da câmara...</Text>
+      </View>
+    );
+  }
+
+  const extractEanFromScannedData = (rawData: string) => {
+    if (!rawData) return "";
+    const cleanData = rawData.trim();
+    
+    // 1. If code contains semicolons ';' (e.g. Lidl QR codes like "...;...;20549102")
+    if (cleanData.includes(";")) {
+      const parts = cleanData.split(";").map(p => p.trim()).filter(Boolean);
+      if (parts.length > 0) {
+        const lastPart = parts[parts.length - 1];
+        const digits = lastPart.replace(/[^0-9]/g, "");
+        if (digits) {
+          return digits;
+        }
+        return lastPart;
+      }
+    }
+
+    // 2. If it's already a clean EAN/UPC/PLU digit string (6 to 14 digits)
+    if (/^\d{6,14}$/.test(cleanData)) {
+      return cleanData;
+    }
+
+    // 3. If it's a URL or contains query parameters / path
+    const digitMatch = cleanData.match(/\b\d{6,14}\b/);
+    if (digitMatch) {
+      return digitMatch[0];
+    }
+
+    return cleanData;
+  };
+
+  const handleBarCodeScanned = ({ data }: BarcodeScanningResult) => {
+    if (scanned) return;
+    setScanned(true);
+
+    const parsedCode = extractEanFromScannedData(data);
+
+    router.replace({
+      pathname: "/formScan",
+      params: { ean: parsedCode, id: params.id, fromScan: "true", scanMethod: "camera" },
+    });
+  };
+
+  const handleHardwareScan = (data: string) => {
+    const cleanData = data.trim();
+    if (!cleanData) return;
+
+    const parsedCode = extractEanFromScannedData(cleanData);
+    if (parsedCode) {
+      router.replace({
+        pathname: "/formScan",
+        params: { ean: parsedCode, id: params.id, fromScan: "true", scanMethod: "hardware" },
+      });
+    }
+  };
+
+  const handleSelectMode = async (mode: "camera" | "hardware") => {
+    setScanMode(mode);
+    await savePreferredScanMode(mode);
+  };
+
+  // Render Selection Mode
+  if (scanMode === "select") {
+    return (
+      <SafeAreaView style={styles.selectContainer}>
+        <View style={styles.selectHeader}>
+          <TouchableOpacity 
+            style={styles.backButtonTop} 
+            onPress={() => router.replace("/(drawer)/scanOptions")}
+          >
+            <Ionicons name="arrow-back" size={24} color={COLORS.primary} />
+          </TouchableOpacity>
+          <Text style={styles.selectTitle}>Método de Leitura</Text>
+        </View>
+
+        <View style={styles.selectContent}>
+          <Text style={styles.selectSubtitle}>
+            Como deseja ler os códigos de barras dos produtos?
+          </Text>
+
+          <View style={styles.cardsContainer}>
+            {/* Card 1: Hardware Scan */}
+            <TouchableOpacity
+              style={styles.selectCard}
+              onPress={() => handleSelectMode("hardware")}
+              activeOpacity={0.8}
+            >
+              <View style={[styles.iconCircle, { backgroundColor: "#E8F5E9" }]}>
+                <Ionicons name="barcode-outline" size={44} color={COLORS.primary} />
+              </View>
+              <Text style={styles.cardTitle}>Leitor Físico (Scan)</Text>
+              <Text style={styles.cardDesc}>
+                Utilize o leitor laser integrado do seu terminal profissional PDA.
+              </Text>
+            </TouchableOpacity>
+
+            {/* Card 2: Camera Scan */}
+            <TouchableOpacity
+              style={styles.selectCard}
+              onPress={() => {
+                if (!permission.granted) {
+                  requestPermission().then((res) => {
+                    if (res.granted) {
+                      handleSelectMode("camera");
+                    }
+                  });
+                } else {
+                  handleSelectMode("camera");
+                }
+              }}
+              activeOpacity={0.8}
+            >
+              <View style={[styles.iconCircle, { backgroundColor: "#E3F2FD" }]}>
+                <Ionicons name="camera-outline" size={44} color="#1E88E5" />
+              </View>
+              <Text style={styles.cardTitle}>Câmara do Telemóvel</Text>
+              <Text style={styles.cardDesc}>
+                Utilize a câmara fotográfica do próprio smartphone.
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  // Render Hardware Scan Mode
+  if (scanMode === "hardware") {
+    return (
+      <SafeAreaView style={styles.hardwareContainer}>
+        <View style={styles.hardwareHeader}>
+          <TouchableOpacity 
+            style={styles.backButtonHeader} 
+            onPress={() => setScanMode("select")}
+          >
+            <Ionicons name="arrow-back" size={24} color={COLORS.primary} />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>Scan Físico Ativo</Text>
+        </View>
+
+        <View style={styles.hardwareContent}>
+          <View style={styles.iconScanContainer}>
+            <MaterialCommunityIcons name="barcode-scan" size={90} color={COLORS.primary} />
+          </View>
+          
+          <Text style={styles.hardwareTitle}>Gatilho de Hardware Pronto</Text>
+          <Text style={styles.hardwareInstruction}>
+            Pressione o gatilho lateral ou traseiro do seu PDA para digitalizar o código de barras.
+          </Text>
+
+          <View style={styles.inputContainer}>
+            <Text style={styles.inputLabel}>CÓDIGO DIGITALIZADO</Text>
+            <TextInput
+              ref={inputRef}
+              style={styles.hardwareTextInput}
+              value={hardwareInput}
+              onChangeText={(text) => {
+                setHardwareInput(text);
+                if (text.length >= 8 && /^\d+$/.test(text)) {
+                  const timer = setTimeout(() => {
+                    handleHardwareScan(text);
+                  }, 250);
+                  return () => clearTimeout(timer);
+                }
+              }}
+              onSubmitEditing={(e) => {
+                handleHardwareScan(e.nativeEvent.text);
+              }}
+              autoFocus={true}
+              blurOnSubmit={false}
+              onBlur={() => {
+                if (scanMode === "hardware") {
+                  inputRef.current?.focus();
+                }
+              }}
+              placeholder="Aguardando gatilho do PDA..."
+              placeholderTextColor={COLORS.gray}
+              showSoftInputOnFocus={false}
+            />
+            
+            <View style={styles.sensorRow}>
+              <View style={styles.pulseDot} />
+              <Text style={styles.sensorText}>Ligado ao Sensor Físico</Text>
+            </View>
+          </View>
+
+          <TouchableOpacity
+            style={styles.confirmButton}
+            onPress={() => handleHardwareScan(hardwareInput)}
+          >
+            <Text style={styles.confirmButtonText}>CONFIRMAR MANUAL</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  // Render Camera Mode (default fallback / current)
+  return (
+    <SafeAreaView edges={["bottom"]} style={styles.container}>
+      {isFocused && (
+        <CameraView
+          style={StyleSheet.absoluteFillObject}
+          facing="back"
+          barcodeScannerSettings={{
+            barcodeTypes: [
+              "qr",
+              "ean13",
+              "ean8",
+              "code128",
+              "code39",
+              "upc_a",
+              "upc_e",
+              "datamatrix",
+              "aztec",
+              "pdf417",
+            ],
+          }}
+          onBarcodeScanned={scanned ? undefined : handleBarCodeScanned}
+        />
+      )}
+
+      {/* Máscara de Foco Profissional */}
+      <View style={styles.maskContainer}>
+        <View style={styles.maskRow} />
+        
+        <View style={styles.maskCenterRow}>
+          <View style={styles.maskSide} />
+          
+          <View style={styles.scanBox}>
+            <View style={[styles.corner, styles.topLeft]} />
+            <View style={[styles.corner, styles.topRight]} />
+            <View style={[styles.corner, styles.bottomLeft]} />
+            <View style={[styles.corner, styles.bottomRight]} />
+          </View>
+          
+          <View style={styles.maskSide} />
+        </View>
+        
+        <View style={styles.maskRow} />
+      </View>
+
+      {/* ⬅️ BOTÃO FLUTUANTE DE VOLTAR ATRÁS */}
+      <TouchableOpacity 
+        style={styles.backButton} 
+        onPress={() => setScanMode("select")}
+        activeOpacity={0.7}
+      >
+        <Ionicons name="arrow-back" size={24} color={COLORS.white} />
+      </TouchableOpacity>
+
+      {/* Instrução Flutuante */}
+      <View style={styles.instructionContainer}>
+        <Text style={styles.instructionText}>
+          Aponte a câmara para o código EAN
+        </Text>
+      </View>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: "#000",
+  },
+  centerContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 20,
+    backgroundColor: COLORS.white,
+  },
+  permissionText: {
+    fontSize: 16,
+    color: COLORS.gray,
+    textAlign: "center",
+  },
+  // Selection mode styles
+  selectContainer: {
+    flex: 1,
+    backgroundColor: "#F5F5F5",
+  },
+  selectHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    paddingVertical: 15,
+    borderBottomWidth: 1,
+    borderBottomColor: "#E0E0E0",
+    backgroundColor: COLORS.white,
+  },
+  backButtonTop: {
+    marginRight: 15,
+    padding: 5,
+  },
+  selectTitle: {
+    fontSize: 20,
+    fontWeight: "bold",
+    color: COLORS.darkPrimary,
+  },
+  selectContent: {
+    flex: 1,
+    paddingHorizontal: 20,
+    paddingTop: 30,
+    alignItems: "center",
+  },
+  selectSubtitle: {
+    fontSize: 16,
+    color: COLORS.gray,
+    textAlign: "center",
+    marginBottom: 40,
+    lineHeight: 22,
+  },
+  cardsContainer: {
+    width: "100%",
+    gap: 20,
+  },
+  selectCard: {
+    backgroundColor: COLORS.white,
+    borderRadius: 16,
+    padding: 25,
+    alignItems: "center",
+    elevation: 2,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+  },
+  iconCircle: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 15,
+  },
+  cardTitle: {
+    fontSize: 18,
+    fontWeight: "bold",
+    color: COLORS.darkPrimary,
+    marginBottom: 8,
+  },
+  cardDesc: {
+    fontSize: 13,
+    color: COLORS.gray,
+    textAlign: "center",
+    lineHeight: 18,
+  },
+  // Hardware Scan mode styles
+  hardwareContainer: {
+    flex: 1,
+    backgroundColor: "#F5F5F5",
+  },
+  hardwareHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    paddingVertical: 15,
+    borderBottomWidth: 1,
+    borderBottomColor: "#E0E0E0",
+    backgroundColor: COLORS.white,
+  },
+  backButtonHeader: {
+    marginRight: 15,
+    padding: 5,
+  },
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: "bold",
+    color: COLORS.darkPrimary,
+  },
+  hardwareContent: {
+    flex: 1,
+    paddingHorizontal: 30,
+    paddingTop: 40,
+    alignItems: "center",
+  },
+  iconScanContainer: {
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+    backgroundColor: "#E8F5E9",
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 25,
+  },
+  hardwareTitle: {
+    fontSize: 22,
+    fontWeight: "bold",
+    color: COLORS.darkPrimary,
+    marginBottom: 10,
+    textAlign: "center",
+  },
+  hardwareInstruction: {
+    fontSize: 14,
+    color: COLORS.gray,
+    textAlign: "center",
+    lineHeight: 20,
+    marginBottom: 35,
+  },
+  inputContainer: {
+    width: "100%",
+    backgroundColor: COLORS.white,
+    borderRadius: 16,
+    padding: 20,
+    elevation: 1,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    marginBottom: 30,
+  },
+  inputLabel: {
+    fontSize: 12,
+    fontWeight: "bold",
+    color: COLORS.gray,
+    marginBottom: 10,
+    letterSpacing: 1,
+  },
+  hardwareTextInput: {
+    height: 55,
+    borderWidth: 2,
+    borderColor: COLORS.primary,
+    borderRadius: 10,
+    paddingHorizontal: 15,
+    fontSize: 18,
+    color: COLORS.black,
+    fontWeight: "bold",
+    backgroundColor: "#F9FBF7",
+  },
+  sensorRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: 12,
+  },
+  pulseDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "#4CAF50",
+    marginRight: 6,
+  },
+  sensorText: {
+    fontSize: 12,
+    color: "#4CAF50",
+    fontWeight: "600",
+  },
+  confirmButton: {
+    backgroundColor: COLORS.secondary,
+    width: "100%",
+    height: 55,
+    borderRadius: 12,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  confirmButtonText: {
+    color: COLORS.white,
+    fontSize: 15,
+    fontWeight: "bold",
+    letterSpacing: 0.5,
+  },
+  // Camera view mask styles
+  maskContainer: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  maskRow: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.65)",
+  },
+  maskCenterRow: {
+    flexDirection: "row",
+    height: SCAN_BOX_HEIGHT,
+  },
+  maskSide: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.65)",
+  },
+  scanBox: {
+    width: SCAN_BOX_WIDTH,
+    height: SCAN_BOX_HEIGHT,
+    backgroundColor: "transparent",
+    position: "relative",
+  },
+  corner: {
+    position: "absolute",
+    width: 24,
+    height: 24,
+    borderColor: COLORS.primary,
+    borderWidth: 4,
+  },
+  topLeft: {
+    top: 0,
+    left: 0,
+    borderRightWidth: 0,
+    borderBottomWidth: 0,
+    borderTopLeftRadius: 12,
+  },
+  topRight: {
+    top: 0,
+    right: 0,
+    borderLeftWidth: 0,
+    borderBottomWidth: 0,
+    borderTopRightRadius: 12,
+  },
+  bottomLeft: {
+    bottom: 0,
+    left: 0,
+    borderRightWidth: 0,
+    borderTopWidth: 0,
+    borderBottomLeftRadius: 12,
+  },
+  bottomRight: {
+    bottom: 0,
+    right: 0,
+    borderLeftWidth: 0,
+    borderTopWidth: 0,
+    borderBottomRightRadius: 12,
+  },
+  backButton: {
+    position: "absolute",
+    top: 55,
+    left: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(0, 0, 0, 0.5)",
+    justifyContent: "center",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.2)",
+  },
+  instructionContainer: {
+    position: "absolute",
+    bottom: 50,
+    left: 20,
+    right: 20,
+    backgroundColor: "rgba(0, 0, 0, 0.75)",
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    borderRadius: 25,
+    alignItems: "center",
+    alignSelf: "center",
+  },
+  instructionText: {
+    color: COLORS.white,
+    fontSize: 15,
+    fontWeight: "600",
+    textAlign: "center",
+  },
+});

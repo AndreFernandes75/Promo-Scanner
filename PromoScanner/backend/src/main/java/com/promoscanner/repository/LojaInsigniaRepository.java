@@ -1,0 +1,15 @@
+package com.promoscanner.repository;
+
+import com.promoscanner.model.LojaInsignia;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+import java.util.List;
+import java.util.Optional;
+
+@Repository
+public interface LojaInsigniaRepository extends JpaRepository<LojaInsignia, Long> {
+    Optional<LojaInsignia> findByInsigniaAndLoja(String insignia, String loja);
+
+    @org.springframework.data.jpa.repository.Query("SELECT DISTINCT l.insignia FROM LojaInsignia l ORDER BY l.insignia ASC")
+    List<String> findDistinctInsignias();
+}

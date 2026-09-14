@@ -1,0 +1,42 @@
+package com.promoscanner.model;
+
+import jakarta.persistence.*;
+
+@Entity
+@Table(name = "artigos_concorrencia")
+public class ArtigoConcorrencia {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "insignia", nullable = false)
+    private String insignia;
+
+    @Column(name = "codigo_artigo", nullable = false)
+    private String codigoArtigo;
+
+    @Column(name = "descricao_artigo_concorrente")
+    private String descricaoArtigoConcorrente;
+
+    @Column(name = "quantidade_liquida")
+    private String quantidadeLiquida;
+
+    public ArtigoConcorrencia() {}
+
+    // Getters and Setters
+    public Long getId() { return id; }
+    public void setId(Long id) { this.id = id; }
+
+    public String getInsignia() { return insignia; }
+    public void setInsignia(String insignia) { this.insignia = insignia; }
+
+    public String getCodigoArtigo() { return codigoArtigo; }
+    public void setCodigoArtigo(String codigoArtigo) { this.codigoArtigo = codigoArtigo; }
+
+    public String getDescricaoArtigoConcorrente() { return descricaoArtigoConcorrente; }
+    public void setDescricaoArtigoConcorrente(String descricaoArtigoConcorrente) { this.descricaoArtigoConcorrente = descricaoArtigoConcorrente; }
+
+    public String getQuantidadeLiquida() { return quantidadeLiquida; }
+    public void setQuantidadeLiquida(String quantidadeLiquida) { this.quantidadeLiquida = quantidadeLiquida; }
+}

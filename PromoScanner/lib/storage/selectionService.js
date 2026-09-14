@@ -1,0 +1,159 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+const WEEK_KEY = "selected_week";
+const INSIGNIA_KEY = "selected_insignia";
+const LOJA_KEY = "selected_loja";
+const CATEGORY_KEY = "selected_category";
+const CABAZ_TYPE_KEY = "selected_cabaz_type";
+const ACTIVE_WEEK_KEY = "active_downloaded_week";
+
+export const saveSelectedWeek = async (week) => {
+  await AsyncStorage.setItem(WEEK_KEY, week);
+};
+
+export const getSelectedWeek = async () => {
+  return await AsyncStorage.getItem(WEEK_KEY);
+};
+
+const normalizeInsignia = (insignia) => {
+  if (!insignia) return "";
+  const trim = insignia.trim();
+  if (trim.toLowerCase() === "pingo doce") return "Pingo Doce";
+  return trim.charAt(0).toUpperCase() + trim.slice(1).toLowerCase();
+};
+
+export const saveSelectedInsignia = async (insignia) => {
+  const normalized = normalizeInsignia(insignia);
+  const currentInsignia = await AsyncStorage.getItem(INSIGNIA_KEY);
+
+  // A loja e a categoria pertencem à marca anteriormente selecionada.
+  // Ao trocar de marca, removemos essas seleções para impedir que uma
+  // recolha seja enviada com a combinação antiga de insígnia/loja.
+  if (currentInsignia !== normalized) {
+    await AsyncStorage.multiRemove([LOJA_KEY, CATEGORY_KEY]);
+  }
+
+  await AsyncStorage.setItem(INSIGNIA_KEY, normalized);
+};
+
+export const getSelectedInsignia = async () => {
+  const val = await AsyncStorage.getItem(INSIGNIA_KEY);
+  return normalizeInsignia(val);
+};
+
+export const saveSelectedLoja = async (loja) => {
+  await AsyncStorage.setItem(LOJA_KEY, loja);
+};
+
+export const getSelectedLoja = async () => {
+  return await AsyncStorage.getItem(LOJA_KEY);
+};
+
+export const saveSelectedCategory = async (category) => {
+  if (category) {
+    await AsyncStorage.setItem(CATEGORY_KEY, category);
+  } else {
+    await AsyncStorage.removeItem(CATEGORY_KEY);
+  }
+};
+
+export const getSelectedCategory = async () => {
+  return await AsyncStorage.getItem(CATEGORY_KEY);
+};
+
+export const saveSelectedCabazType = async (type) => {
+  await AsyncStorage.setItem(CABAZ_TYPE_KEY, type);
+};
+
+export const getSelectedCabazType = async () => {
+  return await AsyncStorage.getItem(CABAZ_TYPE_KEY);
+};
+
+// Kept separate from selected_week: dashboard arrows change the viewed week,
+// while this value changes only when the shopper presses DOWNLOAD.
+const BASKET_ID_KEY = "selected_basket_id";
+const BASKET_NAME_KEY = "selected_basket_name";
+
+export const saveSelectedBasketId = async (id) => {
+  await AsyncStorage.setItem(BASKET_ID_KEY, id);
+};
+
+export const getSelectedBasketId = async () => {
+  return await AsyncStorage.getItem(BASKET_ID_KEY) || "";
+};
+
+export const saveSelectedBasketName = async (name) => {
+  await AsyncStorage.setItem(BASKET_NAME_KEY, name);
+};
+
+export const getSelectedBasketName = async () => {
+  return await AsyncStorage.getItem(BASKET_NAME_KEY) || "";
+};
+
+export const saveActiveWeek = async (week) => {
+  await AsyncStorage.setItem(ACTIVE_WEEK_KEY, week);
+};
+
+export const getActiveWeek = async () => {
+  return await AsyncStorage.getItem(ACTIVE_WEEK_KEY);
+};
+
+export const clearSelections = async () => {
+  await AsyncStorage.multiRemove([WEEK_KEY, INSIGNIA_KEY, LOJA_KEY, CATEGORY_KEY, CABAZ_TYPE_KEY, BASKET_ID_KEY, BASKET_NAME_KEY]);
+};
+
+const SCAN_MODE_KEY = "preferred_scan_mode";
+
+export const savePreferredScanMode = async (mode) => {
+  const week = await getSelectedWeek() || "default";
+  const insignia = await getSelectedInsignia() || "default";
+  const loja = await getSelectedLoja() || "default";
+  const basketId = await getSelectedBasketId() || "default";
+  const key = `${SCAN_MODE_KEY}_${week}_${insignia}_${loja}_${basketId}`;
+  
+  if (mode) {
+    await AsyncStorage.setItem(key, mode);
+  } else {
+    await AsyncStorage.removeItem(key);
+  }
+};
+
+export const getPreferredScanMode = async () => {
+  const week = await getSelectedWeek() || "default";
+  const insignia = await getSelectedInsignia() || "default";
+  const loja = await getSelectedLoja() || "default";
+  const basketId = await getSelectedBasketId() || "default";
+  const key = `${SCAN_MODE_KEY}_${week}_${insignia}_${loja}_${basketId}`;
+  
+  return await AsyncStorage.getItem(key);
+};
+
+export const getUsername = async () => {
+  return (await AsyncStorage.getItem("logged_in_username")) || "default";
+};
+
+export const getHiddenSubmittedStores = async (username, week) => {
+  try {
+    const raw = await AsyncStorage.getItem(`hidden_submitted_stores_${username}_${week}`);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+};
+
+export const addHiddenSubmittedStore = async (username, week, storeKey) => {
+  if (!storeKey) return await getHiddenSubmittedStores(username, week);
+  const current = await getHiddenSubmittedStores(username, week);
+  if (current.includes(storeKey)) return current;
+  const next = [...current, storeKey];
+  await AsyncStorage.setItem(`hidden_submitted_stores_${username}_${week}`, JSON.stringify(next));
+  return next;
+};
+
+export const removeHiddenSubmittedStore = async (username, week, storeKey) => {
+  if (!storeKey) return await getHiddenSubmittedStores(username, week);
+  const current = await getHiddenSubmittedStores(username, week);
+  const next = current.filter(k => k !== storeKey);
+  await AsyncStorage.setItem(`hidden_submitted_stores_${username}_${week}`, JSON.stringify(next));
+  return next;
+};

@@ -10,6 +10,21 @@ public class CabazSemanal {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "semana", nullable = false)
+    private String semana;
+
+    @Column(name = "codigo_artigo", nullable = false)
+    private String codigoArtigo;
+
+    @Column(name = "descricao_artigo")
+    private String descricaoArtigo;
+
+    @Column(name = "umv")
+    private String umv;
+
+    @Column(name = "tipo_marca")
+    private String tipoMarca;
+
     @Column(name = "nome_director")
     private String nomeDirector;
 
@@ -46,9 +61,38 @@ public class CabazSemanal {
     @Column(name = "descricao_sub_categoria")
     private String descricaoSubCategoria;
 
+    @Column(name = "quantidade_liquida")
+    private String quantidadeLiquida;
+
+    @Column(name = "numero_cabaz")
+    private String numeroCabaz;
+
+    @Column(name = "descricao_cabaz")
+    private String descricaoCabaz;
+
+    public CabazSemanal() {}
+
     // Getters and Setters
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
+
+    public String getQuantidadeLiquida() { return quantidadeLiquida; }
+    public void setQuantidadeLiquida(String quantidadeLiquida) { this.quantidadeLiquida = quantidadeLiquida; }
+
+    public String getSemana() { return semana; }
+    public void setSemana(String semana) { this.semana = semana; }
+
+    public String getCodigoArtigo() { return codigoArtigo; }
+    public void setCodigoArtigo(String codigoArtigo) { this.codigoArtigo = codigoArtigo; }
+
+    public String getDescricaoArtigo() { return descricaoArtigo; }
+    public void setDescricaoArtigo(String descricaoArtigo) { this.descricaoArtigo = descricaoArtigo; }
+
+    public String getUmv() { return umv; }
+    public void setUmv(String umv) { this.umv = umv; }
+
+    public String getTipoMarca() { return tipoMarca; }
+    public void setTipoMarca(String tipoMarca) { this.tipoMarca = tipoMarca; }
 
     public String getNomeDirector() { return nomeDirector; }
     public void setNomeDirector(String nomeDirector) { this.nomeDirector = nomeDirector; }
@@ -85,4 +129,10 @@ public class CabazSemanal {
 
     public String getDescricaoSubCategoria() { return descricaoSubCategoria; }
     public void setDescricaoSubCategoria(String descricaoSubCategoria) { this.descricaoSubCategoria = descricaoSubCategoria; }
+
+    public String getNumeroCabaz() { return numeroCabaz; }
+    public void setNumeroCabaz(String numeroCabaz) { this.numeroCabaz = numeroCabaz; }
+
+    public String getDescricaoCabaz() { return descricaoCabaz; }
+    public void setDescricaoCabaz(String descricaoCabaz) { this.descricaoCabaz = descricaoCabaz; }
 }
