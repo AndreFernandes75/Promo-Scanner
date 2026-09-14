@@ -1051,7 +1051,7 @@ export default function FormScan() {
         {!pesoVariavel && product?.quantidadeLiquida && (
           <View style={{ marginTop: 10, flexDirection: "row", alignItems: "center" }}>
             <Text style={{ fontSize: 12, color: COLORS.gray, fontWeight: "600" }}>
-              Conteúdo Líquido Recomendado:
+              Conteúdo Líquido:
             </Text>
             <Text style={{ fontSize: 12, color: COLORS.black, fontWeight: "bold", marginLeft: 5 }}>
               {product.quantidadeLiquida}
