@@ -61,7 +61,32 @@ export default function FormScan() {
     const [showObsInput, setShowObsInput] = useState(false);
   const [showNotFoundModal, setShowNotFoundModal] = useState(false);
   const [notFoundEan, setNotFoundEan] = useState("");
+  const [modalScannerInput, setModalScannerInput] = useState("");
+
+  useEffect(() => {
+    if (modalScannerInput.length >= 6) {
+      const timer = setTimeout(() => {
+        setShowNotFoundModal(false);
+        router.replace({
+          pathname: "/formScan",
+          params: { ean: modalScannerInput, id: undefined, fromScan: "true", scanMethod: "hardware" }
+        });
+        setModalScannerInput("");
+      }, 300);
+      return () => clearTimeout(timer);
+    }
+  }, [modalScannerInput]);
+
   const notFoundInputRef = useRef<TextInput>(null);
+
+  const pendingNextEanRef = useRef<string | null>(null);
+
+  const handleContinuousScan = (newEan: string) => {
+    pendingNextEanRef.current = newEan;
+    form.setActivePriceField(null);
+    handleSubmit();
+  };
+
   const showPromoField = isChecked || form.activePriceField === "promocao" || (!!form.precoPromocao && form.precoPromocao !== "");
 
   useEffect(() => {
@@ -496,7 +521,14 @@ export default function FormScan() {
 
       
       
-      if (fromScan === "true") {
+      if (pendingNextEanRef.current) {
+        const nextEan = pendingNextEanRef.current;
+        pendingNextEanRef.current = null;
+        router.replace({
+          pathname: "/formScan",
+          params: { ean: nextEan, id: undefined, fromScan: "true", scanMethod: "hardware" }
+        });
+      } else if (fromScan === "true") {
         router.replace({
           pathname: "/scanProduct",
           params: { id: id, scanMethod: scanMethod || "camera" }
@@ -782,7 +814,6 @@ export default function FormScan() {
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 15, paddingHorizontal: 4 }}>
           {/* 1. Não Disponível */}
           <TouchableOpacity
-            disabled={isReadOnly}
             onPress={() => {
               const val = !naoEncontrado;
               setNaoEncontrado(val);
@@ -796,7 +827,6 @@ export default function FormScan() {
             style={{ flexDirection: "row", alignItems: "center" }}
           >
             <Checkbox
-              disabled={isReadOnly}
               value={naoEncontrado}
               onValueChange={(val) => {
                 setNaoEncontrado(val);
@@ -1127,7 +1157,7 @@ export default function FormScan() {
         )}
 
         {/* Submit Button */}
-        {!isReadOnly && (
+        {(!isReadOnly || naoEncontrado) && (
         <TouchableOpacity
           style={[
             GLOBAL_STYLES.button,
@@ -1151,6 +1181,7 @@ export default function FormScan() {
       <PriceKeyboardModal
         visible={form.activePriceField !== null}
         onClose={() => form.setActivePriceField(null)}
+        onHardwareScan={handleContinuousScan}
         onKeyPress={(key) => {
           if (key === "enter") {
             const shelf = parseFloat(form.precoPrateleira.replace(",", "."));
@@ -1237,14 +1268,17 @@ export default function FormScan() {
               style={{ width: 1, height: 1, opacity: 0 }}
               autoFocus={true}
               showSoftInputOnFocus={false}
-              onChangeText={(text) => {
-                  const val = text.trim();
-                  if (val.length > 5) { // Likely a new scan
+              value={modalScannerInput}
+              onChangeText={setModalScannerInput}
+              onSubmitEditing={(e) => {
+                  const val = e.nativeEvent.text.trim();
+                  if (val.length > 3) {
                       setShowNotFoundModal(false);
                       router.replace({
                         pathname: "/formScan",
                         params: { ean: val, id: undefined, fromScan: "true", scanMethod: "hardware" }
                       });
+                      setModalScannerInput("");
                   }
               }}
             />
