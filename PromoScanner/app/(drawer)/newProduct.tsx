@@ -198,7 +198,7 @@ export default function NewProduct() {
     }
   }, [form.precoPromocao]);
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (bypassHeuristic = false) => {
     if (!form.nomeProduto.trim()) {
       if (Platform.OS === "web") {
         alert("Nome do produto é obrigatório!");
@@ -206,6 +206,57 @@ export default function NewProduct() {
         Alert.alert("Erro", "Nome do produto é obrigatório!");
       }
       return;
+    }
+
+    const rawReg = form.precoPrateleira || "";
+    const rawPromo = form.precoPromocao || "";
+
+    if (!bypassHeuristic) {
+      const checkHeuristic = (rawVal: string, valName: string) => {
+        if (!rawVal.includes(",") && !rawVal.includes(".")) {
+           const num = parseFloat(rawVal);
+           if (num >= 20) {
+              return { hasError: true, num, rawVal, name: valName };
+           }
+        }
+        return { hasError: false, num: 0, rawVal: "", name: "" };
+      };
+
+      const heurReg = checkHeuristic(rawReg, "prateleira");
+      const heurPromo = checkHeuristic(rawPromo, "promoção");
+      const heur = heurReg.hasError ? heurReg : (heurPromo.hasError ? heurPromo : null);
+
+      if (heur) {
+        const correctVal = (heur.num / 100).toFixed(2).replace(".", ",");
+        if (Platform.OS !== "web") {
+          Alert.alert(
+            "Atenção - Preço Elevado!", 
+            `Inseriu ${heur.num}€ no preço de ${heur.name}.\n\nEsqueceu-se da vírgula e queria dizer ${correctVal}€?`,
+            [
+              {
+                text: `Corrigir para ${correctVal}€`,
+                onPress: () => {
+                   if (heur.name === "prateleira") form.setPrecoPrateleira(correctVal);
+                   else form.setPrecoPromocao(correctVal);
+                }
+              },
+              { 
+                text: `Manter ${heur.num}€`, 
+                style: "cancel",
+                onPress: () => handleSubmit(true) 
+              }
+            ]
+          );
+        } else {
+          if (window.confirm(`Inseriu ${heur.num}€. Corrigir para ${correctVal}€?`)) {
+             if (heur.name === "prateleira") form.setPrecoPrateleira(correctVal);
+             else form.setPrecoPromocao(correctVal);
+          } else {
+             handleSubmit(true);
+          }
+        }
+        return;
+      }
     }
 
     const regPrice = form.precoPrateleira
@@ -828,7 +879,7 @@ export default function NewProduct() {
             style={GLOBAL_STYLES.textInputForm}
             onFocus={() => form.focusAndScroll(form.observacoesRef)}
             returnKeyType="done"
-            onSubmitEditing={handleSubmit}
+            onSubmitEditing={() => handleSubmit(false)}
           />
         </View>
         {!isReadOnly && (
@@ -841,7 +892,7 @@ export default function NewProduct() {
               marginBottom: Platform.OS === "android" ? 36 : 10, // Avoid overlapping system navbar
             },
           ]}
-          onPress={handleSubmit}
+          onPress={() => handleSubmit(false)}
         >
           <Text style={GLOBAL_STYLES.buttonText}>GUARDAR</Text>
         </TouchableOpacity>

@@ -8,8 +8,22 @@ import { router } from "expo-router";
 import { saveSelectedCabazType, saveSelectedBasketId, saveSelectedBasketName, getSelectedWeek } from "@/lib/storage/selectionService";
 import { userInfo } from "@/lib/services/userInfoService";
 import { apiFetch } from "@/lib/services/api";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
 import { ActivityIndicator } from "react-native";
 import { hasActiveStoreProgress } from "@/lib/storage/offlineService";
+
+  const fetchOfflineDictionary = async () => {
+    try {
+      const dictRes = await apiFetch(`/api/cabaz/offline-dictionary`);
+      if (dictRes?.ok) {
+        const dictData = await dictRes.json();
+        await AsyncStorage.setItem("offlineDictionary", JSON.stringify(dictData));
+      }
+    } catch(e) {
+      console.log("Could not fetch offline dictionary on basketPage", e);
+    }
+  };
 
 export default function BasketPage() {
   const navigation = useNavigation();
@@ -64,7 +78,8 @@ export default function BasketPage() {
       await saveSelectedCabazType("livre");
       await saveSelectedBasketId("");
       await saveSelectedBasketName("SHOPPING LIVRE");
-      router.replace("/brandPage");
+      await fetchOfflineDictionary();
+              router.replace("/brandPage");
     } else {
       setLoading(true);
       try {
@@ -81,6 +96,7 @@ export default function BasketPage() {
               await saveSelectedCabazType("semanal");
               await saveSelectedBasketId("");
               await saveSelectedBasketName("CABAZ SEMANAL");
+              await fetchOfflineDictionary();
               router.replace("/brandPage");
             }
           } else {
@@ -88,7 +104,8 @@ export default function BasketPage() {
             await saveSelectedCabazType("semanal");
             await saveSelectedBasketId("");
             await saveSelectedBasketName("CABAZ SEMANAL");
-            router.replace("/brandPage");
+            await fetchOfflineDictionary();
+              router.replace("/brandPage");
           }
         }
       } catch (e) {
@@ -96,7 +113,8 @@ export default function BasketPage() {
         await saveSelectedCabazType("semanal");
         await saveSelectedBasketId("");
         await saveSelectedBasketName("CABAZ SEMANAL");
-        router.replace("/brandPage");
+        await fetchOfflineDictionary();
+              router.replace("/brandPage");
       } finally {
         setLoading(false);
       }
@@ -107,7 +125,8 @@ export default function BasketPage() {
     await saveSelectedCabazType("semanal");
     await saveSelectedBasketId(sub.numeroCabaz);
     await saveSelectedBasketName(sub.descricaoCabaz);
-    router.replace("/brandPage");
+    await fetchOfflineDictionary();
+              router.replace("/brandPage");
   };
 
   return (

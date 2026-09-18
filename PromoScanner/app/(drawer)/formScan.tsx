@@ -411,7 +411,7 @@ export default function FormScan() {
     }
   }, [form.precoPromocao]);
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (bypassHeuristic = false) => {
     if (!product) return;
 
     const week = await getSelectedWeek();
@@ -440,6 +440,57 @@ export default function FormScan() {
       confirmMsg =
         "O artigo será marcado como NÃO ENCONTRADO e removido da lista.";
     } else {
+      const rawReg = form.precoPrateleira || "";
+      const rawPromo = form.precoPromocao || "";
+
+      if (!bypassHeuristic) {
+        const checkHeuristic = (rawVal: string, valName: string) => {
+          if (!rawVal.includes(",") && !rawVal.includes(".")) {
+             const num = parseFloat(rawVal);
+             if (num >= 20) {
+                return { hasError: true, num, rawVal, name: valName };
+             }
+          }
+          return { hasError: false, num: 0, rawVal: "", name: "" };
+        };
+
+        const heurReg = checkHeuristic(rawReg, "prateleira");
+        const heurPromo = checkHeuristic(rawPromo, "promoção");
+        const heur = heurReg.hasError ? heurReg : (heurPromo.hasError ? heurPromo : null);
+
+        if (heur) {
+          const correctVal = (heur.num / 100).toFixed(2).replace(".", ",");
+          if (Platform.OS !== "web") {
+            Alert.alert(
+              "Atenção - Preço Elevado!", 
+              `Inseriu ${heur.num}€ no preço de ${heur.name}.\n\nEsqueceu-se da vírgula e queria dizer ${correctVal}€?`,
+              [
+                {
+                  text: `Corrigir para ${correctVal}€`,
+                  onPress: () => {
+                     if (heur.name === "prateleira") form.setPrecoPrateleira(correctVal);
+                     else form.setPrecoPromocao(correctVal);
+                  }
+                },
+                { 
+                  text: `Manter ${heur.num}€`, 
+                  style: "cancel",
+                  onPress: () => handleSubmit(true) 
+                }
+              ]
+            );
+          } else {
+            if (window.confirm(`Inseriu ${heur.num}€. Corrigir para ${correctVal}€?`)) {
+               if (heur.name === "prateleira") form.setPrecoPrateleira(correctVal);
+               else form.setPrecoPromocao(correctVal);
+            } else {
+               handleSubmit(true);
+            }
+          }
+          return;
+        }
+      }
+
       const regPrice = form.precoPrateleira
         ? parseFloat(form.precoPrateleira.replace(",", "."))
         : 0;

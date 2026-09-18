@@ -17,6 +17,10 @@ import { DrawerActions, useNavigation } from "@react-navigation/native";
 import { router } from "expo-router";
 import * as Location from "expo-location";
 import { apiFetch } from "@/lib/services/api";
+import { logGpsAction } from "@/lib/services/gpsService";
+
+import { getCachedProducts, cacheProducts, mergePendingWithProducts } from "@/lib/storage/offlineService";
+
 import { getSelectedWeek, getSelectedInsignia, saveSelectedLoja, getSelectedCabazType, getSelectedBasketId, removeHiddenSubmittedStore, getUsername } from "@/lib/storage/selectionService";
 import { hasActiveStoreProgress } from "@/lib/storage/offlineService";
 
@@ -104,19 +108,42 @@ export default function LocationPage() {
   };
 
   const handleLojaSelect = async (loja: string) => {
+    setLoading(true);
+    await logGpsAction("START_BASKET");
     await saveSelectedLoja(loja);
     
     // Clear from hidden list so it becomes visible on home screen again
     const week = await getSelectedWeek();
     const insignia = await getSelectedInsignia();
     const basketId = await getSelectedBasketId();
+    const cabazType = await getSelectedCabazType();
+    
     if (week) {
       const username = await getUsername();
       const storeKey = `${week}|${insignia}|${loja}|${basketId || ""}`;
       await removeHiddenSubmittedStore(username, week, storeKey);
     }
 
-    const cabazType = await getSelectedCabazType();
+    // --- PRE-FETCH CABAZ FOR OFFLINE USE ---
+    if (cabazType !== "livre" && week && insignia && loja) {
+      try {
+        let articles = await getCachedProducts(week, insignia, loja);
+        if (!articles) {
+          const res = await apiFetch(`/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&numeroCabaz=${encodeURIComponent(basketId || "")}&size=2000`);
+          if (res?.ok) {
+            const data = await res.json();
+            const rawArticles = data.content || [];
+            articles = await mergePendingWithProducts(rawArticles, week, insignia, loja, basketId || "");
+            await cacheProducts(week, insignia, loja, articles);
+          }
+        }
+      } catch (e) {
+        console.log("Could not pre-fetch cabaz in locationPage", e);
+      }
+    }
+    
+    setLoading(false);
+
     if (cabazType === "livre") {
       router.replace("/(drawer)/listOfProducts");
     } else {

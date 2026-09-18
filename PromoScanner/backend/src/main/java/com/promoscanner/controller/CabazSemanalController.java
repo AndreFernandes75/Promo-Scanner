@@ -10,6 +10,8 @@ import com.promoscanner.repository.LojaInsigniaRepository;
 import com.promoscanner.repository.UserRepository;
 import com.promoscanner.dto.CabazSemanalDTO;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -38,6 +40,21 @@ import java.io.ByteArrayInputStream;
 @RequestMapping("/api/cabaz")
 @CrossOrigin(origins = "*")
 public class CabazSemanalController {
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @GetMapping("/offline-dictionary")
+    public ResponseEntity<List<Map<String, Object>>> getOfflineDictionary() {
+        String sql = "SELECT e.ean, MAX(c.descricao_artigo_concorrente) as nome, MAX(c.quantidade_liquida) as conteudo " +
+                     "FROM artigos_ean e " +
+                     "JOIN artigos_concorrencia c ON e.codigo_artigo = c.codigo_artigo " +
+                     "WHERE e.ean IS NOT NULL AND c.descricao_artigo_concorrente IS NOT NULL " +
+                     "GROUP BY e.ean";
+        List<Map<String, Object>> dictionary = jdbcTemplate.queryForList(sql);
+        return ResponseEntity.ok(dictionary);
+    }
+
 
     @Autowired
     private CabazSemanalRepository repository;

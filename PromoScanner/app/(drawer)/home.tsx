@@ -20,6 +20,8 @@ import {
 import { VictoryBar, VictoryChart, VictoryAxis } from "victory-native";
 import { router } from "expo-router";
 import { apiFetch } from "@/lib/services/api";
+import { syncGpsLogs, logGpsAction } from "@/lib/services/gpsService";
+
 import { userInfo } from "@/lib/services/userInfoService";
 import {
   getSelectedWeek,
@@ -364,6 +366,7 @@ export default function Home() {
       };
 
       const runSilentSync = async () => {
+        await fetchOfflineDictionary();
         try {
           const syncRes = await syncPendingCollections();
           if (syncRes.success && syncRes.count && syncRes.count > 0) {
@@ -371,6 +374,7 @@ export default function Home() {
               `Auto-synchronized ${syncRes.count} pending items in the background.`,
             );
           }
+          await syncGpsLogs();
           const syncLivreRes = await syncPendingShoppingLivre();
           if (
             syncLivreRes.success &&
@@ -439,6 +443,19 @@ export default function Home() {
     }
   };
 
+  const fetchOfflineDictionary = async () => {
+    try {
+      const dictRes = await apiFetch(`/api/cabaz/offline-dictionary`);
+      if (dictRes?.ok) {
+        const dictData = await dictRes.json();
+        await AsyncStorage.setItem("offlineDictionary", JSON.stringify(dictData));
+        console.log("Offline dictionary updated. Items:", dictData.length);
+      }
+    } catch(e) {
+      console.log("Could not fetch offline dictionary on home", e);
+    }
+  };
+
   const handleSyncAndNavigate = async () => {
     if (isHomeUpdating) return;
     if (currentWeekIndex !== -1 && weeks[currentWeekIndex]) {
@@ -449,6 +466,8 @@ export default function Home() {
     }
 
     try {
+      await logGpsAction("MANUAL_SYNC");
+      await syncGpsLogs();
       const res = await syncPendingCollections();
       const resLivre = await syncPendingShoppingLivre();
 
@@ -485,6 +504,7 @@ export default function Home() {
     } catch (e) {
       console.error(e);
     }
+    await fetchOfflineDictionary();
     router.replace("/basketPage");
   };
 
@@ -498,6 +518,7 @@ export default function Home() {
     await saveSelectedBasketId(item.numeroCabaz || "");
     await saveSelectedBasketName(item.descricaoCabaz || "CABAZ SEMANAL");
     await saveSelectedCategory(null);
+    await fetchOfflineDictionary();
     router.replace("/(drawer)/listOfProducts");
   };
 
@@ -990,7 +1011,7 @@ export default function Home() {
                 }
                 handleSyncAndNavigate();
               }}
-              disabled={sortedStoreProgress.length > 0 || isHomeUpdating}
+              disabled={isHomeUpdating}
             >
               <Text style={GLOBAL_STYLES.buttonText}>DESCARREGAR</Text>
             </TouchableOpacity>

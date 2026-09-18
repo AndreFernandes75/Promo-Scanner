@@ -162,26 +162,29 @@ const styles = StyleSheet.create({
   },
 
   header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
+    flexDirection: "column",
+    justifyContent: "center",
     alignItems: "center",
     marginBottom: 16,
     paddingHorizontal: 8,
     borderBottomWidth: 1,
     borderBottomColor: "#E2E8D5",
-    paddingBottom: 12,
+    paddingBottom: 16,
+    paddingTop: 8,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 14,
   },
 
   headerTitle: {
-    color: "#253D06", // Dark green theme color
-    fontSize: 18,
-    fontWeight: "bold",
+    color: "#6B9435", 
+    fontSize: 16,
+    fontWeight: "600",
   },
 
   headerValue: {
-    color: "#000000",
-    fontSize: 22,
-    fontWeight: "bold",
+    color: "#253D06",
+    fontSize: 48,
+    fontWeight: "900",
   },
 
   row: {

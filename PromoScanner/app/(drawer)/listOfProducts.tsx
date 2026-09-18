@@ -20,6 +20,8 @@ import {
 } from "@react-navigation/native";
 import { router } from "expo-router";
 import { apiFetch } from "@/lib/services/api";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
 import {
   getSelectedWeek,
   getSelectedInsignia,
@@ -134,7 +136,18 @@ export default function ListOfProducts() {
                   const data = await res.json();
                   const rawArticles = data.content || [];
                   articles = await mergePendingWithProducts(rawArticles, week, insignia, loja, basketId);
-                  await cacheProducts(week, insignia, loja, articles);
+                                    await cacheProducts(week, insignia, loja, articles);
+                  
+                  // Fetch Offline Dictionary
+                  try {
+                      const dictRes = await apiFetch(`/api/cabaz/offline-dictionary`);
+                      if (dictRes?.ok) {
+                          const dictData = await dictRes.json();
+                          await AsyncStorage.setItem("offlineDictionary", JSON.stringify(dictData));
+                      }
+                  } catch(e) {
+                      console.log("Could not fetch offline dictionary", e);
+                  }
                 }
               } catch (e) {
                 console.log("Offline mode: Server search unavailable", e);
@@ -283,7 +296,18 @@ export default function ListOfProducts() {
           const data = await res.json();
           const rawArticles = data.content || [];
           let articles = await mergePendingWithProducts(rawArticles, week, insignia, loja, basketId);
-          await cacheProducts(week, insignia, loja, articles);
+                            await cacheProducts(week, insignia, loja, articles);
+                  
+                  // Fetch Offline Dictionary
+                  try {
+                      const dictRes = await apiFetch(`/api/cabaz/offline-dictionary`);
+                      if (dictRes?.ok) {
+                          const dictData = await dictRes.json();
+                          await AsyncStorage.setItem("offlineDictionary", JSON.stringify(dictData));
+                      }
+                  } catch(e) {
+                      console.log("Could not fetch offline dictionary", e);
+                  }
           if (category) {
             articles = articles.filter(
               (item: any) => item.descricaoDivisao === category,
