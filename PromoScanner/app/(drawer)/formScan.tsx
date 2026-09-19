@@ -411,7 +411,7 @@ export default function FormScan() {
     }
   }, [form.precoPromocao]);
 
-  const handleSubmit = async (bypassHeuristic = false) => {
+  const handleSubmit = async (bypassHeuristic = false, forcedReg = null, forcedPromo = null) => {
     if (!product) return;
 
     const week = await getSelectedWeek();
@@ -440,8 +440,8 @@ export default function FormScan() {
       confirmMsg =
         "O artigo será marcado como NÃO ENCONTRADO e removido da lista.";
     } else {
-      const rawReg = form.precoPrateleira || "";
-      const rawPromo = form.precoPromocao || "";
+      const rawReg = forcedReg !== null ? forcedReg : (form.precoPrateleira || "");
+      const rawPromo = forcedPromo !== null ? forcedPromo : (form.precoPromocao || "");
 
       if (!bypassHeuristic) {
         const checkHeuristic = (rawVal: string, valName: string) => {
@@ -468,34 +468,44 @@ export default function FormScan() {
                 {
                   text: `Corrigir para ${correctVal}€`,
                   onPress: () => {
-                     if (heur.name === "prateleira") form.setPrecoPrateleira(correctVal);
-                     else form.setPrecoPromocao(correctVal);
+                     if (heur.name === "prateleira") {
+                         form.setPrecoPrateleira(correctVal);
+                         handleSubmit(false, correctVal, forcedPromo);
+                     } else {
+                         form.setPrecoPromocao(correctVal);
+                         handleSubmit(false, forcedReg, correctVal);
+                     }
                   }
                 },
                 { 
                   text: `Manter ${heur.num}€`, 
                   style: "cancel",
-                  onPress: () => handleSubmit(true) 
+                  onPress: () => handleSubmit(true, forcedReg, forcedPromo) 
                 }
               ]
             );
           } else {
             if (window.confirm(`Inseriu ${heur.num}€. Corrigir para ${correctVal}€?`)) {
-               if (heur.name === "prateleira") form.setPrecoPrateleira(correctVal);
-               else form.setPrecoPromocao(correctVal);
+               if (heur.name === "prateleira") {
+                   form.setPrecoPrateleira(correctVal);
+                   handleSubmit(false, correctVal, forcedPromo);
+               } else {
+                   form.setPrecoPromocao(correctVal);
+                   handleSubmit(false, forcedReg, correctVal);
+               }
             } else {
-               handleSubmit(true);
+               handleSubmit(true, forcedReg, forcedPromo);
             }
           }
           return;
         }
       }
 
-      const regPrice = form.precoPrateleira
-        ? parseFloat(form.precoPrateleira.replace(",", "."))
+      const regPrice = rawReg
+        ? parseFloat(rawReg.replace(",", "."))
         : 0;
-      const parsedPromoPrice = form.precoPromocao
-        ? parseFloat(form.precoPromocao.replace(",", "."))
+      const parsedPromoPrice = rawPromo
+        ? parseFloat(rawPromo.replace(",", "."))
         : 0;
 
       const isPromoActive = isChecked || (!isNaN(parsedPromoPrice) && parsedPromoPrice > 0.01);
