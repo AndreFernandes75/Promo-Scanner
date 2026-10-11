@@ -46,7 +46,7 @@ export default function FormScan() {
   }>();
 
   const form = useFormScan();
-  const isReadOnly = !!id && fromScan !== "true";
+  const [isReadOnly, setIsReadOnly] = useState(!!id && fromScan !== "true");
   const [product, setProduct] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
@@ -123,6 +123,11 @@ export default function FormScan() {
       foundProduct.conteudoLiquido || foundProduct.quantidadeLiquida || "",
     );
     form.setUmv(foundProduct.umv || "");
+    
+    // Auto-launch price keyboard
+    setTimeout(() => {
+      form.setActivePriceField("prateleira");
+    }, 150);
   };
 
   useEffect(() => {
@@ -411,7 +416,7 @@ export default function FormScan() {
     }
   }, [form.precoPromocao]);
 
-  const handleSubmit = async (bypassHeuristic = false, forcedReg = null, forcedPromo = null) => {
+  const handleSubmit = async (bypassHeuristic: any = false, forcedReg: string | null = null, forcedPromo: string | null = null) => {
     if (!product) return;
 
     const week = await getSelectedWeek();
@@ -442,6 +447,56 @@ export default function FormScan() {
     } else {
       const rawReg = forcedReg !== null ? forcedReg : (form.precoPrateleira || "");
       const rawPromo = forcedPromo !== null ? forcedPromo : (form.precoPromocao || "");
+      
+      if (!bypassHeuristic && !naoEncontrado) {
+        let blockReg = false;
+        let blockPromo = false;
+
+        const precoRegNum = parseFloat(rawReg.replace(",", "."));
+        if (!isNaN(precoRegNum) && product.historicoReg) {
+            try {
+                let hStr = product.historicoReg;
+                const histReg = typeof hStr === "string" ? JSON.parse(hStr) : hStr;
+                if (Array.isArray(histReg) && histReg.length > 0 && !histReg.includes(precoRegNum)) {
+                    blockReg = true;
+                }
+            } catch(e) {}
+        }
+        
+        const precoPromoNum = parseFloat(rawPromo.replace(",", "."));
+        if (isChecked && !isNaN(precoPromoNum) && product.historicoPromo) {
+            try {
+                let hStr = product.historicoPromo;
+                const histPromo = typeof hStr === "string" ? JSON.parse(hStr) : hStr;
+                if (Array.isArray(histPromo) && histPromo.length > 0 && !histPromo.includes(precoPromoNum)) {
+                    blockPromo = true;
+                }
+            } catch(e) {}
+        }
+
+        if (blockReg || blockPromo) {
+           let msgParts = [];
+           if (blockReg) msgParts.push(precoRegNum + '€ (Normal)');
+           if (blockPromo) msgParts.push(precoPromoNum + '€ (Promoção)');
+           
+           const alertMsg = `Por favor verifique o preço introduzido pois não consta na lista de preços levantados nas ultimas 7 semanas! Confirmas o novo valor de: ${msgParts.join(' e ')}?`;
+           if (Platform.OS === "web") {
+              if (!window.confirm(alertMsg)) return;
+           } else {
+              Alert.alert(
+                "Atenção - Preço Suspeito!",
+                alertMsg,
+                [
+                  { text: "Corrigir", style: "cancel" },
+                  { text: "Confirmar", onPress: () => handleSubmit(true, forcedReg, forcedPromo) }
+                ]
+              );
+              return;
+           }
+        }
+      }
+
+
 
       if (!bypassHeuristic) {
         const checkHeuristic = (rawVal: string, valName: string) => {
@@ -602,65 +657,6 @@ export default function FormScan() {
           params: { id: id, scanMethod: scanMethod || "camera" }
         });
       } else {
-        try {
-          const [week, insignia, loja, category] = await Promise.all([
-            getSelectedWeek(),
-            getSelectedInsignia(),
-            getSelectedLoja(),
-            getSelectedCategory()
-          ]);
-          
-          if (week && insignia && loja) {
-            const cached = await getCachedProducts(week, insignia, loja);
-            if (cached && cached.length > 0) {
-              let activeList = [...cached];
-              if (category) {
-                activeList = activeList.filter((p: any) => p.descricaoDivisao === category);
-              }
-              
-              activeList.sort((a: any, b: any) => {
-                const descA = (a.descricaoArtigo ?? "").toLowerCase();
-                const descB = (b.descricaoArtigo ?? "").toLowerCase();
-                return descA < descB ? -1 : descA > descB ? 1 : 0;
-              });
-              
-              const currIdx = activeList.findIndex((p: any) => String(p.id) === String(product?.id));
-              let nextProduct = null;
-              
-              if (currIdx !== -1) {
-                for (let i = currIdx + 1; i < activeList.length; i++) {
-                  if (!activeList[i].recolhido && !activeList[i].naoEncontrado) {
-                    nextProduct = activeList[i];
-                    break;
-                  }
-                }
-                
-                if (!nextProduct) {
-                  for (let i = 0; i < currIdx; i++) {
-                    if (!activeList[i].recolhido && !activeList[i].naoEncontrado) {
-                      nextProduct = activeList[i];
-                      break;
-                    }
-                  }
-                }
-              } else {
-                nextProduct = activeList.find((p: any) => !p.recolhido && !p.naoEncontrado);
-              }
-              
-              if (nextProduct) {
-                router.replace({
-                  pathname: "/(drawer)/formScan",
-                  params: { id: String(nextProduct.id), fromScan: "false" }
-                });
-                setReloadToken((v) => v + 1);
-                return;
-              }
-            }
-          }
-        } catch (err) {
-          console.error("Error finding next product:", err);
-        }
-        
         router.replace("/(drawer)/listOfProducts");
       }
     };

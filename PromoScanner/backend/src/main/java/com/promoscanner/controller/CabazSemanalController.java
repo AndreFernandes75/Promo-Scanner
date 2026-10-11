@@ -176,6 +176,12 @@ public class CabazSemanalController {
         dto.setDescricaoCabaz(row[30] != null ? (String) row[30] : null);
         dto.setPesoVariavel(row[31] != null ? (Boolean) row[31] : false);
         dto.setCabazSemanalId(row[32] != null ? ((Number) row[32]).longValue() : null);
+        if (row.length > 34) {
+            dto.setHistoricoReg(row[34] != null ? (String) row[34] : null);
+        }
+        if (row.length > 35) {
+            dto.setHistoricoPromo(row[35] != null ? (String) row[35] : null);
+        }
         return dto;
     }
 

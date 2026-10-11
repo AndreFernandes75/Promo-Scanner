@@ -125,7 +125,7 @@ export default function ListOfProducts() {
             // --- CABAZ SEMANAL MODE ---
             // 1. Try to load from offline cache first
             let articles = await getCachedProducts(week, insignia, loja);
-
+            if (articles && articles.length > 0 && !articles[0].descricaoArea) { articles = null; }
             // 2. If not cached, try to fetch from server
             if (!articles) {
               try {
@@ -157,7 +157,7 @@ export default function ListOfProducts() {
               // 3. Filter by category if one is selected
               if (category) {
                 articles = articles.filter(
-                  (item: any) => item.descricaoDivisao === category || item.descricaoFamilia === category || item.descricaoCategoria === category,
+                  (item: any) => item.descricaoArea === category || item.descricaoDivisao === category || item.descricaoFamilia === category || item.descricaoCategoria === category,
                 );
               }
 
@@ -310,7 +310,7 @@ export default function ListOfProducts() {
                   }
           if (category) {
             articles = articles.filter(
-              (item: any) => item.descricaoDivisao === category,
+              (item: any) => item.descricaoArea === category || item.descricaoDivisao === category || item.descricaoFamilia === category || item.descricaoCategoria === category,
             );
           }
           articles = [...articles].sort((a: any, b: any) => {
@@ -400,21 +400,41 @@ export default function ListOfProducts() {
             />
           </View>
 
-          <TouchableOpacity
-            style={{
-              width: 50,
-              justifyContent: "center",
-              alignItems: "flex-end",
-            }}
-            disabled={isContextUpdating}
-            onPress={() => navigation.dispatch(DrawerActions.openDrawer())}
-          >
-            <Ionicons
-              name="menu"
-              size={FONT_SIZE.xxlarge}
-              color={COLORS.white}
-            />
-          </TouchableOpacity>
+          <View style={{ flexDirection: "row", alignItems: "center" }}>
+            <TouchableOpacity
+              style={{
+                width: 44,
+                height: 44,
+                justifyContent: "center",
+                alignItems: "center",
+                marginRight: 4,
+              }}
+              disabled={isContextUpdating}
+              onPress={() => router.replace("/scanProduct")}
+            >
+              <Ionicons
+                name="barcode-outline"
+                size={26}
+                color={COLORS.white}
+              />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={{
+                width: 40,
+                justifyContent: "center",
+                alignItems: "flex-end",
+              }}
+              disabled={isContextUpdating}
+              onPress={() => navigation.dispatch(DrawerActions.openDrawer())}
+            >
+              <Ionicons
+                name="menu"
+                size={FONT_SIZE.xxlarge}
+                color={COLORS.white}
+              />
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
 

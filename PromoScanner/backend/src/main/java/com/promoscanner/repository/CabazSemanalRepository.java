@@ -29,7 +29,8 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                    "       r.observacoes, r.data_recolha, r.dia_recolha, " +
                    "       COALESCE(r.recolhido, false) as recolhido, " +
                    "       c.numero_cabaz, c.descricao_cabaz, " +
-                   "       r.peso_variavel, r.cabaz_semanal_id " +
+                   "       r.peso_variavel, r.cabaz_semanal_id, " +
+                   "       phb.preco_medio_prateleira, phb.historico_reg, phb.historico_promo " +
                    "FROM cabaz_semanal c " +
                    "LEFT JOIN artigos_concorrencia ac ON c.codigo_artigo = ac.codigo_artigo " +
                    "                                 AND LOWER(TRIM(ac.insignia)) = LOWER(TRIM(:insignia)) " +
@@ -37,6 +38,8 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                    "                         AND r.user_id = :userId " +
                    "                         AND r.semana = :semana " +
                    "                         AND r.loja_insignia_id = :lojaInsigniaId " +
+                   "LEFT JOIN precos_historicos_base phb ON c.codigo_artigo = phb.codigo_artigo " +
+                   "                                 AND LOWER(TRIM(phb.insignia)) = LOWER(TRIM(:insignia)) " +
                    "WHERE c.semana = :semana " +
                    "  AND (:numeroCabaz IS NULL OR :numeroCabaz = '' OR :numeroCabaz = 'null' OR c.numero_cabaz = :numeroCabaz) " +
                    "  AND (:codigoArtigo IS NULL OR :codigoArtigo = '' OR c.codigo_artigo = :codigoArtigo) " +
@@ -53,6 +56,8 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                         "                         AND r.user_id = :userId " +
                         "                         AND r.semana = :semana " +
                         "                         AND r.loja_insignia_id = :lojaInsigniaId " +
+                   "LEFT JOIN precos_historicos_base phb ON c.codigo_artigo = phb.codigo_artigo " +
+                   "                                 AND LOWER(TRIM(phb.insignia)) = LOWER(TRIM(:insignia)) " +
                         "WHERE c.semana = :semana " +
                         "  AND (:numeroCabaz IS NULL OR :numeroCabaz = '' OR :numeroCabaz = 'null' OR c.numero_cabaz = :numeroCabaz) " +
                         "  AND (:codigoArtigo IS NULL OR :codigoArtigo = '' OR c.codigo_artigo = :codigoArtigo) " +
@@ -83,7 +88,8 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                    "       r.observacoes, r.data_recolha, r.dia_recolha, " +
                    "       COALESCE(r.recolhido, false) as recolhido, " +
                    "       c.numero_cabaz, c.descricao_cabaz, " +
-                   "       r.peso_variavel, r.cabaz_semanal_id " +
+                   "       r.peso_variavel, r.cabaz_semanal_id, " +
+                   "       phb.preco_medio_prateleira, phb.historico_reg, phb.historico_promo " +
                    "FROM cabaz_semanal c " +
                    "LEFT JOIN artigos_concorrencia ac ON c.codigo_artigo = ac.codigo_artigo " +
                    "                                 AND LOWER(TRIM(ac.insignia)) = LOWER(TRIM(:insignia)) " +
@@ -91,6 +97,8 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                    "                         AND r.user_id = :userId " +
                    "                         AND r.semana = :semana " +
                    "                         AND r.loja_insignia_id = :lojaInsigniaId " +
+                   "LEFT JOIN precos_historicos_base phb ON c.codigo_artigo = phb.codigo_artigo " +
+                   "                                 AND LOWER(TRIM(phb.insignia)) = LOWER(TRIM(:insignia)) " +
                    "WHERE c.semana = :semana " +
                    "  AND (:numeroCabaz IS NULL OR :numeroCabaz = '' OR :numeroCabaz = 'null' OR c.numero_cabaz = :numeroCabaz) " +
                    "  AND (:codigoArtigo IS NULL OR :codigoArtigo = '' OR c.codigo_artigo = :codigoArtigo) " +
@@ -101,6 +109,8 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                         "                         AND r.user_id = :userId " +
                         "                         AND r.semana = :semana " +
                         "                         AND r.loja_insignia_id = :lojaInsigniaId " +
+                   "LEFT JOIN precos_historicos_base phb ON c.codigo_artigo = phb.codigo_artigo " +
+                   "                                 AND LOWER(TRIM(phb.insignia)) = LOWER(TRIM(:insignia)) " +
                         "WHERE c.semana = :semana " +
                         "  AND (:numeroCabaz IS NULL OR :numeroCabaz = '' OR :numeroCabaz = 'null' OR c.numero_cabaz = :numeroCabaz) " +
                         "  AND (:codigoArtigo IS NULL OR :codigoArtigo = '' OR c.codigo_artigo = :codigoArtigo) " +

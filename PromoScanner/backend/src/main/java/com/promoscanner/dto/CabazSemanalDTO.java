@@ -38,6 +38,8 @@ public class CabazSemanalDTO {
     private String observacoes;
     private Boolean recolhido;
     private LocalDateTime dataRecolha;
+    private String historicoReg;
+    private String historicoPromo;
     private String diaRecolha;
     private String numeroCabaz;
     private String descricaoCabaz;
@@ -132,6 +134,10 @@ public class CabazSemanalDTO {
     public Boolean getRecolhido() { return recolhido; }
     public void setRecolhido(Boolean recolhido) { this.recolhido = recolhido; }
 
+    public String getHistoricoReg() { return historicoReg; }
+    public void setHistoricoReg(String historicoReg) { this.historicoReg = historicoReg; }
+    public String getHistoricoPromo() { return historicoPromo; }
+    public void setHistoricoPromo(String historicoPromo) { this.historicoPromo = historicoPromo; }
     public LocalDateTime getDataRecolha() { return dataRecolha; }
     public void setDataRecolha(LocalDateTime dataRecolha) { this.dataRecolha = dataRecolha; }
 

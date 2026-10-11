@@ -69,11 +69,11 @@ const getCollectionStorageKey = (item) =>
 const compactProduct = (product) => {
   const fields = [
     "id", "semana", "codigoArtigo", "descricaoArtigo",
-    "descricaoArtigoConcorrente", "descricaoDivisao", "quantidadeLiquida",
+    "descricaoArtigoConcorrente", "descricaoArea", "descricaoDivisao", "descricaoFamilia", "descricaoCategoria", "quantidadeLiquida",
     "umv", "tipoMarca", "insignia", "loja", "precoRegular",
     "precoPromocao", "temPromocao", "ean", "conteudoLiquido",
     "observacoes", "recolhido", "dataRecolha", "diaRecolha",
-    "pesoVariavel", "cabazSemanalId", "numeroCabaz", "descricaoCabaz"
+    "pesoVariavel", "cabazSemanalId", "numeroCabaz", "descricaoCabaz", "historicoReg", "historicoPromo"
   ];
   return Object.fromEntries(
     fields

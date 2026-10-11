@@ -73,7 +73,7 @@ export default function ScanOptions() {
             router.replace("/(drawer)/categoriesPage");
           }}
         >
-          <Text style={GLOBAL_STYLES.buttonText}>DIVISÕES</Text>
+          <Text style={GLOBAL_STYLES.buttonText}>ESTRUTURA MERCADOLÓGICA</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[GLOBAL_STYLES.button, { marginTop: 70 }]}
