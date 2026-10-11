@@ -8,6 +8,10 @@ import com.promoscanner.repository.CabazRecolhaRepository;
 import com.promoscanner.model.LojaInsignia;
 import com.promoscanner.repository.LojaInsigniaRepository;
 import com.promoscanner.repository.UserRepository;
+import com.promoscanner.model.ArtigosEan;
+import com.promoscanner.model.ArtigoCriadoApp;
+import com.promoscanner.repository.ArtigosEanRepository;
+import com.promoscanner.repository.ArtigoCriadoAppRepository;
 import com.promoscanner.dto.CabazSemanalDTO;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -73,6 +77,12 @@ public class CabazSemanalController {
 
     @Autowired
     private EanMappingService eanMappingService;
+
+    @Autowired
+    private ArtigosEanRepository artigosEanRepository;
+
+    @Autowired
+    private ArtigoCriadoAppRepository artigoCriadoAppRepository;
 
     @GetMapping("/export-excel")
     public ResponseEntity<InputStreamResource> exportExcel(@RequestParam(value = "semana", required = false) String semana) {
@@ -333,10 +343,82 @@ public class CabazSemanalController {
             if (item.getId() != null && item.getId() > 0) {
                 master = repository.findById(item.getId()).orElse(null);
             }
-            if (master == null) {
-                List<CabazSemanal> list = repository.findBySemanaAndCodigoArtigo(item.getSemana(), item.getCodigoArtigo());
-                if (!list.isEmpty()) {
-                    master = list.get(0);
+            if (master == null && item.getSemana() != null) {
+                String lookupCode = item.getCodigoArtigo();
+                if (lookupCode == null || lookupCode.trim().isEmpty()) {
+                    lookupCode = item.getEan();
+                }
+                if (lookupCode != null && !lookupCode.trim().isEmpty()) {
+                    List<CabazSemanal> list = repository.findBySemanaAndCodigoArtigo(item.getSemana(), lookupCode);
+                    if (!list.isEmpty()) {
+                        master = list.get(0);
+                    }
+                }
+            }
+
+            // Se ainda não existir master e for artigo criado via app (ou id < 0)
+            if (master == null && item.getSemana() != null && (item.getId() == null || item.getId() < 0 || "ADICIONADO MANUALMENTE".equalsIgnoreCase(item.getDescricaoSubCategoria()))) {
+                String articleCode = (item.getCodigoArtigo() != null && !item.getCodigoArtigo().trim().isEmpty())
+                        ? item.getCodigoArtigo().trim()
+                        : ((item.getEan() != null && !item.getEan().trim().isEmpty()) ? item.getEan().trim() : ("ART_" + System.currentTimeMillis()));
+
+                String articleDesc = (item.getDescricaoArtigo() != null && !item.getDescricaoArtigo().trim().isEmpty())
+                        ? item.getDescricaoArtigo()
+                        : "ARTIGO NOVO " + articleCode;
+
+                CabazSemanal newMaster = new CabazSemanal();
+                newMaster.setSemana(item.getSemana());
+                newMaster.setCodigoArtigo(articleCode);
+                newMaster.setDescricaoArtigo(articleDesc);
+                newMaster.setNumeroCabaz(item.getNumeroCabaz() != null && !item.getNumeroCabaz().isEmpty() ? item.getNumeroCabaz() : "1");
+                newMaster.setDescricaoCabaz(item.getDescricaoCabaz() != null && !item.getDescricaoCabaz().isEmpty() ? item.getDescricaoCabaz() : "CABAZ SEMANAL");
+                newMaster.setDescricaoArea(item.getDescricaoArea() != null ? item.getDescricaoArea() : "PERECIVEIS ESPECIALIZADOS");
+                newMaster.setDescricaoCategoria(item.getDescricaoCategoria() != null ? item.getDescricaoCategoria() : "OUTROS");
+                newMaster.setDescricaoDivisao(item.getDescricaoDivisao() != null ? item.getDescricaoDivisao() : "OUTROS");
+                newMaster.setDescricaoSubCategoria("CRIADO_APP");
+                newMaster.setTipoMarca(item.getTipoMarca());
+                newMaster.setUmv(item.getUmv());
+                newMaster.setQuantidadeLiquida(item.getQuantidadeLiquida() != null ? item.getQuantidadeLiquida() : item.getConteudoLiquido());
+                
+                master = repository.save(newMaster);
+
+                // Associar em artigos_ean se houver EAN
+                String eanVal = item.getEan();
+                if (eanVal != null && !eanVal.trim().isEmpty()) {
+                    String insigniaVal = (item.getInsignia() != null && !item.getInsignia().trim().isEmpty()) ? item.getInsignia().trim() : "Geral";
+                    Optional<ArtigosEan> existingEan = artigosEanRepository.findByCodigoArtigoAndEanAndInsignia(articleCode, eanVal, insigniaVal);
+                    if (!existingEan.isPresent()) {
+                        ArtigosEan ae = new ArtigosEan();
+                        ae.setCodigoArtigo(articleCode);
+                        ae.setEan(eanVal);
+                        ae.setInsignia(insigniaVal);
+                        artigosEanRepository.save(ae);
+                    }
+                }
+
+                // Registar na tabela de auditoria e validação: artigos_criados_app
+                try {
+                    ArtigoCriadoApp audit = new ArtigoCriadoApp();
+                    audit.setUser(user);
+                    audit.setUsername(user.getUsername());
+                    audit.setEan(eanVal);
+                    audit.setCodigoArtigo(articleCode);
+                    audit.setDescricaoArtigo(articleDesc);
+                    audit.setSemana(item.getSemana());
+                    audit.setInsignia(item.getInsignia());
+                    audit.setLoja(item.getLoja());
+                    audit.setTipoMarca(item.getTipoMarca());
+                    audit.setConteudoLiquido(item.getConteudoLiquido());
+                    audit.setUmv(item.getUmv());
+                    audit.setPrecoRegular(item.getPrecoRegular());
+                    audit.setPrecoPromocao(item.getPrecoPromocao());
+                    audit.setTemPromocao(item.getTemPromocao());
+                    audit.setSemEtiqueta(item.getSemEtiqueta());
+                    audit.setValidado(false);
+                    audit.setDataCriacao(LocalDateTime.now());
+                    artigoCriadoAppRepository.save(audit);
+                } catch (Exception exAudit) {
+                    System.err.println("Erro ao registar auditoria artigo criado app: " + exAudit.getMessage());
                 }
             }
 
@@ -351,8 +433,11 @@ public class CabazSemanalController {
 
                 CabazRecolha recolha = saveOrUpdateRecolhaAtomic(user, master.getSemana(), lojaInsignia.getId(), master.getId(), item, master);
 
+                item.setId(master.getId());
+                item.setCodigoArtigo(master.getCodigoArtigo());
                 item.setRecolhido(true);
                 item.setPesoVariavel(recolha.getPesoVariavel());
+                item.setSemEtiqueta(recolha.getSemEtiqueta());
                 item.setCabazSemanalId(recolha.getCabazSemanalId());
                 result.add(item);
             }

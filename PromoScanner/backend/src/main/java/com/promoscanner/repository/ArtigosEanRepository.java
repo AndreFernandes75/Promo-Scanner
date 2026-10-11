@@ -10,4 +10,5 @@ import java.util.Optional;
 public interface ArtigosEanRepository extends JpaRepository<ArtigosEan, Long> {
     Optional<ArtigosEan> findFirstByEan(String ean);
     Optional<ArtigosEan> findFirstByCodigoArtigo(String codigoArtigo);
+    Optional<ArtigosEan> findByCodigoArtigoAndEanAndInsignia(String codigoArtigo, String ean, String insignia);
 }

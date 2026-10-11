@@ -370,6 +370,7 @@ export default function NewProduct() {
         insignia: insignia,
         loja: loja,
         descricaoArtigo: form.nomeProduto,
+        codigoArtigo: form.codigoEan,
         ean: form.codigoEan,
         precoRegular: regPrice > 0 ? regPrice : null,
         precoPromocao: isChecked && promoPrice > 0 ? promoPrice : null,
