@@ -116,4 +116,10 @@ public class CabazRecolha {
 
     public Long getCabazSemanalId() { return cabazSemanalId; }
     public void setCabazSemanalId(Long cabazSemanalId) { this.cabazSemanalId = cabazSemanalId; }
+
+    @Column(name = "sem_etiqueta")
+    private Boolean semEtiqueta = false;
+
+    public Boolean getSemEtiqueta() { return semEtiqueta; }
+    public void setSemEtiqueta(Boolean semEtiqueta) { this.semEtiqueta = semEtiqueta; }
 }

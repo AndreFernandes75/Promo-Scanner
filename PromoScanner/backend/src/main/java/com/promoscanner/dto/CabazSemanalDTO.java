@@ -158,4 +158,9 @@ public class CabazSemanalDTO {
 
     public Long getCabazSemanalId() { return cabazSemanalId; }
     public void setCabazSemanalId(Long cabazSemanalId) { this.cabazSemanalId = cabazSemanalId; }
+
+    private Boolean semEtiqueta;
+
+    public Boolean getSemEtiqueta() { return semEtiqueta; }
+    public void setSemEtiqueta(Boolean semEtiqueta) { this.semEtiqueta = semEtiqueta; }
 }

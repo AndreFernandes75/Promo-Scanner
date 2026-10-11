@@ -30,7 +30,8 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                    "       COALESCE(r.recolhido, false) as recolhido, " +
                    "       c.numero_cabaz, c.descricao_cabaz, " +
                    "       r.peso_variavel, r.cabaz_semanal_id, " +
-                   "       phb.preco_medio_prateleira, phb.historico_reg, phb.historico_promo " +
+                   "       phb.preco_medio_prateleira, phb.historico_reg, phb.historico_promo, " +
+                   "       r.sem_etiqueta " +
                    "FROM cabaz_semanal c " +
                    "LEFT JOIN artigos_concorrencia ac ON c.codigo_artigo = ac.codigo_artigo " +
                    "                                 AND LOWER(TRIM(ac.insignia)) = LOWER(TRIM(:insignia)) " +
@@ -89,7 +90,8 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                    "       COALESCE(r.recolhido, false) as recolhido, " +
                    "       c.numero_cabaz, c.descricao_cabaz, " +
                    "       r.peso_variavel, r.cabaz_semanal_id, " +
-                   "       phb.preco_medio_prateleira, phb.historico_reg, phb.historico_promo " +
+                   "       phb.preco_medio_prateleira, phb.historico_reg, phb.historico_promo, " +
+                   "       r.sem_etiqueta " +
                    "FROM cabaz_semanal c " +
                    "LEFT JOIN artigos_concorrencia ac ON c.codigo_artigo = ac.codigo_artigo " +
                    "                                 AND LOWER(TRIM(ac.insignia)) = LOWER(TRIM(:insignia)) " +

@@ -52,6 +52,7 @@ export default function FormScan() {
 
   const [isChecked, setIsChecked] = useState(false);
   const [naoEncontrado, setNaoEncontrado] = useState(false);
+  const [semEtiqueta, setSemEtiqueta] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [tipoMarcaDropdownOpen, setTipoMarcaDropdownOpen] = useState(false);
   const [umvDropdownOpen, setUmvDropdownOpen] = useState(false);
@@ -123,11 +124,14 @@ export default function FormScan() {
       foundProduct.conteudoLiquido || foundProduct.quantidadeLiquida || "",
     );
     form.setUmv(foundProduct.umv || "");
+    setSemEtiqueta(!!foundProduct.semEtiqueta);
     
-    // Auto-launch price keyboard
-    setTimeout(() => {
-      form.setActivePriceField("prateleira");
-    }, 150);
+    // Auto-launch price keyboard only if not marked semEtiqueta
+    if (!foundProduct.semEtiqueta) {
+      setTimeout(() => {
+        form.setActivePriceField("prateleira");
+      }, 150);
+    }
   };
 
   useEffect(() => {
@@ -153,6 +157,7 @@ export default function FormScan() {
       form.setActivePriceField(null);
       setIsChecked(false);
       setNaoEncontrado(false);
+      setSemEtiqueta(false);
       setPesoVariavel(false);
 
       if (!id && !ean) {
@@ -268,6 +273,7 @@ export default function FormScan() {
           );
           setIsChecked(foundProduct.temPromocao || false);
           setNaoEncontrado(foundProduct.naoEncontrado || false);
+          setSemEtiqueta(foundProduct.semEtiqueta || false);
           setPesoVariavel(foundProduct.pesoVariavel || false);
           form.setObservacoes(foundProduct.observacoes || "");
                 } else {
@@ -444,6 +450,28 @@ export default function FormScan() {
       };
       confirmMsg =
         "O artigo será marcado como NÃO ENCONTRADO e removido da lista.";
+    } else if (semEtiqueta) {
+      updatedProduct = {
+        ...product,
+        recolhido: true,
+        dataRecolha: new Date().toISOString(),
+        semEtiqueta: true,
+        naoEncontrado: false,
+        precoRegular: null,
+        precoPromocao: null,
+        temPromocao: false,
+        observacoes: form.observacoes,
+        tipoMarca: form.tipoMarca || product.tipoMarca,
+        conteudoLiquido: form.conteudoLiquido || product.quantidadeLiquida,
+        umv: form.umv || product.umv,
+        pesoVariavel: pesoVariavel,
+        cabazSemanalId: product.id,
+        semana: week || product.semana,
+        insignia: insignia || product.insignia,
+        loja: loja || product.loja,
+        numeroCabaz: basketId || product.numeroCabaz,
+      };
+      confirmMsg = "O artigo será marcado como SEM ETIQUETA.";
     } else {
       const rawReg = forcedReg !== null ? forcedReg : (form.precoPrateleira || "");
       const rawPromo = forcedPromo !== null ? forcedPromo : (form.precoPromocao || "");
@@ -621,6 +649,7 @@ export default function FormScan() {
         recolhido: true,
         dataRecolha: new Date().toISOString(),
         naoEncontrado: false,
+        semEtiqueta: false,
         semana: week || product.semana,
         insignia: insignia || product.insignia,
         loja: loja || product.loja,
@@ -874,14 +903,15 @@ export default function FormScan() {
           </TouchableOpacity>
         </View>
 
-        {/* Checkboxes Row: NÃO DISP | PESO VAR | PROMOÇÃO */}
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 15, paddingHorizontal: 4 }}>
+        {/* Checkboxes Row: NÃO DISP | SEM ETIQ | PESO VAR | PROMOÇÃO */}
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 15, paddingHorizontal: 2 }}>
           {/* 1. Não Disponível */}
           <TouchableOpacity
             onPress={() => {
               const val = !naoEncontrado;
               setNaoEncontrado(val);
               if (val) {
+                setSemEtiqueta(false);
                 Alert.alert(
                   "Atenção",
                   "O artigo será marcado como não encontrado e removido da lista de levantamentos, sem enviar preços.",
@@ -895,6 +925,7 @@ export default function FormScan() {
               onValueChange={(val) => {
                 setNaoEncontrado(val);
                 if (val) {
+                  setSemEtiqueta(false);
                   Alert.alert(
                     "Atenção",
                     "O artigo será marcado como não encontrado e removido da lista de levantamentos, sem enviar preços.",
@@ -902,14 +933,51 @@ export default function FormScan() {
                 }
               }}
               color={naoEncontrado ? "#D9534F" : undefined}
-              style={{ width: 18, height: 18 }}
+              style={{ width: 17, height: 17 }}
             />
-            <Text style={{ marginLeft: 6, fontSize: 13, fontWeight: "600", color: naoEncontrado ? "#D9534F" : COLORS.black }}>
+            <Text style={{ marginLeft: 4, fontSize: 11, fontWeight: "600", color: naoEncontrado ? "#D9534F" : COLORS.black }}>
               NÃO DISP.
             </Text>
           </TouchableOpacity>
 
-          {/* 2. Peso Variável */}
+          {/* 2. Sem Etiqueta */}
+          <TouchableOpacity
+            disabled={isReadOnly}
+            onPress={() => {
+              const val = !semEtiqueta;
+              setSemEtiqueta(val);
+              if (val) {
+                setNaoEncontrado(false);
+                form.setPrecoPrateleira("");
+                form.setPrecoPromocao("");
+                setIsChecked(false);
+                form.setActivePriceField(null);
+              }
+            }}
+            style={{ flexDirection: "row", alignItems: "center" }}
+          >
+            <Checkbox
+              disabled={isReadOnly}
+              value={semEtiqueta}
+              onValueChange={(val) => {
+                setSemEtiqueta(val);
+                if (val) {
+                  setNaoEncontrado(false);
+                  form.setPrecoPrateleira("");
+                  form.setPrecoPromocao("");
+                  setIsChecked(false);
+                  form.setActivePriceField(null);
+                }
+              }}
+              color={semEtiqueta ? "#F0AD4E" : undefined}
+              style={{ width: 17, height: 17 }}
+            />
+            <Text style={{ marginLeft: 4, fontSize: 11, fontWeight: "600", color: semEtiqueta ? "#B78103" : COLORS.black }}>
+              SEM ETIQ.
+            </Text>
+          </TouchableOpacity>
+
+          {/* 3. Peso Variável */}
           <TouchableOpacity
             disabled={isReadOnly}
             onPress={() => {
@@ -939,34 +1007,34 @@ export default function FormScan() {
                 }
               }}
               color={pesoVariavel ? COLORS.secondary : undefined}
-              style={{ width: 18, height: 18 }}
+              style={{ width: 17, height: 17 }}
             />
-            <Text style={{ marginLeft: 6, fontSize: 13, fontWeight: "600", color: COLORS.black }}>
+            <Text style={{ marginLeft: 4, fontSize: 11, fontWeight: "600", color: COLORS.black }}>
               {`PESO VAR.${form.umv ? ' (' + form.umv + ')' : ''}`}
             </Text>
           </TouchableOpacity>
 
-          {/* 3. Em Promoção */}
+          {/* 4. Em Promoção */}
           <TouchableOpacity
-            disabled={isReadOnly}
-            onPress={() => handleCheckboxChange(!isChecked)}
+            disabled={isReadOnly || semEtiqueta}
+            onPress={() => !semEtiqueta && handleCheckboxChange(!isChecked)}
             style={{ flexDirection: "row", alignItems: "center" }}
           >
             <Checkbox
-              disabled={isReadOnly}
+              disabled={isReadOnly || semEtiqueta}
               value={isChecked}
-              onValueChange={handleCheckboxChange}
+              onValueChange={(val) => !semEtiqueta && handleCheckboxChange(val)}
               color={isChecked ? COLORS.secondary : undefined}
-              style={{ width: 18, height: 18 }}
+              style={{ width: 17, height: 17 }}
             />
-            <Text style={{ marginLeft: 6, fontSize: 13, fontWeight: "600", color: COLORS.black }}>
+            <Text style={{ marginLeft: 4, fontSize: 11, fontWeight: "600", color: semEtiqueta ? COLORS.gray : COLORS.black }}>
               PROMOÇÃO
             </Text>
           </TouchableOpacity>
         </View>
 
         {/* Prices Row: PREÇO NORMAL | PREÇO PROMOÇÃO */}
-        {!naoEncontrado && (
+        {!naoEncontrado && !semEtiqueta && (
           <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 15 }}>
             <View style={{ width: showPromoField ? "48%" : "100%" }}>
               <Text style={{ color: COLORS.black, fontSize: 12, fontWeight: "600", marginBottom: 5 }}>
@@ -1220,8 +1288,25 @@ export default function FormScan() {
           </View>
         )}
 
+        {semEtiqueta && (
+          <View
+            style={{
+              backgroundColor: "#FFF8E1",
+              padding: 10,
+              borderRadius: 8,
+              marginTop: 15,
+              borderWidth: 1,
+              borderColor: "#FFE082",
+            }}
+          >
+            <Text style={{ color: "#B78103", fontSize: 12, fontWeight: "600" }}>
+              🏷️ Este artigo será marcado como SEM ETIQUETA (sem preço na prateleira).
+            </Text>
+          </View>
+        )}
+
         {/* Submit Button */}
-        {(!isReadOnly || naoEncontrado) && (
+        {(!isReadOnly || naoEncontrado || semEtiqueta) && (
         <TouchableOpacity
           style={[
             GLOBAL_STYLES.button,

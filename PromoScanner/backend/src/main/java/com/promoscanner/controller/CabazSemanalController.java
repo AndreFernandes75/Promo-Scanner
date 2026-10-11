@@ -182,6 +182,9 @@ public class CabazSemanalController {
         if (row.length > 35) {
             dto.setHistoricoPromo(row[35] != null ? (String) row[35] : null);
         }
+        if (row.length > 36) {
+            dto.setSemEtiqueta(row[36] != null ? (Boolean) row[36] : false);
+        }
         return dto;
     }
 
@@ -272,6 +275,7 @@ public class CabazSemanalController {
             if (item.getPrecoPromocao() != null) recolha.setPrecoPromocao(item.getPrecoPromocao());
             if (item.getTemPromocao() != null) recolha.setTemPromocao(item.getTemPromocao());
             if (item.getPesoVariavel() != null) recolha.setPesoVariavel(item.getPesoVariavel());
+            if (item.getSemEtiqueta() != null) recolha.setSemEtiqueta(item.getSemEtiqueta());
 
             if (item.getTipoMarca() != null && !item.getTipoMarca().trim().isEmpty()) {
                 recolha.setTipoMarca(item.getTipoMarca());
@@ -547,6 +551,7 @@ public class CabazSemanalController {
         updated.setId(id);
         updated.setRecolhido(true);
         updated.setPesoVariavel(saved.getPesoVariavel());
+        updated.setSemEtiqueta(saved.getSemEtiqueta());
         updated.setCabazSemanalId(saved.getCabazSemanalId());
         updated.setDataRecolha(saved.getDataRecolha());
         updated.setDiaRecolha(saved.getDiaRecolha());
