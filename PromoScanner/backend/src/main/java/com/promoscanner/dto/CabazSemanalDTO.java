@@ -163,4 +163,13 @@ public class CabazSemanalDTO {
 
     public Boolean getSemEtiqueta() { return semEtiqueta; }
     public void setSemEtiqueta(Boolean semEtiqueta) { this.semEtiqueta = semEtiqueta; }
+
+    private BigDecimal precoConvertido;
+    private BigDecimal precoPromoConvertido;
+
+    public BigDecimal getPrecoConvertido() { return precoConvertido; }
+    public void setPrecoConvertido(BigDecimal precoConvertido) { this.precoConvertido = precoConvertido; }
+
+    public BigDecimal getPrecoPromoConvertido() { return precoPromoConvertido; }
+    public void setPrecoPromoConvertido(BigDecimal precoPromoConvertido) { this.precoPromoConvertido = precoPromoConvertido; }
 }

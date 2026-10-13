@@ -1,0 +1,1 @@
+docker exec -i postgres_pingodoce psql -U postgres -d pingodoce -c "SELECT descricao_area, descricao_divisao, descricao_familia, descricao_categoria FROM cabaz_semanal WHERE descricao_cabaz LIKE 'PARAFARM%' LIMIT 1;"

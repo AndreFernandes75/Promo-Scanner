@@ -1,0 +1,1 @@
+SELECT * FROM artigos_ean WHERE ean = '5601151961315';

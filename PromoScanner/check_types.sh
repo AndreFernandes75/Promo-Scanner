@@ -1,0 +1,1 @@
+docker exec -i postgres_pingodoce psql -U postgres -d pingodoce -c "SELECT codigo_artigo FROM cabaz_semanal WHERE codigo_artigo LIKE '%651101%'; SELECT codigo_artigo FROM precos_historicos_base WHERE codigo_artigo LIKE '%651101%';"

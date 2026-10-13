@@ -1,0 +1,322 @@
+﻿import { COLORS, FONT_SIZE, GLOBAL_STYLES } from "@/styles/styles";
+import { Ionicons } from "@expo/vector-icons";
+import React, { useState, useCallback } from "react";
+import { useSafeAreaInsets, SafeAreaView } from "react-native-safe-area-context";
+import {
+  TouchableOpacity,
+  View,
+  Image,
+  Text,
+  FlatList,
+  ActivityIndicator,
+} from "react-native";
+import {
+  DrawerActions,
+  useNavigation,
+  useFocusEffect,
+} from "@react-navigation/native";
+import { router } from "expo-router";
+import { apiFetch } from "@/lib/services/api";
+import {
+  getSelectedWeek,
+  getSelectedInsignia,
+  getSelectedLoja,
+  saveSelectedCategory,
+} from "@/lib/storage/selectionService";
+import { cacheProducts, getCachedProducts } from "@/lib/storage/offlineService";
+
+export default function CategoriesPage() {
+  const navigation = useNavigation();
+  
+  const [selectedArea, setSelectedArea] = useState<string | null>(null);
+  const [selectedDivision, setSelectedDivision] = useState<string | null>(null);
+  const [articles, setArticles] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useFocusEffect(
+    useCallback(() => {
+      const fetchCategories = async () => {
+        try {
+          const [week, insignia, loja] = await Promise.all([
+            getSelectedWeek(),
+            getSelectedInsignia(),
+            getSelectedLoja()
+          ]);
+
+          if (!week || !insignia || !loja) {
+            setLoading(false);
+            return;
+          }
+
+          // 1. Try to load from local cache first
+          let cached = await getCachedProducts(week, insignia, loja);
+          if (cached && cached.length > 0 && !cached[0].descricaoArea) { cached = null; }
+          if (cached) {
+            setArticles(cached);
+            // removed setCategories
+            setLoading(false);
+          }
+
+          // 2. Fetch fresh list from server if not cached
+          if (!cached || cached.length === 0) {
+            try {
+              const res = await apiFetch(
+                `/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&size=2000`,
+              );
+              if (res.ok) {
+                const data = await res.json();
+                const freshArticles = data.content || [];
+                await cacheProducts(week, insignia, loja, freshArticles);
+                setArticles(freshArticles);
+                // removed setCategories
+              }
+            } catch (apiErr) {
+              console.log(
+                "Background categories sync error (possibly offline):",
+                apiErr,
+              );
+            }
+          }
+        } catch (e) {
+          console.error("Error loading categories:", e);
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      fetchCategories();
+    }, []),
+  );
+
+  const handleCategorySelect = async (item: string) => {
+    if (!selectedDivision) {
+      setSelectedDivision(item);
+    } else {
+      await saveSelectedCategory(item);
+      router.replace("/(drawer)/listOfProducts");
+    }
+  };
+
+  const isCategoryCompleted = (categoryName: string) => {
+    const catProducts = articles.filter(
+      (p) => p.descricaoDivisao === categoryName,
+    );
+    if (catProducts.length === 0) return false;
+    return catProducts.every((p) => p.recolhido);
+  };
+
+  return (
+    <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: COLORS.white }}>
+      <View
+        style={{
+          backgroundColor: COLORS.primary,
+          paddingTop: 10,
+        }}
+      >
+        <View style={GLOBAL_STYLES.navbar}>
+          <TouchableOpacity
+            style={GLOBAL_STYLES.menuIcon}
+            onPress={() => {
+              if (selectedDivision) {
+                setSelectedDivision(null);
+              } else {
+                router.replace("/(drawer)/scanOptions");
+              }
+            }}
+          >
+            <Ionicons
+              name="arrow-back"
+              size={FONT_SIZE.xxlarge}
+              color={COLORS.white}
+            />
+          </TouchableOpacity>
+
+          <View style={GLOBAL_STYLES.logoNavbarContainer}>
+            <Image
+              source={require("@/assets/images/promo_scanner.png")}
+              style={GLOBAL_STYLES.logoNavbar}
+            />
+          </View>
+
+          <TouchableOpacity
+            style={{
+              width: 50,
+              justifyContent: "center",
+              alignItems: "flex-end",
+            }}
+            onPress={() => navigation.dispatch(DrawerActions.openDrawer())}
+          >
+            <Ionicons
+              name="menu"
+              size={FONT_SIZE.xxlarge}
+              color={COLORS.white}
+            />
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      <View style={GLOBAL_STYLES.viewTitleListOfProducts}>
+        <Text style={GLOBAL_STYLES.textTitleListOfProducts}>
+          {selectedDivision 
+            ? "CATEGORIA" 
+            : selectedArea 
+            ? "DIVIS�O" 
+            : "SELECIONE UMA �REA"}
+        </Text>
+      </View>
+
+      {loading ? (
+        <View
+          style={{ flex: 1, justifyContent: "center", alignItems: "center" }}
+        >
+          <ActivityIndicator size="large" color={COLORS.primary} />
+        </View>
+      ) : (() => {
+        let listData = [];
+        if (!selectedArea) {
+          listData = Array.from(new Set(articles.map(p => p.descricaoArea).filter(Boolean)));
+        } else if (!selectedDivision) {
+          listData = ["__MOSTRAR_TODOS__", ...Array.from(new Set(articles.filter(p => p.descricaoArea === selectedArea).map(p => p.descricaoDivisao).filter(Boolean)))];
+        } else {
+          listData = ["__MOSTRAR_TODOS__", ...Array.from(new Set(articles.filter(p => p.descricaoDivisao === selectedDivision).map(p => p.descricaoCategoria).filter(Boolean)))];
+        }
+
+        return (
+          <FlatList
+            data={listData}
+            keyExtractor={(item, index) => index.toString()}
+            contentContainerStyle={{ padding: 16 }}
+            style={{ flex: 1 }}
+            renderItem={({ item }) => {
+              if (item === "__MOSTRAR_TODOS__") {
+                const currentSelection = selectedDivision || selectedArea;
+                const catProducts = articles.filter(p => 
+                  selectedDivision ? p.descricaoDivisao === selectedDivision : p.descricaoArea === selectedArea
+                );
+                const total = catProducts.length;
+                const collected = catProducts.filter((p) => p.recolhido).length;
+                const completed = total > 0 && collected === total;
+
+                return (
+                  <TouchableOpacity
+                    style={[
+                      GLOBAL_STYLES.card2,
+                      {
+                        flexDirection: "row",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        paddingHorizontal: 20,
+                        height: "auto",
+                        minHeight: 70,
+                        paddingVertical: 12,
+                        marginBottom: 12,
+                        backgroundColor: completed ? "rgba(139, 196, 63, 0.1)" : COLORS.primary,
+                        borderColor: completed ? COLORS.primary : COLORS.primary,
+                        borderWidth: 1,
+                      },
+                    ]}
+                    onPress={async () => {
+                      await saveSelectedCategory(currentSelection!);
+                      router.replace("/(drawer)/listOfProducts");
+                    }}
+                    disabled={false}
+                  >
+                    <View style={{ flex: 1, flexDirection: "row", alignItems: "center" }}>
+                      <Ionicons
+                        name="list"
+                        size={24}
+                        color={completed ? COLORS.primary : COLORS.white}
+                        style={{ marginRight: 14 }}
+                      />
+                      <View style={{ flex: 1 }}>
+                        <Text
+                          style={{
+                            color: completed ? COLORS.primary : COLORS.white,
+                            fontSize: 16,
+                            fontWeight: "700",
+                          }}
+                          numberOfLines={2}
+                        >
+                          Mostrar todos os artigos ({currentSelection})
+                        </Text>
+                        <Text
+                          style={{
+                            fontSize: 12,
+                            color: completed ? COLORS.primary : COLORS.white,
+                            marginTop: 4,
+                            fontWeight: "600",
+                          }}
+                        >
+                          {collected} / {total} Recolhidos
+                        </Text>
+                      </View>
+                    </View>
+                  </TouchableOpacity>
+                );
+              }
+
+              const catProducts = articles.filter(p => {
+                if (!selectedArea) return p.descricaoArea === item;
+                if (!selectedDivision) return p.descricaoDivisao === item;
+                return p.descricaoCategoria === item;
+              });
+
+              const total = catProducts.length;
+              const collected = catProducts.filter((p) => p.recolhido).length;
+              const completed = total > 0 && collected === total;
+
+              return (
+                <TouchableOpacity
+                  style={[
+                    GLOBAL_STYLES.card2,
+                    {
+                      flexDirection: "row",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      paddingHorizontal: 20,
+                      height: "auto",
+                      minHeight: 70,
+                      paddingVertical: 12,
+                      marginBottom: 12,
+                      backgroundColor: completed ? "rgba(139, 196, 63, 0.1)" : COLORS.white,
+                      borderColor: completed ? COLORS.primary : "#EEE",
+                      borderWidth: 1,
+                    },
+                  ]}
+                  onPress={() => handleCategorySelect(item)}
+                  disabled={false}
+                >
+                  <View style={{ flex: 1, flexDirection: "row", alignItems: "center" }}>
+                    <Ionicons
+                      name={completed ? "folder" : "folder-open-outline"}
+                      size={24}
+                      color={completed ? COLORS.primary : COLORS.gray}
+                      style={{ marginRight: 14 }}
+                    />
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={{
+                          color: completed ? COLORS.primary : COLORS.black,
+                          fontSize: FONT_SIZE.large,
+                          fontWeight: "600",
+                        }}
+                      >
+                        {item}
+                      </Text>
+                    </View>
+                    <View>
+                      <Text style={{ color: COLORS.gray }}>
+                        {collected}/{total}
+                      </Text>
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              );
+            }}
+          />
+        );
+      })()}
+
+    </SafeAreaView>
+  );
+}

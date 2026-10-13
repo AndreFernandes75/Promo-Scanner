@@ -122,4 +122,16 @@ public class CabazRecolha {
 
     public Boolean getSemEtiqueta() { return semEtiqueta; }
     public void setSemEtiqueta(Boolean semEtiqueta) { this.semEtiqueta = semEtiqueta; }
+
+    @Column(name = "preco_convertido")
+    private BigDecimal precoConvertido;
+
+    @Column(name = "preco_promo_convertido")
+    private BigDecimal precoPromoConvertido;
+
+    public BigDecimal getPrecoConvertido() { return precoConvertido; }
+    public void setPrecoConvertido(BigDecimal precoConvertido) { this.precoConvertido = precoConvertido; }
+
+    public BigDecimal getPrecoPromoConvertido() { return precoPromoConvertido; }
+    public void setPrecoPromoConvertido(BigDecimal precoPromoConvertido) { this.precoPromoConvertido = precoPromoConvertido; }
 }

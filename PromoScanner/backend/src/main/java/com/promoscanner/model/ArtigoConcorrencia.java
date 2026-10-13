@@ -39,4 +39,16 @@ public class ArtigoConcorrencia {
 
     public String getQuantidadeLiquida() { return quantidadeLiquida; }
     public void setQuantidadeLiquida(String quantidadeLiquida) { this.quantidadeLiquida = quantidadeLiquida; }
+
+    @Column(name = "quantidade_liquida_pd")
+    private String quantidadeLiquidaPd;
+
+    @Column(name = "fator_conversao")
+    private java.math.BigDecimal fatorConversao;
+
+    public String getQuantidadeLiquidaPd() { return quantidadeLiquidaPd; }
+    public void setQuantidadeLiquidaPd(String quantidadeLiquidaPd) { this.quantidadeLiquidaPd = quantidadeLiquidaPd; }
+
+    public java.math.BigDecimal getFatorConversao() { return fatorConversao; }
+    public void setFatorConversao(java.math.BigDecimal fatorConversao) { this.fatorConversao = fatorConversao; }
 }
