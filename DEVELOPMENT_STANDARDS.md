@@ -131,3 +131,10 @@ Sempre que uma nova funcionalidade envolver campos de produto ou recolha:
 - [ ] **6. Exportação Excel**: Atualizar índices e colunas em `ExcelExportService.java`.
 - [ ] **7. Frontend Mobile**: Atualizar `offlineService.js`, `useFormScan.ts`, e ecrãs `formScan.tsx` / `listOfProducts.tsx`.
 - [ ] **8. Testes Live**: Submeter pedido de teste via API e validar persistência no PostgreSQL antes de dar a tarefa por terminada.
+
+---
+
+## 6. Ciclo Semanal e Gestão de Semanas
+* **Formato**: Formato `YYYYWW` (ex: `202642` para a semana 42 de 2026).
+* **Descoberta na App**: O endpoint `/api/cabaz/semanas` devolve todas as semanas com artigos em `cabaz_semanal`. A app mobile seleciona por defeito a semana mais recente.
+* **Integridade Referencial**: A tabela `cabaz_recolha` tem a restrição de unicidade `unique_recolha UNIQUE (user_id, loja_insignia_id, codigo_artigo, semana)`, permitindo histórico multi-semanal por utilizador, loja e artigo.
