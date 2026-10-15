@@ -1,0 +1,29 @@
+# Dependencies (EAS installs them on the cloud worker)
+node_modules/
+
+# Local Android build caches
+.gradle/
+android/.gradle/
+android/build/
+android/app/build/
+android/.cxx/
+android/app/.cxx/
+android/**/*.apk
+android/**/*.aab
+
+# Backend and database dumps
+backend/
+cabazes/
+db/
+*.sql
+*.tsv
+*.xlsx
+*.csv
+articles.txt
+extracted_tsv.txt
+
+# Expo caches and temporary folders
+.expo/
+dist/
+web-build/
+scratch/

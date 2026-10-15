@@ -41,14 +41,22 @@ export default function BrandPage() {
         const res = await apiFetch(`/api/cabaz/lojas-insignias?semana=${encodeURIComponent(week)}`);
         if (res.ok) {
           const data: { insignia: string; loja: string }[] = await res.json();
-          // Extract unique insignia names by using a Set and then sort them alphabetically
-          const uniqueInsignias = Array.from(
-            new Set(data.map(item => item.insignia))
-          ).sort((a, b) =>
+          // Extract unique insignia names by using a Map (case-insensitive) and then sort them alphabetically
+          const map = new Map<string, string>();
+          data.forEach(item => {
+            if (item.insignia && item.insignia.trim()) {
+              const trimmed = item.insignia.trim();
+              const key = trimmed.toLowerCase();
+              if (!map.has(key)) {
+                map.set(key, trimmed);
+              }
+            }
+          });
+          const uniqueInsignias = Array.from(map.values()).sort((a, b) =>
             a.localeCompare(b, "pt", { sensitivity: "base" })
           );
 
-          setInsignias(uniqueInsignias);;
+          setInsignias(uniqueInsignias);
         }
       } catch (e) {
         console.error("Error loading insignias:", e);

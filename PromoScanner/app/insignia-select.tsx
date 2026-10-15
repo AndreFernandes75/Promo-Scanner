@@ -49,9 +49,19 @@ export default function InsigniaSelectScreen() {
       const res = await fetch(`${API_BASE}/api/cabaz/lojas-insignias?semana=${week}`);
       if (res.ok) {
         const data = await res.json();
-        // Extract unique insignias
-        const unique = Array.from(new Set(data.map((item: any) => item.insignia))) as string[];
-        setInsignias(unique.sort((a, b) => a.localeCompare(b)));
+        // Extract unique insignias (case-insensitive deduplication)
+        const map = new Map<string, string>();
+        data.forEach((item: any) => {
+          if (item.insignia && item.insignia.trim()) {
+            const trimmed = item.insignia.trim();
+            const key = trimmed.toLowerCase();
+            if (!map.has(key)) {
+              map.set(key, trimmed);
+            }
+          }
+        });
+        const unique = Array.from(map.values()).sort((a, b) => a.localeCompare(b, "pt", { sensitivity: "base" }));
+        setInsignias(unique);
       } else {
         setInsignias(['Pingo Doce', 'Continente', 'Lidl', 'ITM']);
       }
