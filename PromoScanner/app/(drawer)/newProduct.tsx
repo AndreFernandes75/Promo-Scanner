@@ -325,22 +325,11 @@ export default function NewProduct() {
         !form.umv.trim()
       ) {
         if (Platform.OS === "web") {
-          alert("Para novos produtos, todos os campos são obrigatórios!");
+          alert("Para novos produtos, tipo de marca, conteúdo líquido e UMV são obrigatórios!");
         } else {
           Alert.alert(
             "Erro",
-            "Para novos produtos, todos os campos são obrigatórios!",
-          );
-        }
-        return;
-      }
-      if (!form.observacoes.trim()) {
-        if (Platform.OS === "web") {
-          alert("Para novos produtos, o campo Observações é obrigatório!");
-        } else {
-          Alert.alert(
-            "Erro",
-            "Para novos produtos, o campo Observações é obrigatório!",
+            "Para novos produtos, tipo de marca, conteúdo líquido e UMV são obrigatórios!",
           );
         }
         return;
@@ -379,7 +368,7 @@ export default function NewProduct() {
         conteudoLiquido: form.conteudoLiquido,
         quantidadeLiquida: form.conteudoLiquido,
         umv: form.umv,
-        observacoes: form.observacoes,
+        observacoes: form.observacoes?.trim() || null,
         recolhido: true,
         dataRecolha: new Date().toISOString(),
         descricaoArea: "PERECIVEIS ESPECIALIZADOS",
@@ -878,14 +867,14 @@ export default function NewProduct() {
             marginBottom: 10,
           }}
         >
-          OBSERVAÇÔES
+          OBSERVAÇÕES (OPCIONAL)
         </Text>
         <View style={GLOBAL_STYLES.backgroundFormTextInput}>
           <TextInput
             ref={form.observacoesRef}
             onChangeText={form.setObservacoes}
             value={form.observacoes}
-            placeholder="Insira uma observação..."
+            placeholder="Insira uma observação (opcional)..."
             placeholderTextColor={COLORS.gray}
             style={GLOBAL_STYLES.textInputForm}
             onFocus={() => form.focusAndScroll(form.observacoesRef)}

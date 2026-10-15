@@ -90,6 +90,11 @@ A base de dados e a app utilizam 4 categorias oficiais:
 ### 3.4. Artigos Sem EAN / Balcão de Perecíveis
 Artigos perecíveis vendidos a granel ou sem código de barras concorrente têm o formulário desbloqueado para inserção direta de preço e peso pelo shopper através da navegação na árvore mercadológica.
 
+### 3.5. Criação de Novos Artigos em Loja (`newProduct`)
+Ao adicionar manualmente um novo artigo via aplicação (leitura de novo EAN ou botão de adição):
+* **Campos Obrigatórios**: Nome do Produto, Preço (Prateleira ou Promoção), Tipo de Marca, Conteúdo Líquido e UMV.
+* **Campo Opcional**: `observacoes` é estritamente **opcional**, permitindo ao shopper submeter sem ter de escrever notas se não houver nada a apontar.
+
 ---
 
 ## 4. Procedimentos de Build e Deploy
