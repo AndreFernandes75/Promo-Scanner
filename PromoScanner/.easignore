@@ -19,6 +19,8 @@ db/
 *.tsv
 *.xlsx
 *.csv
+*.py
+*.bak
 articles.txt
 extracted_tsv.txt
 
