@@ -1473,7 +1473,28 @@ export default function FormScan() {
               } else {
                 setIsChecked(false);
               }
+
+              // Se peso variável estiver ativo e ainda não tiver conteúdo líquido preenchido, direciona para o conteúdo líquido
+              if (pesoVariavel && (!form.conteudoLiquido || form.conteudoLiquido.trim() === "")) {
+                form.setActivePriceField("conteudoLiquido");
+                return;
+              }
+
               form.setActivePriceField(null);
+              handleSubmit();
+              return;
+            }
+
+            if (form.activePriceField === "conteudoLiquido") {
+              form.setActivePriceField(null);
+              const shelfPrice = parseFloat(form.precoPrateleira.replace(",", "."));
+              const promoPrice = parseFloat(form.precoPromocao.replace(",", "."));
+              if ((isNaN(shelfPrice) || shelfPrice <= 0) && (isNaN(promoPrice) || promoPrice <= 0)) {
+                setTimeout(() => {
+                  form.setActivePriceField("prateleira");
+                }, 150);
+                return;
+              }
               handleSubmit();
               return;
             }
