@@ -349,8 +349,14 @@ const updateCachedProductStatus = async (id, recolhido, details) => {
     if (dataStr) {
       const products = JSON.parse(dataStr);
       let updated = false;
+      const cleanDetailsArtigo = details?.codigoArtigo ? String(details.codigoArtigo).trim().replace(/^0+/, "") : "";
+
       const newProducts = products.map(p => {
-        if (Number(p.id) === Number(id)) {
+        const matchesId = id && (Number(p.id) === Number(id) || String(p.id) === String(id));
+        const cleanProdArtigo = p.codigoArtigo ? String(p.codigoArtigo).trim().replace(/^0+/, "") : "";
+        const matchesArtigo = cleanDetailsArtigo && cleanProdArtigo && cleanDetailsArtigo === cleanProdArtigo;
+
+        if (matchesId || matchesArtigo) {
           updated = true;
           return {
             ...p,
@@ -360,7 +366,14 @@ const updateCachedProductStatus = async (id, recolhido, details) => {
         }
         return p;
       });
+
       if (updated) {
+        await AsyncStorage.setItem(key, JSON.stringify(newProducts));
+      } else if (details) {
+        newProducts.push({
+          ...details,
+          recolhido: recolhido
+        });
         await AsyncStorage.setItem(key, JSON.stringify(newProducts));
       }
     }

@@ -107,7 +107,7 @@ export default function ScanProduct() {
 
     router.replace({
       pathname: "/formScan",
-      params: { ean: parsedCode, id: params.id, fromScan: "true", scanMethod: "camera" },
+      params: { ean: parsedCode, fromScan: "true", scanMethod: "camera" },
     });
   };
 
@@ -119,7 +119,7 @@ export default function ScanProduct() {
     if (parsedCode) {
       router.replace({
         pathname: "/formScan",
-        params: { ean: parsedCode, id: params.id, fromScan: "true", scanMethod: "hardware" },
+        params: { ean: parsedCode, fromScan: "true", scanMethod: "hardware" },
       });
     }
   };

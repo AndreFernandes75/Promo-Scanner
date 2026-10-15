@@ -75,7 +75,7 @@ export default function FormScan() {
         setShowNotFoundModal(false);
         router.replace({
           pathname: "/formScan",
-          params: { ean: modalScannerInput, id: undefined, fromScan: "true", scanMethod: "hardware" }
+          params: { ean: modalScannerInput, fromScan: "true", scanMethod: "hardware" }
         });
         setModalScannerInput("");
       }, 300);
@@ -168,6 +168,10 @@ export default function FormScan() {
       setLoading(true);
 
       try {
+        const isBarcodeScan = !!(ean && String(ean).trim().length > 0);
+        // CRITICAL: When an EAN is scanned, NEVER match by an old route parameter id!
+        const searchId = isBarcodeScan ? undefined : id;
+
         // 1. Search in local offline cache first (by id, ean, or codigoArtigo)
         const [week, insignia, loja, basketId] = await Promise.all([
           getSelectedWeek(),
@@ -177,13 +181,17 @@ export default function FormScan() {
         ]);
 
         let foundProduct = null;
+        let dictEntry: any = null;
+
         if (week && insignia && loja) {
           const cached = await getCachedProducts(week, insignia, loja);
           if (cached && Array.isArray(cached)) {
-            // A. Search for uncollected items first
+            // A. Search for UNCOLLECTED items first
             foundProduct = cached.find((p: any) => {
-              if (id && String(p.id) === String(id)) return true;
-              if (ean) {
+              if (searchId && String(p.id) === String(searchId)) {
+                return !p.recolhido && !p.naoEncontrado;
+              }
+              if (isBarcodeScan) {
                 const targetEan = String(ean).trim();
                 const cleanTargetEan = targetEan.replace(/^0+/, "");
                 const prodEan = String(p.ean || "").trim();
@@ -198,9 +206,8 @@ export default function FormScan() {
               return false;
             });
 
-            // B. If not found by direct EAN, check offline dictionary bridge
-            let dictEntry = null;
-            if (!foundProduct && ean) {
+            // B. If not found by direct EAN and this is a barcode scan, check offline dictionary bridge
+            if (!foundProduct && isBarcodeScan) {
               dictEntry = await getOfflineArtigoByEan(ean);
               if (dictEntry?.codigoArtigo) {
                 const dictCod = String(dictEntry.codigoArtigo).trim();
@@ -213,11 +220,13 @@ export default function FormScan() {
               }
             }
 
-            // C. Fallback to any matching item if no uncollected one exists
+            // C. Fallback: only if no uncollected matching item exists, check if an already collected item matches THIS scan/search
             if (!foundProduct) {
               foundProduct = cached.find((p: any) => {
-                if (id && String(p.id) === String(id)) return true;
-                if (ean) {
+                if (searchId && String(p.id) === String(searchId)) {
+                  return true;
+                }
+                if (isBarcodeScan) {
                   const targetEan = String(ean).trim();
                   const cleanTargetEan = targetEan.replace(/^0+/, "");
                   const prodEan = String(p.ean || "").trim();
@@ -249,12 +258,12 @@ export default function FormScan() {
         // 2. Fallback to API if not in cache
         if (!foundProduct) {
           try {
-            if (id) {
-              const res = await apiFetch(`/api/cabaz/${id}`);
+            if (searchId) {
+              const res = await apiFetch(`/api/cabaz/${searchId}`);
               if (res?.ok) {
                 foundProduct = await res.json();
               }
-            } else if (ean && week && insignia && loja) {
+            } else if (isBarcodeScan && week && insignia && loja) {
               const res = await apiFetch(
                 `/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&numeroCabaz=${encodeURIComponent(basketId)}&codigoArtigo=${encodeURIComponent(String(ean))}&size=5`
               );
@@ -363,10 +372,10 @@ export default function FormScan() {
       return;
     }
 
-    const currentProductCode = normalizeScannedCode(
-      String(product?.ean || product?.codigoArtigo || ""),
-    );
-    if (currentProductCode && currentProductCode === typedEan) {
+    const currentEan = normalizeScannedCode(String(product?.ean || ""));
+    const currentArtigo = normalizeScannedCode(String(product?.codigoArtigo || ""));
+    const currentScanned = normalizeScannedCode(String(ean || ""));
+    if (product && (typedEan === currentEan || typedEan === currentArtigo || typedEan === currentScanned)) {
       return;
     }
 
@@ -690,6 +699,15 @@ export default function FormScan() {
       const promoPrice = isPromoActive ? parsedPromoPrice : 0;
 
       if (regPrice <= 0 && promoPrice <= 0) {
+        if (pendingNextEanRef.current) {
+          const nextEan = pendingNextEanRef.current;
+          pendingNextEanRef.current = null;
+          router.replace({
+            pathname: "/formScan",
+            params: { ean: nextEan, fromScan: "true", scanMethod: "hardware" }
+          });
+          return;
+        }
         const errorMsg = "Preço inválido! Insira o preço de prateleira ou o preço de promoção.";
         if (Platform.OS === "web") {
           alert(errorMsg);
@@ -766,19 +784,17 @@ export default function FormScan() {
       // Save locally offline
       await saveCollectionLocally(updatedProduct);
 
-      
-      
       if (pendingNextEanRef.current) {
         const nextEan = pendingNextEanRef.current;
         pendingNextEanRef.current = null;
         router.replace({
           pathname: "/formScan",
-          params: { ean: nextEan, id: undefined, fromScan: "true", scanMethod: "hardware" }
+          params: { ean: nextEan, fromScan: "true", scanMethod: "hardware" }
         });
       } else if (fromScan === "true") {
         router.replace({
           pathname: "/scanProduct",
-          params: { id: id, scanMethod: scanMethod || "camera" }
+          params: { scanMethod: scanMethod || "camera" }
         });
       } else {
         router.replace("/(drawer)/listOfProducts");
@@ -811,7 +827,7 @@ export default function FormScan() {
               if (fromScan === "true") {
                 router.replace({
                   pathname: "/scanProduct",
-                  params: { id: id, scanMethod: scanMethod || "camera" }
+                  params: { scanMethod: scanMethod || "camera" }
                 });
               } else {
                 router.replace("/(drawer)/listOfProducts");
@@ -991,7 +1007,7 @@ export default function FormScan() {
               { width: "16%", height: 45, justifyContent: "center", alignItems: "center", alignSelf: "center" },
             ]}
             onPress={() => {
-              router.push(`/scanProduct?id=${product?.id}`);
+              router.push("/scanProduct");
             }}
           >
             <Ionicons name="barcode-sharp" size={24} color={COLORS.white} />
@@ -1524,7 +1540,7 @@ export default function FormScan() {
                       setShowNotFoundModal(false);
                       router.replace({
                         pathname: "/formScan",
-                        params: { ean: val, id: undefined, fromScan: "true", scanMethod: "hardware" }
+                        params: { ean: val, fromScan: "true", scanMethod: "hardware" }
                       });
                       setModalScannerInput("");
                   }
