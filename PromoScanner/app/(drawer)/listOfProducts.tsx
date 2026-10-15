@@ -27,6 +27,7 @@ import {
   getSelectedInsignia,
   getSelectedLoja,
   getSelectedCategory,
+  getSelectedCategoryFilter,
   getSelectedCabazType,
   getSelectedBasketId,
 } from "@/lib/storage/selectionService";
@@ -79,12 +80,13 @@ export default function ListOfProducts() {
       const fetchProducts = async () => {
         setIsContextUpdating(true);
         try {
-          const [type, week, insignia, loja, category, basketId] = await Promise.all([
+          const [type, week, insignia, loja, category, catFilter, basketId] = await Promise.all([
             getSelectedCabazType(),
             getSelectedWeek(),
             getSelectedInsignia(),
             getSelectedLoja(),
             getSelectedCategory(),
+            getSelectedCategoryFilter(),
             getSelectedBasketId()
           ]);
           setCabazType(type || "semanal");
@@ -156,8 +158,16 @@ export default function ListOfProducts() {
               }
             }
             if (articles) {
-              // 3. Filter by category if one is selected
-              if (category) {
+              // 3. Filter by category/hierarchy if one is selected
+              if (catFilter && (catFilter.area || catFilter.divisao || catFilter.familia || catFilter.categoria)) {
+                articles = articles.filter((item: any) => {
+                  if (catFilter.area && item.descricaoArea !== catFilter.area) return false;
+                  if (catFilter.divisao && item.descricaoDivisao !== catFilter.divisao) return false;
+                  if (catFilter.familia && item.descricaoFamilia !== catFilter.familia) return false;
+                  if (catFilter.categoria && item.descricaoCategoria !== catFilter.categoria) return false;
+                  return true;
+                });
+              } else if (category) {
                 articles = articles.filter(
                   (item: any) => item.descricaoArea === category || item.descricaoDivisao === category || item.descricaoFamilia === category || item.descricaoCategoria === category,
                 );
@@ -290,6 +300,7 @@ export default function ListOfProducts() {
         }
       } else {
         const category = await getSelectedCategory();
+        const catFilter = await getSelectedCategoryFilter();
         const basketId = await getSelectedBasketId();
         const res = await apiFetch(
           `/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&numeroCabaz=${encodeURIComponent(basketId)}&size=2000`,
@@ -311,7 +322,15 @@ export default function ListOfProducts() {
                   } catch(e) {
                       console.log("Could not fetch offline dictionary", e);
                   }
-          if (category) {
+          if (catFilter && (catFilter.area || catFilter.divisao || catFilter.familia || catFilter.categoria)) {
+            articles = articles.filter((item: any) => {
+              if (catFilter.area && item.descricaoArea !== catFilter.area) return false;
+              if (catFilter.divisao && item.descricaoDivisao !== catFilter.divisao) return false;
+              if (catFilter.familia && item.descricaoFamilia !== catFilter.familia) return false;
+              if (catFilter.categoria && item.descricaoCategoria !== catFilter.categoria) return false;
+              return true;
+            });
+          } else if (category) {
             articles = articles.filter(
               (item: any) => item.descricaoArea === category || item.descricaoDivisao === category || item.descricaoFamilia === category || item.descricaoCategoria === category,
             );
@@ -381,7 +400,8 @@ export default function ListOfProducts() {
                 router.replace("/(drawer)/locationPage");
               } else {
                 const category = await getSelectedCategory();
-                if (category) {
+                const catFilter = await getSelectedCategoryFilter();
+                if (catFilter || category) {
                   router.replace("/(drawer)/categoriesPage");
                 } else {
                   router.replace("/(drawer)/scanOptions");

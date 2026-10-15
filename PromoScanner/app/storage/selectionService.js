@@ -4,6 +4,7 @@ const WEEK_KEY = "selected_week";
 const INSIGNIA_KEY = "selected_insignia";
 const LOJA_KEY = "selected_loja";
 const CATEGORY_KEY = "selected_category";
+const CATEGORY_FILTER_KEY = "selected_category_filter";
 const CABAZ_TYPE_KEY = "selected_cabaz_type";
 const ACTIVE_WEEK_KEY = "active_downloaded_week";
 
@@ -22,7 +23,7 @@ export const saveSelectedInsignia = async (insignia) => {
   // Ao trocar de marca, removemos essas seleções para impedir que uma
   // recolha seja enviada com a combinação antiga de insígnia/loja.
   if (currentInsignia !== insignia) {
-    await AsyncStorage.multiRemove([LOJA_KEY, CATEGORY_KEY]);
+    await AsyncStorage.multiRemove([LOJA_KEY, CATEGORY_KEY, CATEGORY_FILTER_KEY]);
   }
 
   await AsyncStorage.setItem(INSIGNIA_KEY, insignia);
@@ -44,12 +45,40 @@ export const saveSelectedCategory = async (category) => {
   if (category) {
     await AsyncStorage.setItem(CATEGORY_KEY, category);
   } else {
-    await AsyncStorage.removeItem(CATEGORY_KEY);
+    await AsyncStorage.multiRemove([CATEGORY_KEY, CATEGORY_FILTER_KEY]);
   }
 };
 
 export const getSelectedCategory = async () => {
   return await AsyncStorage.getItem(CATEGORY_KEY);
+};
+
+export const saveSelectedCategoryFilter = async (filter) => {
+  if (filter) {
+    await AsyncStorage.setItem(CATEGORY_FILTER_KEY, JSON.stringify(filter));
+    // Also keep legacy CATEGORY_KEY in sync with the leaf level for backwards compatibility
+    const leaf = filter.categoria || filter.familia || filter.divisao || filter.area || "";
+    if (leaf) {
+      await AsyncStorage.setItem(CATEGORY_KEY, leaf);
+    } else {
+      await AsyncStorage.removeItem(CATEGORY_KEY);
+    }
+  } else {
+    await AsyncStorage.multiRemove([CATEGORY_KEY, CATEGORY_FILTER_KEY]);
+  }
+};
+
+export const getSelectedCategoryFilter = async () => {
+  try {
+    const raw = await AsyncStorage.getItem(CATEGORY_FILTER_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+
+export const clearSelectedCategoryFilter = async () => {
+  await AsyncStorage.multiRemove([CATEGORY_KEY, CATEGORY_FILTER_KEY]);
 };
 
 export const saveSelectedCabazType = async (type) => {
@@ -90,5 +119,5 @@ export const getActiveWeek = async () => {
 };
 
 export const clearSelections = async () => {
-  await AsyncStorage.multiRemove([WEEK_KEY, INSIGNIA_KEY, LOJA_KEY, CATEGORY_KEY, CABAZ_TYPE_KEY, BASKET_ID_KEY, BASKET_NAME_KEY]);
+  await AsyncStorage.multiRemove([WEEK_KEY, INSIGNIA_KEY, LOJA_KEY, CATEGORY_KEY, CATEGORY_FILTER_KEY, CABAZ_TYPE_KEY, BASKET_ID_KEY, BASKET_NAME_KEY]);
 };

@@ -24,6 +24,7 @@ import {
   getSelectedInsignia,
   getSelectedLoja,
   getSelectedCategory,
+  getSelectedCategoryFilter,
   getSelectedCabazType,
   getSelectedBasketId,
   getSelectedBasketName,
@@ -345,6 +346,7 @@ export default function NewProduct() {
       const insignia = await getSelectedInsignia();
       const loja = await getSelectedLoja();
       const category = await getSelectedCategory();
+      const catFilter = await getSelectedCategoryFilter();
       const basketId = await getSelectedBasketId();
       const basketName = await getSelectedBasketName();
 
@@ -375,9 +377,10 @@ export default function NewProduct() {
         observacoes: form.observacoes?.trim() || null,
         recolhido: true,
         dataRecolha: new Date().toISOString(),
-        descricaoArea: "PERECIVEIS ESPECIALIZADOS",
-        descricaoCategoria: category || "OUTROS",
-        descricaoDivisao: category || "OUTROS",
+        descricaoArea: catFilter?.area || "PERECIVEIS ESPECIALIZADOS",
+        descricaoDivisao: catFilter?.divisao || "OUTROS",
+        descricaoFamilia: catFilter?.familia || "OUTROS",
+        descricaoCategoria: catFilter?.categoria || category || "OUTROS",
         descricaoSubCategoria: "ADICIONADO MANUALMENTE",
         numeroCabaz: basketId || "",
         descricaoCabaz: basketName || "CABAZ SEMANAL",
