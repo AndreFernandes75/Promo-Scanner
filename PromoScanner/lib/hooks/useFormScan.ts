@@ -29,8 +29,15 @@ export function useFormScan() {
   const [observacoes, setObservacoes] = useState("");
   const [pesoVariavel, setPesoVariavel] = useState(false);
 
-  const [activePriceField, setActivePriceField] =
+  const [activePriceField, _setActivePriceField] =
     useState<ActivePriceField>(null);
+
+  const setActivePriceField = (field: ActivePriceField) => {
+    if (field !== null) {
+      Keyboard.dismiss();
+    }
+    _setActivePriceField(field);
+  };
 
   const promocaoRef = useRef<TextInput>(null);
   const tipoMarcaRef = useRef<TextInput>(null);

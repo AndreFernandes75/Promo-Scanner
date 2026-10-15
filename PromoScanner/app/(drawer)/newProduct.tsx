@@ -49,6 +49,18 @@ export default function NewProduct() {
   const isReadOnly = !!id;
   const insets = useSafeAreaInsets();
   const eanInputRef = useRef<any>(null);
+  const nomeProdutoRef = useRef<any>(null);
+
+  const dismissAndFocusPrice = (
+    field: "prateleira" | "promocao" | "conteudoLiquido",
+    scrollFn: () => void
+  ) => {
+    Keyboard.dismiss();
+    nomeProdutoRef.current?.blur();
+    eanInputRef.current?.blur();
+    form.setActivePriceField(field);
+    scrollFn();
+  };
 
   const [isChecked, setIsChecked] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
@@ -521,6 +533,7 @@ export default function NewProduct() {
       <ScrollView
         ref={form.scrollRef}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         style={{ padding: 20, width: "95%", marginLeft: 10, flex: 1 }}
         contentContainerStyle={{
           paddingBottom: form.activePriceField !== null
@@ -550,9 +563,10 @@ export default function NewProduct() {
         <TouchableOpacity>
           <View style={GLOBAL_STYLES.backgroundFormTextInput}>
             <TextInput
+              ref={nomeProdutoRef}
               value={form.nomeProduto}
               editable={!isReadOnly}
-                onChangeText={form.setNomeProduto}
+              onChangeText={form.setNomeProduto}
               placeholder="Insira o nome do Produto"
               style={GLOBAL_STYLES.textInputForm}
               returnKeyType="next"
@@ -574,8 +588,7 @@ export default function NewProduct() {
               style={[GLOBAL_STYLES.textInputForm, { width: "100%" }]}
               returnKeyType="next"
               onSubmitEditing={() => {
-                form.setActivePriceField("prateleira");
-                form.scrollToPrecoPrateleira();
+                dismissAndFocusPrice("prateleira", form.scrollToPrecoPrateleira);
               }}
             />
           </View>
@@ -615,8 +628,7 @@ export default function NewProduct() {
         </Text>
         <TouchableOpacity
           onPress={() => {
-            form.setActivePriceField("prateleira");
-            form.scrollToPrecoPrateleira();
+            dismissAndFocusPrice("prateleira", form.scrollToPrecoPrateleira);
           }}
         >
           <View style={GLOBAL_STYLES.backgroundFormTextInput}>
@@ -644,7 +656,12 @@ export default function NewProduct() {
             EM PROMOÇÃO?
           </Text>
           <Checkbox disabled={isReadOnly} value={isChecked}
-            onValueChange={handleCheckboxChange}
+            onValueChange={(val) => {
+              Keyboard.dismiss();
+              nomeProdutoRef.current?.blur();
+              eanInputRef.current?.blur();
+              handleCheckboxChange(val);
+            }}
             color={isChecked ? COLORS.secondary : undefined}
             style={{
               width: 22,
@@ -666,7 +683,7 @@ export default function NewProduct() {
           >
             PREÇO PROMOÇÃO
           </Text>
-          <TouchableOpacity disabled={isReadOnly} onPress={() => { form.setActivePriceField("promocao"); form.scrollToPromocao(); }}
+          <TouchableOpacity disabled={isReadOnly} onPress={() => { dismissAndFocusPrice("promocao", form.scrollToPromocao); }}
           >
             <View style={GLOBAL_STYLES.backgroundFormTextInput}>
               <TextInput
@@ -693,7 +710,12 @@ export default function NewProduct() {
           TIPO DE MARCA
         </Text>
         <TouchableOpacity
-          onPress={() => setTipoMarcaDropdownOpen(!tipoMarcaDropdownOpen)}
+          onPress={() => {
+            Keyboard.dismiss();
+            nomeProdutoRef.current?.blur();
+            eanInputRef.current?.blur();
+            setTipoMarcaDropdownOpen(!tipoMarcaDropdownOpen);
+          }}
         >
           <View
             style={[
@@ -767,8 +789,7 @@ export default function NewProduct() {
         </Text>
         <TouchableOpacity
           onPress={() => {
-            form.setActivePriceField("conteudoLiquido");
-            form.scrollToConteudoLiquido();
+            dismissAndFocusPrice("conteudoLiquido", form.scrollToConteudoLiquido);
           }}
         >
           <View style={GLOBAL_STYLES.backgroundFormTextInput}>
@@ -792,7 +813,12 @@ export default function NewProduct() {
         >
           UMV
         </Text>
-        <TouchableOpacity disabled={isReadOnly} onPress={() => setUmvDropdownOpen(!umvDropdownOpen)}>
+        <TouchableOpacity disabled={isReadOnly} onPress={() => {
+          Keyboard.dismiss();
+          nomeProdutoRef.current?.blur();
+          eanInputRef.current?.blur();
+          setUmvDropdownOpen(!umvDropdownOpen);
+        }}>
           <View
             style={[
               GLOBAL_STYLES.backgroundFormTextInput,

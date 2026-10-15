@@ -45,3 +45,13 @@ app-example
 /android
 node_modules
 node_modules
+
+# Heavy non-app assets and local DB dumps
+assets/images/categories/
+cabazes/
+db/
+scratch/
+*.sql
+*.tsv
+*.xlsx
+*.csv

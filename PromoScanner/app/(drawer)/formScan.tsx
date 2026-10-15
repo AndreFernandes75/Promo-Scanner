@@ -872,6 +872,7 @@ export default function FormScan() {
       <ScrollView
         ref={form.scrollRef}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         style={{ padding: 20, width: "95%", marginLeft: 10, flex: 1 }}
         contentContainerStyle={{
           paddingBottom: form.activePriceField !== null

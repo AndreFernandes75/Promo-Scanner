@@ -8,6 +8,7 @@ import {
   StyleSheet,
   Platform,
   TextInput,
+  Keyboard,
 } from "react-native";
 
 type Props = {
@@ -28,6 +29,12 @@ export default function PriceKeyboardModal({
   onHardwareScan,
 }: Props) {
   const [scannerInput, setScannerInput] = React.useState("");
+
+  React.useEffect(() => {
+    if (visible) {
+      Keyboard.dismiss();
+    }
+  }, [visible]);
 
   const rows = [
     [{ key: "1" }, { key: "2" }, { key: "3" }],
@@ -54,20 +61,22 @@ export default function PriceKeyboardModal({
         >
           
           {/* Hidden input for capturing hardware scans while keyboard is open */}
-          <TextInput
-            style={{ width: 1, height: 1, opacity: 0, position: 'absolute' }}
-            autoFocus={true}
-            showSoftInputOnFocus={false}
-            value={scannerInput}
-            onChangeText={setScannerInput}
-            onSubmitEditing={(e) => {
-              const val = e.nativeEvent.text.trim();
-              if (val.length > 3 && onHardwareScan) {
-                 onHardwareScan(val);
-                 setScannerInput("");
-              }
-            }}
-          />
+          {onHardwareScan ? (
+            <TextInput
+              style={{ width: 1, height: 1, opacity: 0, position: 'absolute' }}
+              autoFocus={true}
+              showSoftInputOnFocus={false}
+              value={scannerInput}
+              onChangeText={setScannerInput}
+              onSubmitEditing={(e) => {
+                const val = e.nativeEvent.text.trim();
+                if (val.length > 3 && onHardwareScan) {
+                   onHardwareScan(val);
+                   setScannerInput("");
+                }
+              }}
+            />
+          ) : null}
 
           {/* Header showing title and value */}
           {title ? (
@@ -124,6 +133,9 @@ export default function PriceKeyboardModal({
       transparent
       animationType="slide"
       statusBarTranslucent
+      onShow={() => {
+        Keyboard.dismiss();
+      }}
     >
       {keyboard}
     </Modal>
