@@ -246,6 +246,17 @@ export default function NewProduct() {
                 }
               },
               { 
+                text: "Refazer Preço",
+                onPress: () => {
+                  form.setPrecoPrateleira("");
+                  form.setPrecoPromocao("");
+                  setIsChecked(false);
+                  setTimeout(() => {
+                    form.setActivePriceField("prateleira");
+                  }, 150);
+                }
+              },
+              { 
                 text: `Manter ${heur.num}€`, 
                 style: "cancel",
                 onPress: () => handleSubmit(true, forcedReg, forcedPromo) 
@@ -262,7 +273,12 @@ export default function NewProduct() {
                  handleSubmit(false, forcedReg, correctVal);
              }
           } else {
-             handleSubmit(true, forcedReg, forcedPromo);
+             form.setPrecoPrateleira("");
+             form.setPrecoPromocao("");
+             setIsChecked(false);
+             setTimeout(() => {
+               form.setActivePriceField("prateleira");
+             }, 150);
           }
         }
         return;
@@ -904,7 +920,20 @@ export default function NewProduct() {
       <PriceKeyboardModal
         visible={form.activePriceField !== null}
         onClose={() => form.setActivePriceField(null)}
-        onKeyPress={(key) => form.handlePriceKeyPress(key, isChecked)}
+        onKeyPress={(key) => {
+          if (key === "enter") {
+            if (form.activePriceField === "prateleira") {
+              form.setActivePriceField("promocao");
+              return;
+            }
+            if (form.activePriceField === "promocao") {
+              form.setActivePriceField(null);
+              handleSubmit(false);
+              return;
+            }
+          }
+          form.handlePriceKeyPress(key, isChecked);
+        }}
         title={
           form.activePriceField === "prateleira"
             ? "PREÇO NORMAL"

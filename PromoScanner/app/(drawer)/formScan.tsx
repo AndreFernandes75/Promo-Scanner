@@ -613,13 +613,32 @@ export default function FormScan() {
            
            const alertMsg = `Por favor verifique o preço introduzido pois não consta na lista de preços levantados nas ultimas 7 semanas! Confirmas o novo valor de: ${msgParts.join(' e ')}?`;
            if (Platform.OS === "web") {
-              if (!window.confirm(alertMsg)) return;
+              if (!window.confirm(alertMsg)) {
+                form.setPrecoPrateleira("");
+                form.setPrecoPromocao("");
+                setIsChecked(false);
+                setTimeout(() => {
+                  form.setActivePriceField("prateleira");
+                }, 150);
+                return;
+              }
            } else {
               Alert.alert(
                 "Atenção - Preço Suspeito!",
                 alertMsg,
                 [
-                  { text: "Corrigir", style: "cancel" },
+                  { 
+                    text: "Corrigir", 
+                    style: "cancel",
+                    onPress: () => {
+                      form.setPrecoPrateleira("");
+                      form.setPrecoPromocao("");
+                      setIsChecked(false);
+                      setTimeout(() => {
+                        form.setActivePriceField("prateleira");
+                      }, 150);
+                    }
+                  },
                   { text: "Confirmar", onPress: () => handleSubmit(true, forcedReg, forcedPromo) }
                 ]
               );
@@ -665,6 +684,17 @@ export default function FormScan() {
                   }
                 },
                 { 
+                  text: "Refazer Preço",
+                  onPress: () => {
+                    form.setPrecoPrateleira("");
+                    form.setPrecoPromocao("");
+                    setIsChecked(false);
+                    setTimeout(() => {
+                      form.setActivePriceField("prateleira");
+                    }, 150);
+                  }
+                },
+                { 
                   text: `Manter ${heur.num}€`, 
                   style: "cancel",
                   onPress: () => handleSubmit(true, forcedReg, forcedPromo) 
@@ -681,7 +711,12 @@ export default function FormScan() {
                    handleSubmit(false, forcedReg, correctVal);
                }
             } else {
-               handleSubmit(true, forcedReg, forcedPromo);
+               form.setPrecoPrateleira("");
+               form.setPrecoPromocao("");
+               setIsChecked(false);
+               setTimeout(() => {
+                 form.setActivePriceField("prateleira");
+               }, 150);
             }
           }
           return;
