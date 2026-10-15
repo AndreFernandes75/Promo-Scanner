@@ -233,49 +233,25 @@ export default function NewProduct() {
             "Atenção - Preço Elevado!", 
             `Inseriu ${heur.num}€ no preço de ${heur.name}.\n\nEsqueceu-se da vírgula e queria dizer ${correctVal}€?`,
             [
-              {
-                text: `Corrigir para ${correctVal}€`,
-                onPress: () => {
-                   if (heur.name === "prateleira") {
-                       form.setPrecoPrateleira(correctVal);
-                       handleSubmit(false, correctVal, forcedPromo);
-                   } else {
-                       form.setPrecoPromocao(correctVal);
-                       handleSubmit(false, forcedReg, correctVal);
-                   }
-                }
-              },
               { 
-                text: "Refazer Preço",
+                text: "Corrigir", 
+                style: "cancel",
                 onPress: () => {
-                  form.setPrecoPrateleira("");
-                  form.setPrecoPromocao("");
-                  setIsChecked(false);
                   setTimeout(() => {
                     form.setActivePriceField("prateleira");
                   }, 150);
                 }
               },
               { 
-                text: `Manter ${heur.num}€`, 
-                style: "cancel",
+                text: "Confirmar", 
                 onPress: () => handleSubmit(true, forcedReg, forcedPromo) 
               }
             ]
           );
         } else {
-          if (window.confirm(`Inseriu ${heur.num}€. Corrigir para ${correctVal}€?`)) {
-             if (heur.name === "prateleira") {
-                 form.setPrecoPrateleira(correctVal);
-                 handleSubmit(false, correctVal, forcedPromo);
-             } else {
-                 form.setPrecoPromocao(correctVal);
-                 handleSubmit(false, forcedReg, correctVal);
-             }
+          if (window.confirm(`Inseriu ${heur.num}€ no preço de ${heur.name}.\n\nEsqueceu-se da vírgula e queria dizer ${correctVal}€?\n\nOK para Confirmar ou Cancelar para Corrigir.`)) {
+             handleSubmit(true, forcedReg, forcedPromo);
           } else {
-             form.setPrecoPrateleira("");
-             form.setPrecoPromocao("");
-             setIsChecked(false);
              setTimeout(() => {
                form.setActivePriceField("prateleira");
              }, 150);

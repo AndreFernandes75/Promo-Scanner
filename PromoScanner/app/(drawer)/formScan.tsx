@@ -614,9 +614,6 @@ export default function FormScan() {
            const alertMsg = `Por favor verifique o preço introduzido pois não consta na lista de preços levantados nas ultimas 7 semanas! Confirmas o novo valor de: ${msgParts.join(' e ')}?`;
            if (Platform.OS === "web") {
               if (!window.confirm(alertMsg)) {
-                form.setPrecoPrateleira("");
-                form.setPrecoPromocao("");
-                setIsChecked(false);
                 setTimeout(() => {
                   form.setActivePriceField("prateleira");
                 }, 150);
@@ -631,9 +628,6 @@ export default function FormScan() {
                     text: "Corrigir", 
                     style: "cancel",
                     onPress: () => {
-                      form.setPrecoPrateleira("");
-                      form.setPrecoPromocao("");
-                      setIsChecked(false);
                       setTimeout(() => {
                         form.setActivePriceField("prateleira");
                       }, 150);
@@ -671,49 +665,25 @@ export default function FormScan() {
               "Atenção - Preço Elevado!", 
               `Inseriu ${heur.num}€ no preço de ${heur.name}.\n\nEsqueceu-se da vírgula e queria dizer ${correctVal}€?`,
               [
-                {
-                  text: `Corrigir para ${correctVal}€`,
-                  onPress: () => {
-                     if (heur.name === "prateleira") {
-                         form.setPrecoPrateleira(correctVal);
-                         handleSubmit(false, correctVal, forcedPromo);
-                     } else {
-                         form.setPrecoPromocao(correctVal);
-                         handleSubmit(false, forcedReg, correctVal);
-                     }
-                  }
-                },
                 { 
-                  text: "Refazer Preço",
+                  text: "Corrigir", 
+                  style: "cancel",
                   onPress: () => {
-                    form.setPrecoPrateleira("");
-                    form.setPrecoPromocao("");
-                    setIsChecked(false);
                     setTimeout(() => {
                       form.setActivePriceField("prateleira");
                     }, 150);
                   }
                 },
                 { 
-                  text: `Manter ${heur.num}€`, 
-                  style: "cancel",
+                  text: "Confirmar", 
                   onPress: () => handleSubmit(true, forcedReg, forcedPromo) 
                 }
               ]
             );
           } else {
-            if (window.confirm(`Inseriu ${heur.num}€. Corrigir para ${correctVal}€?`)) {
-               if (heur.name === "prateleira") {
-                   form.setPrecoPrateleira(correctVal);
-                   handleSubmit(false, correctVal, forcedPromo);
-               } else {
-                   form.setPrecoPromocao(correctVal);
-                   handleSubmit(false, forcedReg, correctVal);
-               }
+            if (window.confirm(`Inseriu ${heur.num}€ no preço de ${heur.name}.\n\nEsqueceu-se da vírgula e queria dizer ${correctVal}€?\n\nOK para Confirmar ou Cancelar para Corrigir.`)) {
+               handleSubmit(true, forcedReg, forcedPromo);
             } else {
-               form.setPrecoPrateleira("");
-               form.setPrecoPromocao("");
-               setIsChecked(false);
                setTimeout(() => {
                  form.setActivePriceField("prateleira");
                }, 150);
