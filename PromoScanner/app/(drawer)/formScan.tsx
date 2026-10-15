@@ -33,6 +33,7 @@ import {
   updateWeeklyStatsCache,
   savePendingCollections,
   removePendingCollection,
+  getOfflineArtigoByEan,
 } from "@/lib/storage/offlineService";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
@@ -110,12 +111,9 @@ export default function FormScan() {
     setProduct(foundProduct);
 
     const defaultEan =
-      foundProduct.ean ||
-      (foundProduct.codigoArtigo
-        ? String(foundProduct.codigoArtigo)
-        : fallbackEan
+      fallbackEan
         ? String(fallbackEan)
-        : "");
+        : (foundProduct.ean || (foundProduct.codigoArtigo ? String(foundProduct.codigoArtigo) : ""));
 
     form.setcodigoEan(defaultEan);
     form.setNomeProduto(foundProduct.descricaoArtigo || "");
@@ -200,7 +198,22 @@ export default function FormScan() {
               return false;
             });
 
-            // B. Fallback to any matching item if no uncollected one exists
+            // B. If not found by direct EAN, check offline dictionary bridge
+            let dictEntry = null;
+            if (!foundProduct && ean) {
+              dictEntry = await getOfflineArtigoByEan(ean);
+              if (dictEntry?.codigoArtigo) {
+                const dictCod = String(dictEntry.codigoArtigo).trim();
+                const cleanDictCod = dictCod.replace(/^0+/, "");
+                foundProduct = cached.find((p: any) => {
+                  const prodCod = String(p.codigoArtigo || "").trim();
+                  const cleanProdCod = prodCod.replace(/^0+/, "");
+                  return (prodCod === dictCod || cleanProdCod === cleanDictCod) && !p.recolhido && !p.naoEncontrado;
+                });
+              }
+            }
+
+            // C. Fallback to any matching item if no uncollected one exists
             if (!foundProduct) {
               foundProduct = cached.find((p: any) => {
                 if (id && String(p.id) === String(id)) return true;
@@ -211,12 +224,24 @@ export default function FormScan() {
                   const cleanProdEan = prodEan.replace(/^0+/, "");
                   const prodCod = String(p.codigoArtigo || "").trim();
                   const cleanProdCod = prodCod.replace(/^0+/, "");
+                  const dictCod = dictEntry?.codigoArtigo ? String(dictEntry.codigoArtigo).trim() : "";
+                  const cleanDictCod = dictCod.replace(/^0+/, "");
                   
                   return (prodEan && (prodEan === targetEan || cleanProdEan === cleanTargetEan)) ||
-                         (prodCod && (prodCod === targetEan || cleanProdCod === cleanTargetEan));
+                         (prodCod && (prodCod === targetEan || cleanProdCod === cleanTargetEan)) ||
+                         (dictCod && (prodCod === dictCod || cleanProdCod === cleanDictCod));
                 }
                 return false;
               });
+            }
+
+            if (foundProduct && dictEntry) {
+              if (!foundProduct.descricaoArtigoConcorrente && dictEntry.nome) {
+                foundProduct.descricaoArtigoConcorrente = dictEntry.nome;
+              }
+              if (!foundProduct.quantidadeLiquida && dictEntry.conteudo) {
+                foundProduct.quantidadeLiquida = dictEntry.conteudo;
+              }
             }
           }
         }
@@ -258,6 +283,26 @@ export default function FormScan() {
             }
           } catch (e) {
             console.log("Fallback EAN lookup unavailable", e);
+          }
+        }
+
+        // 4. Offline fallback: populate from offline dictionary if network is unavailable
+        if (!foundProduct && ean) {
+          const offlineEntry = await getOfflineArtigoByEan(ean);
+          if (offlineEntry) {
+            foundProduct = {
+              id: -(Date.now()),
+              semana: week || "offline",
+              insignia: insignia || "",
+              loja: loja || "",
+              codigoArtigo: offlineEntry.codigoArtigo,
+              descricaoArtigo: offlineEntry.nome || `Artigo ${offlineEntry.codigoArtigo}`,
+              descricaoArtigoConcorrente: offlineEntry.nome || "",
+              quantidadeLiquida: offlineEntry.conteudo || "",
+              ean: String(ean).trim(),
+              tipoMarca: "PROPRIA",
+              umv: "UN",
+            };
           }
         }
 
@@ -335,6 +380,7 @@ export default function FormScan() {
         ]);
 
         let found = null;
+        let dictEntry: any = null;
         if (week && insignia && loja) {
           const cached = await getCachedProducts(week, insignia, loja);
           if (cached && Array.isArray(cached)) {
@@ -351,7 +397,21 @@ export default function FormScan() {
               return matches && !p.recolhido && !p.naoEncontrado;
             });
 
-            // B. Fallback to any matching item if no uncollected one exists
+            // B. If not found by direct EAN, check offline dictionary bridge
+            if (!found) {
+              dictEntry = await getOfflineArtigoByEan(typedEan);
+              if (dictEntry?.codigoArtigo) {
+                const dictCod = String(dictEntry.codigoArtigo).trim();
+                const cleanDictCod = dictCod.replace(/^0+/, "");
+                found = cached.find((p: any) => {
+                  const prodCod = String(p.codigoArtigo || "").trim();
+                  const cleanProdCod = prodCod.replace(/^0+/, "");
+                  return (prodCod === dictCod || cleanProdCod === cleanDictCod) && !p.recolhido && !p.naoEncontrado;
+                });
+              }
+            }
+
+            // C. Fallback to any matching item if no uncollected one exists
             if (!found) {
               found = cached.find((p: any) => {
                 const target = typedEan.trim();
@@ -359,16 +419,51 @@ export default function FormScan() {
                 const prodEan = String(p.ean || "").trim();
                 const prodCod = String(p.codigoArtigo || "").trim();
                 const cleanProdCod = prodCod.replace(/^0+/, "");
+                const dictCod = dictEntry?.codigoArtigo ? String(dictEntry.codigoArtigo).trim() : "";
+                const cleanDictCod = dictCod.replace(/^0+/, "");
                 
                 return (prodEan && (prodEan === target || prodEan === cleanTarget)) ||
-                       (prodCod && (prodCod === target || cleanProdCod === cleanTarget));
+                       (prodCod && (prodCod === target || cleanProdCod === cleanTarget)) ||
+                       (dictCod && (prodCod === dictCod || cleanProdCod === cleanDictCod));
               });
+            }
+
+            if (found && dictEntry) {
+              if (!found.descricaoArtigoConcorrente && dictEntry.nome) {
+                found.descricaoArtigoConcorrente = dictEntry.nome;
+              }
+              if (!found.quantidadeLiquida && dictEntry.conteudo) {
+                found.quantidadeLiquida = dictEntry.conteudo;
+              }
             }
           }
         }
 
         if (found) {
           applyFoundProductToForm(found, typedEan);
+          setNaoEncontrado(false);
+          setIsAutoLookupLoading(false);
+          return;
+        }
+
+        // Fallback: check offline dictionary if offline or not in cached basket
+        if (!dictEntry) {
+          dictEntry = await getOfflineArtigoByEan(typedEan);
+        }
+        if (dictEntry?.codigoArtigo) {
+          const offlineFallbackItem = {
+            id: -(Date.now()),
+            semana: week || "offline",
+            insignia: insignia || "",
+            loja: loja || "",
+            codigoArtigo: dictEntry.codigoArtigo,
+            descricaoArtigo: dictEntry.nome || `Artigo ${dictEntry.codigoArtigo}`,
+            descricaoArtigoConcorrente: dictEntry.nome || "",
+            quantidadeLiquida: dictEntry.conteudo || "",
+            ean: typedEan.trim(),
+            recolhido: false,
+          };
+          applyFoundProductToForm(offlineFallbackItem, typedEan);
           setNaoEncontrado(false);
           setIsAutoLookupLoading(false);
           return;

@@ -45,6 +45,7 @@ import {
   deleteStoreProgressAndCache,
   clearAllProductCaches,
   preCacheActiveStores,
+  saveOfflineDictionary,
 } from "@/lib/storage/offlineService";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Animated, Easing } from "react-native";
@@ -449,6 +450,7 @@ export default function Home() {
       if (dictRes?.ok) {
         const dictData = await dictRes.json();
         await AsyncStorage.setItem("offlineDictionary", JSON.stringify(dictData));
+        await saveOfflineDictionary(dictData);
         console.log("Offline dictionary updated. Items:", dictData.length);
       }
     } catch(e) {

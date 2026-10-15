@@ -198,7 +198,7 @@ export default function NewProduct() {
     }
   }, [form.precoPromocao]);
 
-  const handleSubmit = async (bypassHeuristic = false, forcedReg = null, forcedPromo = null) => {
+  const handleSubmit = async (bypassHeuristic = false, forcedReg: string | null = null, forcedPromo: string | null = null) => {
     if (!form.nomeProduto.trim()) {
       if (Platform.OS === "web") {
         alert("Nome do produto é obrigatório!");

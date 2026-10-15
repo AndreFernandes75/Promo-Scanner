@@ -11,7 +11,7 @@ import { apiFetch } from "@/lib/services/api";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { ActivityIndicator } from "react-native";
-import { hasActiveStoreProgress } from "@/lib/storage/offlineService";
+import { hasActiveStoreProgress, saveOfflineDictionary } from "@/lib/storage/offlineService";
 
   const fetchOfflineDictionary = async () => {
     try {
@@ -19,6 +19,7 @@ import { hasActiveStoreProgress } from "@/lib/storage/offlineService";
       if (dictRes?.ok) {
         const dictData = await dictRes.json();
         await AsyncStorage.setItem("offlineDictionary", JSON.stringify(dictData));
+        await saveOfflineDictionary(dictData);
       }
     } catch(e) {
       console.log("Could not fetch offline dictionary on basketPage", e);

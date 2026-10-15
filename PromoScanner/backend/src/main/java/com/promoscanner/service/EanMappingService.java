@@ -19,6 +19,7 @@ public class EanMappingService {
     // Fast in-memory lookup cache to prevent N+1 queries during downloads
     private final Map<String, String> eanToArtigo = new ConcurrentHashMap<>();
     private final Map<String, String> artigoToEan = new ConcurrentHashMap<>();
+    private final Map<String, String> artigoInsigniaToEan = new ConcurrentHashMap<>();
     private volatile boolean initialized = false;
 
     private void ensureInitialized() {
@@ -30,9 +31,13 @@ public class EanMappingService {
                         for (ArtigosEan entry : all) {
                             String normEan = digitsOnly(entry.getEan());
                             String normArt = digitsOnly(entry.getCodigoArtigo());
+                            String normIns = normalizeInsignia(entry.getInsignia());
                             if (!normEan.isEmpty() && !normArt.isEmpty()) {
                                 eanToArtigo.put(normEan, normArt);
                                 artigoToEan.put(normArt, normEan);
+                                if (!normIns.isEmpty()) {
+                                    artigoInsigniaToEan.put(normArt + "#" + normIns, normEan);
+                                }
                             }
                         }
                         initialized = true;
@@ -48,6 +53,7 @@ public class EanMappingService {
         synchronized (this) {
             eanToArtigo.clear();
             artigoToEan.clear();
+            artigoInsigniaToEan.clear();
             initialized = false;
             ensureInitialized();
         }
@@ -66,6 +72,28 @@ public class EanMappingService {
         }
         
         return Optional.ofNullable(mapped);
+    }
+
+    public Optional<String> findEanForArtigoAndInsignia(String rawArtigo, String rawInsignia) {
+        ensureInitialized();
+        String normalizedArtigo = digitsOnly(rawArtigo);
+        if (normalizedArtigo.isEmpty()) {
+            return Optional.empty();
+        }
+
+        String normalizedInsignia = normalizeInsignia(rawInsignia);
+        if (!normalizedInsignia.isEmpty()) {
+            String key = normalizedArtigo + "#" + normalizedInsignia;
+            String mapped = artigoInsigniaToEan.get(key);
+            if (mapped == null && normalizedArtigo.startsWith("0")) {
+                mapped = artigoInsigniaToEan.get(normalizedArtigo.replaceFirst("^0+", "") + "#" + normalizedInsignia);
+            }
+            if (mapped != null) {
+                return Optional.of(mapped);
+            }
+        }
+
+        return findEanForArtigo(rawArtigo);
     }
 
     public Optional<String> findEanForArtigo(String rawArtigo) {
@@ -88,5 +116,12 @@ public class EanMappingService {
             return "";
         }
         return raw.replaceAll("[^0-9]", "").trim();
+    }
+
+    private String normalizeInsignia(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        return raw.trim().toLowerCase().replaceAll("[^a-z0-9]", "");
     }
 }

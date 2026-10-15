@@ -36,6 +36,7 @@ import {
   mergePendingWithProducts,
   getShoppingLivreLocally,
   clearShoppingLivreLocally,
+  saveOfflineDictionary,
 } from "@/lib/storage/offlineService";
 
 export default function ListOfProducts() {
@@ -144,6 +145,7 @@ export default function ListOfProducts() {
                       if (dictRes?.ok) {
                           const dictData = await dictRes.json();
                           await AsyncStorage.setItem("offlineDictionary", JSON.stringify(dictData));
+                          await saveOfflineDictionary(dictData);
                       }
                   } catch(e) {
                       console.log("Could not fetch offline dictionary", e);
@@ -304,6 +306,7 @@ export default function ListOfProducts() {
                       if (dictRes?.ok) {
                           const dictData = await dictRes.json();
                           await AsyncStorage.setItem("offlineDictionary", JSON.stringify(dictData));
+                          await saveOfflineDictionary(dictData);
                       }
                   } catch(e) {
                       console.log("Could not fetch offline dictionary", e);

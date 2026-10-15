@@ -52,11 +52,11 @@ public class CabazSemanalController {
 
     @GetMapping("/offline-dictionary")
     public ResponseEntity<List<Map<String, Object>>> getOfflineDictionary() {
-        String sql = "SELECT e.ean, MAX(c.descricao_artigo_concorrente) as nome, MAX(c.quantidade_liquida) as conteudo " +
+        String sql = "SELECT e.ean, e.codigo_artigo, MAX(c.descricao_artigo_concorrente) as nome, MAX(c.quantidade_liquida) as conteudo " +
                      "FROM artigos_ean e " +
-                     "JOIN artigos_concorrencia c ON e.codigo_artigo = c.codigo_artigo " +
-                     "WHERE e.ean IS NOT NULL AND c.descricao_artigo_concorrente IS NOT NULL " +
-                     "GROUP BY e.ean";
+                     "LEFT JOIN artigos_concorrencia c ON e.codigo_artigo = c.codigo_artigo AND LOWER(TRIM(e.insignia)) = LOWER(TRIM(c.insignia)) " +
+                     "WHERE e.ean IS NOT NULL AND TRIM(e.ean) != '' " +
+                     "GROUP BY e.ean, e.codigo_artigo";
         List<Map<String, Object>> dictionary = jdbcTemplate.queryForList(sql);
         return ResponseEntity.ok(dictionary);
     }
@@ -141,7 +141,7 @@ public class CabazSemanalController {
     }
 
     // DTO Mapper
-    private CabazSemanalDTO mapToDTO(Object[] row) {
+    private CabazSemanalDTO mapToDTO(Object[] row, String insignia) {
         CabazSemanalDTO dto = new CabazSemanalDTO();
         dto.setId(row[0] != null ? ((Number) row[0]).longValue() : null);
         dto.setSemana(row[1] != null ? (String) row[1] : null);
@@ -162,7 +162,7 @@ public class CabazSemanalController {
         dto.setDescricaoArtigo(row[15] != null ? (String) row[15] : null);
         
         if (codArtigo != null && eanMappingService != null) {
-            String mappedEan = eanMappingService.findEanForArtigo(codArtigo).orElse(codArtigo);
+            String mappedEan = eanMappingService.findEanForArtigoAndInsignia(codArtigo, insignia).orElse(codArtigo);
             dto.setEan(mappedEan);
         } else {
             dto.setEan(codArtigo);
@@ -253,7 +253,7 @@ public class CabazSemanalController {
             pageResult = repository.searchUniqueArticles(semana, insignia, lojaInsignia.getId(), user.getId(), recolhido, q, numeroCabaz, targetArtigo, pageable);
         }
         List<CabazSemanalDTO> dtoList = pageResult.getContent().stream().map(row -> {
-            CabazSemanalDTO dto = mapToDTO(row);
+            CabazSemanalDTO dto = mapToDTO(row, insignia);
             dto.setInsignia(insignia);
             dto.setLoja(loja);
             return dto;

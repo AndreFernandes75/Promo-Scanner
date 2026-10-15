@@ -19,7 +19,7 @@ import * as Location from "expo-location";
 import { apiFetch } from "@/lib/services/api";
 import { logGpsAction } from "@/lib/services/gpsService";
 
-import { getCachedProducts, cacheProducts, mergePendingWithProducts } from "@/lib/storage/offlineService";
+import { getCachedProducts, cacheProducts, mergePendingWithProducts, saveOfflineDictionary } from "@/lib/storage/offlineService";
 
 import { getSelectedWeek, getSelectedInsignia, saveSelectedLoja, getSelectedCabazType, getSelectedBasketId, removeHiddenSubmittedStore, getUsername } from "@/lib/storage/selectionService";
 import { hasActiveStoreProgress } from "@/lib/storage/offlineService";
@@ -136,6 +136,15 @@ export default function LocationPage() {
             articles = await mergePendingWithProducts(rawArticles, week, insignia, loja, basketId || "");
             await cacheProducts(week, insignia, loja, articles);
           }
+        }
+        try {
+          const dictRes = await apiFetch("/api/cabaz/offline-dictionary");
+          if (dictRes?.ok) {
+            const dictData = await dictRes.json();
+            await saveOfflineDictionary(dictData);
+          }
+        } catch (e) {
+          console.log("Could not fetch offline dictionary in locationPage", e);
         }
       } catch (e) {
         console.log("Could not pre-fetch cabaz in locationPage", e);
