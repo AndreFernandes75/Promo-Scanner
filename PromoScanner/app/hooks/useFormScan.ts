@@ -89,12 +89,6 @@ export function useFormScan() {
 
   const focusObservacoesAfterKeyboard = () => {
     setActivePriceField(null);
-    if (observacoesFocusTimeoutRef.current) {
-      clearTimeout(observacoesFocusTimeoutRef.current);
-    }
-    observacoesFocusTimeoutRef.current = setTimeout(() => {
-      observacoesRef.current?.focus();
-    }, 180);
   };
 
   const handlePriceKeyPress = (
@@ -134,15 +128,13 @@ export function useFormScan() {
             return;
           }
         }
-        focusObservacoesAfterKeyboard();
+        setActivePriceField(null);
         return;
       }
 
       if (activePriceField === "conteudoLiquido") {
-        if (pesoVariavel) {
-          focusObservacoesAfterKeyboard();
-          return;
-        }
+        setActivePriceField(null);
+        return;
       }
 
       setActivePriceField(null);

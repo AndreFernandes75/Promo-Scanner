@@ -930,7 +930,10 @@ export default function NewProduct() {
             }
             if (form.activePriceField === "promocao") {
               form.setActivePriceField(null);
-              handleSubmit(false);
+              return;
+            }
+            if (form.activePriceField === "conteudoLiquido") {
+              form.setActivePriceField(null);
               return;
             }
           }

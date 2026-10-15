@@ -89,32 +89,6 @@ export function useFormScan() {
 
   const focusObservacoesAfterKeyboard = () => {
     setActivePriceField(null);
-    if (observacoesFocusTimeoutRef.current) {
-      clearTimeout(observacoesFocusTimeoutRef.current);
-    }
-
-    const focusAndLiftObservacoes = () => {
-      observacoesRef.current?.focus();
-      focusAndScroll(observacoesRef);
-
-      // Keep the field visible on Android after keyboard animates in.
-      if (Platform.OS === "android") {
-        setTimeout(() => {
-          scrollRef.current?.scrollToEnd({ animated: true });
-          focusAndScroll(observacoesRef);
-        }, 170);
-
-        setTimeout(() => {
-          focusAndScroll(observacoesRef);
-        }, 320);
-      }
-    };
-
-    // Wait for custom numeric keyboard modal to fully close before focusing text input.
-    observacoesFocusTimeoutRef.current = setTimeout(
-      focusAndLiftObservacoes,
-      Platform.OS === "android" ? 320 : 180,
-    );
   };
 
   const handlePriceKeyPress = (
@@ -154,15 +128,13 @@ export function useFormScan() {
             return;
           }
         }
-        focusObservacoesAfterKeyboard();
+        setActivePriceField(null);
         return;
       }
 
       if (activePriceField === "conteudoLiquido") {
-        if (pesoVariavel) {
-          focusObservacoesAfterKeyboard();
-          return;
-        }
+        setActivePriceField(null);
+        return;
       }
 
       setActivePriceField(null);
