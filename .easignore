@@ -1,0 +1,37 @@
+# Repositories & large extracted dirs
+PromoScanner_Clean/
+frontend_extracted/
+backend/
+db/
+*.zip
+*.sql
+*.tsv
+*.xlsx
+*.csv
+*.py
+*.java
+*.php
+
+# PromoScanner dependencies & caches
+PromoScanner/node_modules/
+PromoScanner/.gradle/
+PromoScanner/android/.gradle/
+PromoScanner/android/build/
+PromoScanner/android/app/build/
+PromoScanner/android/.cxx/
+PromoScanner/android/app/.cxx/
+PromoScanner/android/**/*.apk
+PromoScanner/android/**/*.aab
+PromoScanner/assets/images/categories/**
+PromoScanner/dist/
+PromoScanner/web-build/
+PromoScanner/scratch/
+
+# Root dependencies & caches
+node_modules/
+.gradle/
+android/
+dist/
+web-build/
+scratch/
+assets/images/categories/**
