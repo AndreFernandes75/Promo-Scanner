@@ -512,7 +512,7 @@ export default function Home() {
 
   const handleStoreProgressPress = async (item: StoreProgress) => {
     if (isHomeUpdating) return;
-    if (item.semana !== activeWeek || item.concluido) return;
+    if (item.semana !== activeWeek) return;
     await saveSelectedWeek(item.semana);
     await saveSelectedInsignia(item.insignia);
     await saveSelectedLoja(item.loja);
@@ -536,7 +536,7 @@ export default function Home() {
           style: "default",
           onPress: async () => {
             try {
-              const res = await syncStorePendingCollections(item.semana, item.insignia, item.loja);
+              const res = await syncStorePendingCollections(item.semana, item.insignia, item.loja, (item.numeroCabaz ?? null) as any);
               if (res.success) {
                 const username = (await AsyncStorage.getItem("logged_in_username")) || "default";
                 const weekStr = item.semana;
@@ -982,7 +982,7 @@ export default function Home() {
                 LOJAS EM RECOLHA
               </Text>
               {sortedStoreProgress.map((item) => {
-                const enabled = item.semana === activeWeek && !item.concluido;
+                const enabled = !isHomeUpdating;
                 return (
                   <StoreProgressCard
                     key={`${item.semana}|${item.insignia}|${item.loja}|${item.numeroCabaz || ""}`}

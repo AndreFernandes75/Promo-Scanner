@@ -29,8 +29,9 @@ export default function StoreProgressCard({ progress, enabled, onPress, onSubmit
   const percentage = progress.total > 0
     ? Math.min(100, Math.round((progress.recolhidos / progress.total) * 100))
     : 0;
-  const status = progress.concluido
-    ? "Concluído"
+  const isAllCollected = progress.total > 0 && progress.recolhidos >= progress.total;
+  const status = isAllCollected
+    ? "Pronto a submeter (100%)"
     : enabled ? "Em andamento" : "Semana encerrada";
 
   return (
@@ -56,8 +57,8 @@ export default function StoreProgressCard({ progress, enabled, onPress, onSubmit
         </View>
         <Text style={styles.count}>{progress.recolhidos} de {progress.total} recolhidos</Text>
         <View style={styles.track}><View style={[styles.fill, { width: `${percentage}%` }]} /></View>
-        <Text style={[styles.status, progress.concluido && styles.completed]}>
-          {status}{progress.concluido ? " ✓" : ""}
+        <Text style={[styles.status, isAllCollected && styles.completed]}>
+          {status}{isAllCollected ? " ✓" : ""}
         </Text>
 
         {enabled && (
@@ -74,7 +75,7 @@ export default function StoreProgressCard({ progress, enabled, onPress, onSubmit
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={styles.submitButton}
+              style={[styles.submitButton, isAllCollected && styles.submitButtonReady]}
               onPress={(e) => {
                 e.stopPropagation();
                 onSubmit?.();
@@ -108,7 +109,7 @@ const styles = StyleSheet.create({
   track: { height: 8, borderRadius: 4, backgroundColor: "#E4E4E4", overflow: "hidden" },
   fill: { height: "100%", borderRadius: 4, backgroundColor: COLORS.secondary },
   status: { marginTop: 7, color: COLORS.primary, fontWeight: "600" },
-  completed: { color: COLORS.gray },
+  completed: { color: "#2E7D32", fontWeight: "bold" },
   actionsContainer: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -136,6 +137,9 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: 12,
     borderRadius: 8,
+  },
+  submitButtonReady: {
+    backgroundColor: "#2E7D32",
   },
   submitButtonText: {
     color: COLORS.white,

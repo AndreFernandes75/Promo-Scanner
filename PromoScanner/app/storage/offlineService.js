@@ -509,18 +509,22 @@ export const clearProductCache = async () => {
   }
 };
 
-export const syncStorePendingCollections = async (semana, insignia, loja) => {
+export const syncStorePendingCollections = async (semana, insignia, loja, numeroCabaz = null) => {
   try {
     const pending = await getPendingCollections();
     const storeItems = [];
     const keysToDelete = [];
 
+    const norm = (s) => String(s ?? "").trim().toLowerCase();
+    const matchesBasket = (val) => !numeroCabaz || norm(val?.numeroCabaz) === norm(numeroCabaz);
+
     for (const [key, value] of Object.entries(pending)) {
       if (
         value &&
-        value.semana === semana &&
-        value.insignia === insignia &&
-        value.loja === loja
+        norm(value.semana) === norm(semana) &&
+        norm(value.insignia) === norm(insignia) &&
+        norm(value.loja) === norm(loja) &&
+        matchesBasket(value)
       ) {
         storeItems.push(value);
         keysToDelete.push(key);
@@ -528,14 +532,48 @@ export const syncStorePendingCollections = async (semana, insignia, loja) => {
     }
 
     if (storeItems.length === 0) {
+      const username = await getUsername();
+      const allKeys = await AsyncStorage.getAllKeys();
+      const targetPrefix = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_`;
+      for (const k of allKeys) {
+        if (k.startsWith(targetPrefix)) {
+          const raw = await AsyncStorage.getItem(k);
+          if (raw) {
+            try {
+              const prods = JSON.parse(raw);
+              for (const p of prods) {
+                if (
+                  p &&
+                  p.recolhido &&
+                  norm(p.semana || semana) === norm(semana) &&
+                  norm(p.insignia) === norm(insignia) &&
+                  norm(p.loja) === norm(loja) &&
+                  matchesBasket(p)
+                ) {
+                  storeItems.push({
+                    ...p,
+                    semana: p.semana || semana,
+                    insignia: p.insignia || insignia,
+                    loja: p.loja || loja,
+                  });
+                }
+              }
+            } catch {}
+          }
+        }
+      }
+    }
+
+    if (storeItems.length === 0) {
       return { success: true, count: 0 };
     }
 
-    // Filter duplicates by item.id if any exist in this subset
+    // Filter duplicates by item.id
     const uniqueMap = {};
     for (const item of storeItems) {
-      if (item && item.id !== undefined) {
-        uniqueMap[item.id] = item;
+      const idKey = item.id !== undefined && item.id !== null ? String(item.id) : (item.codigoArtigo || item.ean);
+      if (idKey) {
+        uniqueMap[idKey] = item;
       }
     }
     const listToSync = Object.values(uniqueMap);

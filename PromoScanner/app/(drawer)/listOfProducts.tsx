@@ -30,6 +30,7 @@ import {
   getSelectedCategoryFilter,
   getSelectedCabazType,
   getSelectedBasketId,
+  addHiddenSubmittedStore,
 } from "@/lib/storage/selectionService";
 import {
   getCachedProducts,
@@ -38,6 +39,8 @@ import {
   getShoppingLivreLocally,
   clearShoppingLivreLocally,
   saveOfflineDictionary,
+  syncStorePendingCollections,
+  deleteStoreProgressAndCache,
 } from "@/lib/storage/offlineService";
 
 export default function ListOfProducts() {
@@ -350,6 +353,52 @@ export default function ListOfProducts() {
     }
   };
 
+  const handleSubmitCabazSemanal = async () => {
+    if (isContextUpdating) return;
+    const week = await getSelectedWeek();
+    const insignia = await getSelectedInsignia();
+    const loja = await getSelectedLoja();
+    const basketId = await getSelectedBasketId();
+
+    if (!week || !insignia || !loja) {
+      Alert.alert("Erro", "Informações da loja em falta.");
+      return;
+    }
+
+    Alert.alert(
+      "Submeter Recolha",
+      `Artigos recolhidos: ${collectedItems} de ${totalItems}.\nTem a certeza de que deseja submeter esta recolha?`,
+      [
+        { text: "Cancelar", style: "cancel" },
+        {
+          text: "Confirmar",
+          style: "default",
+          onPress: async () => {
+            setIsContextUpdating(true);
+            try {
+              const res = await syncStorePendingCollections(week, insignia, loja, (basketId ?? null) as any);
+              if (res.success) {
+                const username = (await AsyncStorage.getItem("logged_in_username")) || "default";
+                const storeKey = `${week}|${insignia}|${loja}|${basketId || ""}`;
+                await addHiddenSubmittedStore(username, week, storeKey);
+                await deleteStoreProgressAndCache(week, insignia, loja, basketId as any);
+
+                Alert.alert("Sucesso", "Recolha submetida com sucesso!");
+                router.replace("/(drawer)/home");
+              } else {
+                Alert.alert("Erro", `Não foi possível submeter: ${res.error || "Erro de rede"}.`);
+              }
+            } catch (err: any) {
+              Alert.alert("Erro", err?.message || "Erro ao submeter a recolha.");
+            } finally {
+              setIsContextUpdating(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
   // Stats for Cabaz Semanal
   const totalItems = products.length;
   const collectedItems = products.filter((item: any) => item.recolhido).length;
@@ -651,7 +700,10 @@ export default function ListOfProducts() {
           <FlatList
             data={filteredDisplayProducts}
             keyExtractor={(item, index) => index.toString()}
-            contentContainerStyle={{ padding: 16 }}
+            contentContainerStyle={{
+              padding: 16,
+              paddingBottom: (cabazType !== "livre" && collectedItems > 0) || (cabazType === "livre" && products.length > 0) ? 90 : 20,
+            }}
             style={{ flex: 1 }}
             refreshing={refreshing}
             onRefresh={handleRefresh}
@@ -782,6 +834,54 @@ export default function ListOfProducts() {
                 onPress={handleCompleteLivre}
               >
                 <Text style={GLOBAL_STYLES.buttonText}>COMPLETAR RECOLHA</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {cabazType !== "livre" && collectedItems > 0 && (
+            <View
+              style={{
+                position: "absolute",
+                bottom: 0,
+                left: 0,
+                right: 0,
+                backgroundColor: COLORS.white,
+                paddingVertical: 10,
+                paddingHorizontal: 20,
+                borderTopWidth: 1,
+                borderTopColor: "#E0E0E0",
+                shadowColor: "#000",
+                shadowOffset: { width: 0, height: -2 },
+                shadowOpacity: 0.12,
+                shadowRadius: 4,
+                elevation: 6,
+              }}
+            >
+              <TouchableOpacity
+                style={[
+                  GLOBAL_STYLES.button,
+                  {
+                    alignSelf: "center",
+                    width: "100%",
+                    height: 52,
+                    backgroundColor: collectedItems >= totalItems ? "#2E7D32" : COLORS.primary,
+                    flexDirection: "row",
+                    justifyContent: "center",
+                    alignItems: "center",
+                  },
+                ]}
+                disabled={isContextUpdating}
+                onPress={handleSubmitCabazSemanal}
+              >
+                <Ionicons
+                  name="cloud-upload-outline"
+                  size={22}
+                  color={COLORS.white}
+                  style={{ marginRight: 8 }}
+                />
+                <Text style={[GLOBAL_STYLES.buttonText, { fontSize: 16 }]}>
+                  SUBMETER RECOLHA ({collectedItems}/{totalItems})
+                </Text>
               </TouchableOpacity>
             </View>
           )}
