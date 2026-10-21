@@ -47,7 +47,7 @@ export default function NewProduct() {
   const { id, ean } = useLocalSearchParams<{ id?: string; ean?: string }>();
 
   const form = useFormScan();
-  const isReadOnly = !!id;
+  const isReadOnly = false;
   const insets = useSafeAreaInsets();
   const eanInputRef = useRef<any>(null);
   const nomeProdutoRef = useRef<any>(null);

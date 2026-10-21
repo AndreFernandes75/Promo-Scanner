@@ -47,7 +47,7 @@ export default function FormScan() {
   }>();
 
   const form = useFormScan();
-  const [isReadOnly, setIsReadOnly] = useState(!!id && fromScan !== "true");
+  const [isReadOnly, setIsReadOnly] = useState(false);
   const [product, setProduct] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
@@ -954,7 +954,7 @@ export default function FormScan() {
           {/* Observações - Top of the Form right below Article name */}
           <View style={{ marginTop: 8, width: "100%", borderTopWidth: 1, borderTopColor: "#EEE", paddingTop: 8 }}>
             {!showObsInput ? (
-              <TouchableOpacity disabled={isReadOnly} onPress={() => setShowObsInput(true)}
+              <TouchableOpacity onPress={() => setShowObsInput(true)}
                 style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", paddingVertical: 4 }}
               >
                 <Ionicons name="create-outline" size={16} color={COLORS.primary} />
@@ -966,7 +966,7 @@ export default function FormScan() {
               <View style={{ width: "100%" }}>
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
                   <Text style={{ fontSize: 11, fontWeight: "600", color: COLORS.gray }}>OBSERVAÇÕES</Text>
-                  <TouchableOpacity disabled={isReadOnly} onPress={() => { form.setObservacoes(""); setShowObsInput(false); }}>
+                  <TouchableOpacity onPress={() => { form.setObservacoes(""); setShowObsInput(false); }}>
                     <Text style={{ fontSize: 11, color: "red", fontWeight: "600" }}>Limpar</Text>
                   </TouchableOpacity>
                 </View>
@@ -974,7 +974,7 @@ export default function FormScan() {
                   <TextInput
                     ref={form.observacoesRef}
                     onChangeText={form.setObservacoes}
-                    editable={!isReadOnly}
+                    editable={true}
                     value={form.observacoes}
                     placeholder="Insira observações..."
                     placeholderTextColor={COLORS.gray}
@@ -992,7 +992,7 @@ export default function FormScan() {
           <View style={[GLOBAL_STYLES.backgroundFormTextInput, { width: "80%", height: 45 }]}>
             <TextInput
               value={form.codigoEan}
-              editable={!isReadOnly}
+              editable={true}
               onChangeText={form.setcodigoEan}
               placeholder="Digite o código EAN"
               placeholderTextColor={COLORS.gray}
@@ -1003,11 +1003,10 @@ export default function FormScan() {
           </View>
           {isAutoLookupLoading && (
             <View style={{ justifyContent: "center", alignItems: "center", marginLeft: 4 }}>
-              <ActivityIndicator size="small" color={COLORS.primary} />
+               <ActivityIndicator size="small" color={COLORS.primary} />
             </View>
           )}
           <TouchableOpacity
-            disabled={isReadOnly}
             style={[
               GLOBAL_STYLES.button,
               { width: "16%", height: 45, justifyContent: "center", alignItems: "center", alignSelf: "center" },
@@ -1059,7 +1058,6 @@ export default function FormScan() {
 
           {/* 2. Sem Etiqueta */}
           <TouchableOpacity
-            disabled={isReadOnly}
             onPress={() => {
               const val = !semEtiqueta;
               setSemEtiqueta(val);
@@ -1074,7 +1072,6 @@ export default function FormScan() {
             style={{ flexDirection: "row", alignItems: "center" }}
           >
             <Checkbox
-              disabled={isReadOnly}
               value={semEtiqueta}
               onValueChange={(val) => {
                 setSemEtiqueta(val);
@@ -1096,7 +1093,6 @@ export default function FormScan() {
 
           {/* 3. Peso Variável */}
           <TouchableOpacity
-            disabled={isReadOnly}
             onPress={() => {
               const val = !pesoVariavel;
               setPesoVariavel(val);
@@ -1111,7 +1107,6 @@ export default function FormScan() {
             style={{ flexDirection: "row", alignItems: "center" }}
           >
             <Checkbox
-              disabled={isReadOnly}
               value={pesoVariavel}
               onValueChange={(val) => {
                 setPesoVariavel(val);
@@ -1133,12 +1128,12 @@ export default function FormScan() {
 
           {/* 4. Em Promoção */}
           <TouchableOpacity
-            disabled={isReadOnly || semEtiqueta}
+            disabled={semEtiqueta}
             onPress={() => !semEtiqueta && handleCheckboxChange(!isChecked)}
             style={{ flexDirection: "row", alignItems: "center" }}
           >
             <Checkbox
-              disabled={isReadOnly || semEtiqueta}
+              disabled={semEtiqueta}
               value={isChecked}
               onValueChange={(val) => !semEtiqueta && handleCheckboxChange(val)}
               color={isChecked ? COLORS.secondary : undefined}
@@ -1158,7 +1153,6 @@ export default function FormScan() {
                 PREÇO NORMAL
               </Text>
               <TouchableOpacity
-                disabled={isReadOnly}
                 onPress={() => {
                   form.setActivePriceField("prateleira");
                 }}
@@ -1181,7 +1175,6 @@ export default function FormScan() {
                   PREÇO PROMOÇÃO
                 </Text>
                 <TouchableOpacity
-                  disabled={isReadOnly}
                   onPress={() => {
                     form.setActivePriceField("promocao");
                   }}
@@ -1208,7 +1201,7 @@ export default function FormScan() {
             <Text style={{ color: COLORS.black, fontSize: 12, fontWeight: "600", marginBottom: 5 }}>
               TIPO DE MARCA
             </Text>
-            <TouchableOpacity disabled={isReadOnly} onPress={() => setTipoMarcaDropdownOpen(!tipoMarcaDropdownOpen)}>
+            <TouchableOpacity onPress={() => setTipoMarcaDropdownOpen(!tipoMarcaDropdownOpen)}>
               <View
                 style={[
                   GLOBAL_STYLES.backgroundFormTextInput,
@@ -1242,7 +1235,7 @@ export default function FormScan() {
             <Text style={{ color: COLORS.black, fontSize: 12, fontWeight: "600", marginBottom: 5 }}>
               UMV
             </Text>
-            <TouchableOpacity disabled={isReadOnly} onPress={() => setUmvDropdownOpen(!umvDropdownOpen)}>
+            <TouchableOpacity onPress={() => setUmvDropdownOpen(!umvDropdownOpen)}>
               <View
                 style={[
                   GLOBAL_STYLES.backgroundFormTextInput,
@@ -1423,7 +1416,6 @@ export default function FormScan() {
         )}
 
         {/* Submit Button */}
-        {(!isReadOnly || naoEncontrado || semEtiqueta) && (
         <TouchableOpacity
           style={[
             GLOBAL_STYLES.button,
@@ -1439,7 +1431,6 @@ export default function FormScan() {
         >
           <Text style={GLOBAL_STYLES.buttonText}>GUARDAR</Text>
         </TouchableOpacity>
-        )}
         {keyboardVisible && form.activePriceField === null && (
           <View style={{ height: Platform.OS === "android" ? 120 : 70 }} />
         )}
