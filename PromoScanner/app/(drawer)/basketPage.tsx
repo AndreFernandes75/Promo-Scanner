@@ -90,7 +90,17 @@ export default function BasketPage() {
           if (res.ok) {
             const data = await res.json();
             if (data && data.length > 0) {
-              setSubBaskets(data);
+              // Deduplicate by numeroCabaz and prefer specific name (e.g. "CENTRAL TOTAL") over generic "CABAZ SEMANAL"
+              const uniqueMap = new Map<string, any>();
+              for (const item of data) {
+                const num = String(item.numeroCabaz || "").trim();
+                const desc = String(item.descricaoCabaz || "").trim();
+                if (!uniqueMap.has(num) || desc.toUpperCase() !== "CABAZ SEMANAL") {
+                  uniqueMap.set(num, item);
+                }
+              }
+              const cleanData = Array.from(uniqueMap.values());
+              setSubBaskets(cleanData);
               setShowSubBaskets(true);
             } else {
               // No sub baskets seeded, fall back to default

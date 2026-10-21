@@ -30,6 +30,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -399,9 +400,12 @@ public class CabazSemanalController {
                 CabazSemanal newMaster = new CabazSemanal();
                 newMaster.setSemana(item.getSemana());
                 newMaster.setCodigoArtigo(articleCode);
-                newMaster.setDescricaoArtigo(articleDesc);
-                newMaster.setNumeroCabaz(item.getNumeroCabaz() != null && !item.getNumeroCabaz().isEmpty() ? item.getNumeroCabaz() : "1");
-                newMaster.setDescricaoCabaz(item.getDescricaoCabaz() != null && !item.getDescricaoCabaz().isEmpty() ? item.getDescricaoCabaz() : "CABAZ SEMANAL");
+                String bNum = (item.getNumeroCabaz() != null && !item.getNumeroCabaz().isEmpty()) ? item.getNumeroCabaz() : "230";
+                String bDesc = (item.getDescricaoCabaz() != null && !item.getDescricaoCabaz().isEmpty() && !"CABAZ SEMANAL".equalsIgnoreCase(item.getDescricaoCabaz()))
+                        ? item.getDescricaoCabaz()
+                        : ("230".equals(bNum) ? "CENTRAL TOTAL" : "CABAZ " + bNum);
+                newMaster.setNumeroCabaz(bNum);
+                newMaster.setDescricaoCabaz(bDesc);
                 newMaster.setDescricaoArea(item.getDescricaoArea() != null ? item.getDescricaoArea() : "PERECIVEIS ESPECIALIZADOS");
                 newMaster.setDescricaoCategoria(item.getDescricaoCategoria() != null ? item.getDescricaoCategoria() : "OUTROS");
                 newMaster.setDescricaoDivisao(item.getDescricaoDivisao() != null ? item.getDescricaoDivisao() : "OUTROS");
@@ -552,10 +556,18 @@ public class CabazSemanalController {
     @GetMapping("/cabazes-unicos")
     public List<Map<String, String>> getCabazesUnicos(@RequestParam String semana) {
         List<Object[]> raw = repository.findDistinctBasketsBySemana(semana);
-        return raw.stream().map(row -> {
+        Map<String, String> basketMap = new LinkedHashMap<>();
+        for (Object[] row : raw) {
+            String num = row[0] != null ? (String) row[0] : "";
+            String desc = row[1] != null ? (String) row[1] : "";
+            if (!basketMap.containsKey(num) || "CABAZ SEMANAL".equalsIgnoreCase(basketMap.get(num))) {
+                basketMap.put(num, desc);
+            }
+        }
+        return basketMap.entrySet().stream().map(entry -> {
             Map<String, String> map = new HashMap<>();
-            map.put("numeroCabaz", row[0] != null ? (String) row[0] : "");
-            map.put("descricaoCabaz", row[1] != null ? (String) row[1] : "");
+            map.put("numeroCabaz", entry.getKey());
+            map.put("descricaoCabaz", entry.getValue());
             return map;
         }).collect(Collectors.toList());
     }

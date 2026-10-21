@@ -382,8 +382,8 @@ export default function NewProduct() {
         descricaoFamilia: catFilter?.familia || "OUTROS",
         descricaoCategoria: catFilter?.categoria || category || "OUTROS",
         descricaoSubCategoria: "ADICIONADO MANUALMENTE",
-        numeroCabaz: basketId || "",
-        descricaoCabaz: basketName || "CABAZ SEMANAL",
+        numeroCabaz: basketId || "230",
+        descricaoCabaz: (basketName && basketName !== "CABAZ SEMANAL") ? basketName : "CENTRAL TOTAL",
       };
 
       const priceMsg = isChecked
