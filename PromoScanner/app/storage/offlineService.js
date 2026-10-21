@@ -1,10 +1,49 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { apiFetch } from "../services/api";
-import { getSelectedBasketId } from "./selectionService";
+import {
+  getSelectedBasketId,
+  getSelectedWeek,
+  getSelectedInsignia,
+  getSelectedLoja,
+} from "./selectionService";
 
 const PENDING_SYNC_KEY = "pending_sync_collections";
 const CACHED_PRODUCTS_PREFIX = "cached_products_";
 const STORE_PROGRESS_PREFIX = "store_progress_";
+
+const normalizeSyncItem = (item) => {
+  if (!item || typeof item !== "object") return item;
+  const normalized = { ...item };
+
+  // Locally created items may have temporary negative IDs that backend APIs reject.
+  if (typeof normalized.id === "number" && normalized.id < 0) {
+    delete normalized.id;
+  }
+
+  return normalized;
+};
+
+const buildSyncErrorMessage = async (response, fallbackMessage) => {
+  let detail = "";
+  try {
+    const raw = await response.text();
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        detail = parsed?.message || parsed?.error || raw;
+      } catch {
+        detail = raw;
+      }
+    }
+  } catch {
+    // ignore parsing issues and keep fallback
+  }
+
+  if (detail) {
+    return `${fallbackMessage} (HTTP ${response.status}): ${detail}`;
+  }
+  return `${fallbackMessage} (HTTP ${response.status})`;
+};
 
 const getUsername = async () => {
   try {
@@ -21,7 +60,7 @@ const getPendingSyncKey = async () => {
 
 const getProductIdentity = (item) => String(item.codigoArtigo ?? item.id ?? "");
 const getCollectionStorageKey = (item) =>
-  [item.semana, item.insignia, item.loja, getProductIdentity(item)]
+  [item.semana, item.insignia, item.loja, item.numeroCabaz || "", getProductIdentity(item)]
     .map((value) => String(value ?? "").trim())
     .join("|");
 
@@ -30,11 +69,12 @@ const getCollectionStorageKey = (item) =>
 const compactProduct = (product) => {
   const fields = [
     "id", "semana", "codigoArtigo", "descricaoArtigo",
-    "descricaoArtigoConcorrente", "descricaoDivisao", "quantidadeLiquida",
+    "descricaoArtigoConcorrente", "descricaoArea", "descricaoDivisao", "descricaoFamilia", "descricaoCategoria", "quantidadeLiquida",
     "umv", "tipoMarca", "insignia", "loja", "precoRegular",
     "precoPromocao", "temPromocao", "ean", "conteudoLiquido",
     "observacoes", "recolhido", "dataRecolha", "diaRecolha",
-    "pesoVariavel", "cabazSemanalId",
+    "pesoVariavel", "cabazSemanalId", "numeroCabaz", "descricaoCabaz", "historicoReg", "historicoPromo",
+    "semEtiqueta", "naoEncontrado"
   ];
   return Object.fromEntries(
     fields
@@ -143,7 +183,9 @@ export const syncPendingCollections = async () => {
         uniqueMap[value.id] = value;
       }
     }
-    const items = Object.values(uniqueMap);
+    const items = Object.values(uniqueMap)
+      .map(normalizeSyncItem)
+      .filter((item) => item?.semana && item?.insignia && item?.loja);
     if (items.length === 0) {
       return { success: true, count: 0 };
     }
@@ -158,20 +200,64 @@ export const syncPendingCollections = async () => {
       await AsyncStorage.removeItem(syncKey);
       return { success: true, count: items.length };
     } else {
-      throw new Error("Failed to sync to server");
+      const message = await buildSyncErrorMessage(
+        response,
+        "Failed to sync to server",
+      );
+      throw new Error(message);
     }
   } catch (e) {
-    console.error("Sync error:", e);
+    console.warn("Sync warning:", e);
     return { success: false, error: e.message };
   }
 };
 
 // Cache downloaded products for a store/week
-export const cacheProducts = async (semana, insignia, loja, products) => {
+export const mergePendingWithProducts = async (products, semana, insignia, loja, basketId) => {
+  if (!products || !Array.isArray(products)) return products || [];
+  try {
+    const pending = await getPendingCollections();
+    return products.map(p => {
+      const key = [semana, insignia, loja, basketId || "", getProductIdentity(p)]
+        .map(v => String(v ?? "").trim())
+        .join("|");
+      const pendingItem = pending[key];
+      if (pendingItem) {
+        return {
+          ...p,
+          ...pendingItem,
+          recolhido: true
+        };
+      }
+      return p;
+    });
+  } catch (e) {
+    console.error("Error merging pending with products:", e);
+    return products;
+  }
+};
+
+/**
+ * @param {string} semana
+ * @param {string} insignia
+ * @param {string} loja
+ * @param {Array<any>} products
+ * @param {string | number | null} [basketIdOverride]
+ */
+export const cacheProducts = async (semana, insignia, loja, products, basketIdOverride = null) => {
   const username = await getUsername();
-  const basketId = await getSelectedBasketId();
-  const key = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}#${basketId}`;
-  const compacted = JSON.stringify(products.map(compactProduct));
+  const basketId = basketIdOverride !== null && basketIdOverride !== undefined ? basketIdOverride : await getSelectedBasketId();
+  const normalizedBasketId = basketId === null || basketId === undefined ? "" : String(basketId).trim();
+  
+  // Isolate products to only those belonging to normalizedBasketId (or items with no cabaz set)
+  let safeProducts = products || [];
+  if (normalizedBasketId !== "" && normalizedBasketId !== "null" && normalizedBasketId !== "undefined") {
+    safeProducts = safeProducts.filter(p => !p.numeroCabaz || String(p.numeroCabaz).trim() === normalizedBasketId);
+  }
+
+  const mergedProducts = await mergePendingWithProducts(safeProducts, semana, insignia, loja, normalizedBasketId);
+  const key = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}#${normalizedBasketId}`;
+  const compacted = JSON.stringify(mergedProducts.map(compactProduct));
   try {
     await AsyncStorage.setItem(key, compacted);
   } catch (e) {
@@ -189,28 +275,48 @@ export const cacheProducts = async (semana, insignia, loja, products) => {
   }
 };
 
-// Get cached products for offline use
-export const getCachedProducts = async (semana, insignia, loja) => {
+/**
+ * Get cached products for offline use
+ * @param {string} semana
+ * @param {string} insignia
+ * @param {string} loja
+ * @param {string | number | null} [basketIdOverride]
+ */
+export const getCachedProducts = async (semana, insignia, loja, basketIdOverride = null) => {
   try {
     const username = await getUsername();
-    const basketId = await getSelectedBasketId();
-    const key = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}#${basketId}`;
-    const data = await AsyncStorage.getItem(key);
-    if (!data) return null;
+    const basketId = basketIdOverride !== null && basketIdOverride !== undefined ? basketIdOverride : await getSelectedBasketId();
+    const normalizedBasketId = basketId === null || basketId === undefined ? "" : String(basketId).trim();
+    const key = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}#${normalizedBasketId}`;
+    let data = await AsyncStorage.getItem(key);
 
-    const products = JSON.parse(data);
-    const compactedProducts = products.map(compactProduct);
-    const compacted = JSON.stringify(compactedProducts);
-
-    if (compacted.length < data.length) {
-      try {
-        await AsyncStorage.removeItem(key);
-        await AsyncStorage.setItem(key, compacted);
-      } catch {
-        // The parsed in-memory list remains usable even if migration cannot
-        // be persisted during this access.
+    // If exact key is not found, try fallback matching only for equivalent empty/null basketId formats
+    if (!data) {
+      const isEmptyBasket = normalizedBasketId === "" || normalizedBasketId === "null" || normalizedBasketId === "undefined";
+      
+      if (isEmptyBasket) {
+        const altKeyPrefix = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}#`;
+        const allKeys = await AsyncStorage.getAllKeys();
+        const matchingKey = allKeys.find((k) => {
+          if (!k.startsWith(altKeyPrefix)) return false;
+          const suffix = k.substring(altKeyPrefix.length);
+          return suffix === "" || suffix === "null" || suffix === "undefined";
+        });
+        if (matchingKey) {
+          data = await AsyncStorage.getItem(matchingKey);
+        }
       }
     }
+
+    if (!data) return null;
+
+    let products = JSON.parse(data);
+    // Strict isolation: if a specific basketId was requested, never return products from a different basket
+    if (normalizedBasketId !== "" && normalizedBasketId !== "null" && normalizedBasketId !== "undefined") {
+      products = products.filter(p => !p.numeroCabaz || String(p.numeroCabaz).trim() === normalizedBasketId);
+    }
+    products = await mergePendingWithProducts(products, semana, insignia, loja, normalizedBasketId);
+    const compactedProducts = products.map(compactProduct);
     return compactedProducts;
   } catch (e) {
     console.error("Error getting cached products:", e);
@@ -218,32 +324,84 @@ export const getCachedProducts = async (semana, insignia, loja) => {
   }
 };
 
+// Pre-cache products for all active store progress cards when online
+export const preCacheActiveStores = async (weekStr, storeList) => {
+  if (!storeList || !Array.isArray(storeList) || storeList.length === 0) return;
+  try {
+    for (const store of storeList) {
+      if (!store.insignia || !store.loja) continue;
+      const basketId = String(store.numeroCabaz || "").trim();
+      const cached = await getCachedProducts(weekStr, store.insignia, store.loja, basketId);
+      if (!cached) {
+        try {
+          const res = await apiFetch(
+            `/api/cabaz/search?semana=${encodeURIComponent(weekStr)}&insignia=${encodeURIComponent(store.insignia)}&loja=${encodeURIComponent(store.loja)}&numeroCabaz=${encodeURIComponent(basketId)}&size=2000`
+          );
+          if (res?.ok) {
+            const data = await res.json();
+            const rawArticles = data.content || [];
+            if (rawArticles.length > 0) {
+              await cacheProducts(weekStr, store.insignia, store.loja, rawArticles, basketId);
+              console.log(`Pre-cached ${rawArticles.length} products for ${store.insignia} - ${store.loja} (cabaz #${basketId})`);
+            }
+          }
+        } catch {
+          // Ignore offline network errors during background pre-caching
+        }
+      }
+    }
+  } catch (e) {
+    console.warn("Pre-cache stores warning:", e);
+  }
+};
+
 // Helper to update status in cache
 const updateCachedProductStatus = async (id, recolhido, details) => {
   try {
     const username = await getUsername();
-    const exactKey = details?.semana && details?.insignia && details?.loja
-      ? `${CACHED_PRODUCTS_PREFIX}${username}_${details.semana}_${details.insignia}_${details.loja}`
-      : null;
-    const keys = exactKey ? [exactKey] : await AsyncStorage.getAllKeys();
-    const productKeys = keys.filter(k => k.startsWith(`${CACHED_PRODUCTS_PREFIX}${username}_`));
-    for (const key of productKeys) {
-      const dataStr = await AsyncStorage.getItem(key);
-      if (dataStr) {
-        const products = JSON.parse(dataStr);
-        let updated = false;
-        const newProducts = products.map(p => {
-          if (Number(p.id) === Number(id)) {
-            updated = true;
-            return {
-              ...p,
-              ...details,
-              recolhido: recolhido
-            };
-          }
-          return p;
-        });
-        if (updated) {
+    const basketId = details?.numeroCabaz !== undefined && details?.numeroCabaz !== null ? String(details.numeroCabaz).trim() : await getSelectedBasketId();
+    const normalizedBasketId = basketId === null || basketId === undefined ? "" : String(basketId).trim();
+    const semana = details?.semana || await getSelectedWeek();
+    const insignia = details?.insignia || await getSelectedInsignia();
+    const loja = details?.loja || await getSelectedLoja();
+
+    if (!semana || !insignia || !loja) {
+      console.warn("Cannot update cached status: missing week, insignia or loja");
+      return;
+    }
+
+    const key = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}#${normalizedBasketId}`;
+    const dataStr = await AsyncStorage.getItem(key);
+    if (dataStr) {
+      const products = JSON.parse(dataStr);
+      let updated = false;
+      const cleanDetailsArtigo = details?.codigoArtigo ? String(details.codigoArtigo).trim().replace(/^0+/, "") : "";
+
+      const newProducts = products.map(p => {
+        const matchesId = id && (Number(p.id) === Number(id) || String(p.id) === String(id));
+        const cleanProdArtigo = p.codigoArtigo ? String(p.codigoArtigo).trim().replace(/^0+/, "") : "";
+        const matchesArtigo = cleanDetailsArtigo && cleanProdArtigo && cleanDetailsArtigo === cleanProdArtigo;
+
+        if (matchesId || matchesArtigo) {
+          updated = true;
+          return {
+            ...p,
+            ...details,
+            recolhido: recolhido
+          };
+        }
+        return p;
+      });
+
+      if (updated) {
+        await AsyncStorage.setItem(key, JSON.stringify(newProducts));
+      } else if (details) {
+        const prodBasket = details.numeroCabaz !== undefined && details.numeroCabaz !== null ? String(details.numeroCabaz).trim() : "";
+        if (!prodBasket || !normalizedBasketId || prodBasket === normalizedBasketId) {
+          newProducts.push({
+            ...details,
+            recolhido: recolhido
+          });
           await AsyncStorage.setItem(key, JSON.stringify(newProducts));
         }
       }
@@ -297,39 +455,41 @@ export const getOfflineStoreProgress = async (semana, freshProgress = null) => {
     byStore.set(keyPart, { ...item });
   }
 
-  if (!freshProgress) {
-    const keys = await AsyncStorage.getAllKeys();
-    const productKeys = keys.filter((key) =>
-      key.startsWith(`${CACHED_PRODUCTS_PREFIX}${username}_${semana}_`),
+  // Scan local product caches ALWAYS to find stores active on this device
+  const keys = await AsyncStorage.getAllKeys();
+  const productKeys = keys.filter((key) =>
+    key.startsWith(`${CACHED_PRODUCTS_PREFIX}${username}_${semana}_`),
+  );
+
+  for (const key of productKeys) {
+    const raw = await AsyncStorage.getItem(key);
+    const products = raw ? JSON.parse(raw) : [];
+    if (products.length === 0) continue;
+    
+    const hashIdx = key.indexOf("#");
+    const basketId = hashIdx !== -1 ? key.substring(hashIdx + 1) : "";
+
+    const sample = products.find((product) => product.insignia && product.loja);
+    if (!sample) continue;
+
+    const storeKey = basketId ? `${sample.insignia}|${sample.loja}|${basketId}` : `${sample.insignia}|${sample.loja}`;
+    const collectedProducts = products.filter((product) => product.recolhido);
+    const localManuallyAdded = products.filter((p) => Number(p.id) < 0).length;
+    
+    cachedCollectedByStore.set(
+      storeKey,
+      new Set(collectedProducts.map(getProductIdentity)),
     );
 
-    for (const key of productKeys) {
-      const raw = await AsyncStorage.getItem(key);
-      const products = raw ? JSON.parse(raw) : [];
-      
-      const hashIdx = key.indexOf("#");
-      const basketId = hashIdx !== -1 ? key.substring(hashIdx + 1) : "";
+    const dates = collectedProducts
+      .map((product) => product.dataRecolha)
+      .filter(Boolean)
+      .sort();
+    const lastDate = dates.at(-1) || null;
 
-      const sample = products.find((product) => product.insignia && product.loja);
-      if (!sample) continue;
-
-      const storeKey = basketId ? `${sample.insignia}|${sample.loja}|${basketId}` : `${sample.insignia}|${sample.loja}`;
-      const collectedProducts = products.filter((product) => product.recolhido);
-      cachedCollectedByStore.set(
-        storeKey,
-        new Set(collectedProducts.map(getProductIdentity)),
-      );
-
-      if (collectedProducts.length === 0 && !byStore.has(storeKey)) {
-        continue;
-      }
-
-      const dates = collectedProducts
-        .map((product) => product.dataRecolha)
-        .filter(Boolean)
-        .sort();
+    const existing = byStore.get(storeKey);
+    if (!existing) {
       byStore.set(storeKey, {
-        ...(byStore.get(storeKey) || {}),
         semana,
         insignia: sample.insignia,
         loja: sample.loja,
@@ -338,7 +498,15 @@ export const getOfflineStoreProgress = async (semana, freshProgress = null) => {
         recolhidos: collectedProducts.length,
         total: products.length,
         concluido: products.length > 0 && collectedProducts.length >= products.length,
-        ultimaRecolha: dates.at(-1) || null,
+        ultimaRecolha: lastDate,
+      });
+    } else {
+      byStore.set(storeKey, {
+        ...existing,
+        total: existing.total + localManuallyAdded,
+        recolhidos: Math.max(existing.recolhidos || 0, collectedProducts.length),
+        ultimaRecolha: lastDate || existing.ultimaRecolha || null,
+        concluido: existing.concluido || (existing.total > 0 && Math.max(existing.recolhidos || 0, collectedProducts.length) >= (existing.total + localManuallyAdded)),
       });
     }
   }
@@ -372,7 +540,9 @@ export const getOfflineStoreProgress = async (semana, freshProgress = null) => {
       descricaoCabaz: first.descricaoCabaz || "",
       recolhidos,
       total,
-      concluido: total > 0 && recolhidos >= total,
+      // When a store exists only from local pending items, keep it visible
+      // as "in progress" until authoritative totals arrive.
+      concluido: existing ? total > 0 && recolhidos >= total : false,
       ultimaRecolha: lastDate || existing?.ultimaRecolha || null,
     });
   }
@@ -509,6 +679,13 @@ export const clearProductCache = async () => {
   }
 };
 
+/**
+ * @param {string} semana
+ * @param {string} insignia
+ * @param {string} loja
+ * @param {string | null} [numeroCabaz]
+ * @returns {Promise<{success: boolean, count?: number, error?: string}>}
+ */
 export const syncStorePendingCollections = async (semana, insignia, loja, numeroCabaz = null) => {
   try {
     const pending = await getPendingCollections();
@@ -531,6 +708,7 @@ export const syncStorePendingCollections = async (semana, insignia, loja, numero
       }
     }
 
+    // Fallback: If pending collection queue was empty, extract collected items from cached products
     if (storeItems.length === 0) {
       const username = await getUsername();
       const allKeys = await AsyncStorage.getAllKeys();
@@ -568,15 +746,21 @@ export const syncStorePendingCollections = async (semana, insignia, loja, numero
       return { success: true, count: 0 };
     }
 
-    // Filter duplicates by item.id
+    // Filter duplicates by item.id or product identity
     const uniqueMap = {};
     for (const item of storeItems) {
-      const idKey = item.id !== undefined && item.id !== null ? String(item.id) : (item.codigoArtigo || item.ean);
+      const idKey = item.id !== undefined && item.id !== null ? String(item.id) : getProductIdentity(item);
       if (idKey) {
         uniqueMap[idKey] = item;
       }
     }
-    const listToSync = Object.values(uniqueMap);
+    const listToSync = Object.values(uniqueMap)
+      .map(normalizeSyncItem)
+      .filter((item) => item?.semana && item?.insignia && item?.loja);
+
+    if (listToSync.length === 0) {
+      return { success: true, count: 0 };
+    }
 
     const response = await apiFetch("/api/cabaz/bulk", {
       method: "POST",
@@ -592,19 +776,88 @@ export const syncStorePendingCollections = async (semana, insignia, loja, numero
       await AsyncStorage.setItem(syncKey, JSON.stringify(pending));
       return { success: true, count: listToSync.length };
     } else {
-      throw new Error("Failed to sync store collections to server");
+      const message = await buildSyncErrorMessage(
+        response,
+        "Failed to sync store collections to server",
+      );
+      throw new Error(message);
     }
   } catch (e) {
-    console.error("Store sync error:", e);
+    console.warn("Store sync warning:", e);
     return { success: false, error: e.message };
   }
 };
 
-export const deleteStoreProgressAndCache = async (semana, insignia, loja) => {
+export const clearAllProductCaches = async () => {
+  try {
+    const keys = await AsyncStorage.getAllKeys();
+    const cacheKeys = keys.filter(k => k.startsWith(CACHED_PRODUCTS_PREFIX));
+    if (cacheKeys.length > 0) {
+      await AsyncStorage.multiRemove(cacheKeys);
+      console.log(`Cleared ${cacheKeys.length} poisoned product caches.`);
+    }
+
+    const syncKey = await getPendingSyncKey();
+    const pendingStr = await AsyncStorage.getItem(syncKey);
+    if (pendingStr) {
+      const pending = JSON.parse(pendingStr);
+      const remainingPending = {};
+      let cleaned = 0;
+      for (const [key, value] of Object.entries(pending)) {
+        if (value && value.semana && value.insignia && value.loja) {
+          remainingPending[key] = value;
+        } else {
+          cleaned++;
+        }
+      }
+      if (cleaned > 0) {
+        await AsyncStorage.setItem(syncKey, JSON.stringify(remainingPending));
+        console.log(`Removed ${cleaned} corrupted pending items with empty insignia/loja.`);
+      }
+    }
+  } catch (e) {
+    console.error("Error clearing product caches:", e);
+  }
+};
+
+export const hasActiveStoreProgress = async () => {
   try {
     const username = await getUsername();
-    const basketId = await getSelectedBasketId();
-    const productKey = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}#${basketId}`;
+    const keys = await AsyncStorage.getAllKeys();
+    const prefix = `${STORE_PROGRESS_PREFIX}${username}_`;
+    const progressKeys = keys.filter(k => k.startsWith(prefix));
+    for (const key of progressKeys) {
+      const dataStr = await AsyncStorage.getItem(key);
+      if (dataStr) {
+        const list = JSON.parse(dataStr);
+        const weekStr = key.substring(prefix.length);
+        const hiddenKeys = await getHiddenSubmittedStores(username, weekStr);
+        const activeItem = list.find(item => 
+          !item.concluido && 
+          !hiddenKeys.includes(`${item.semana}|${item.insignia}|${item.loja}|${item.numeroCabaz || ""}`)
+        );
+        if (activeItem) {
+          return true;
+        }
+      }
+    }
+    return false;
+  } catch (e) {
+    console.error("Error checking active progress:", e);
+    return false;
+  }
+};
+
+export const deleteStoreProgressAndCache = async (semana, insignia, loja, numeroCabaz = null) => {
+  try {
+    const username = await getUsername();
+    const basketId = numeroCabaz !== null ? numeroCabaz : await getSelectedBasketId();
+    const normalizedBasketId = basketId === null || basketId === undefined
+      ? ""
+      : String(basketId);
+    const matchesBasket = (value) =>
+      normalizedBasketId === "" || String(value?.numeroCabaz ?? "") === normalizedBasketId;
+    const productKey = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}#${normalizedBasketId}`;
     
     // 1. Subtract counts from stats cache
     const statsKey = `home_stats_${username}_${semana}`;
@@ -623,7 +876,13 @@ export const deleteStoreProgressAndCache = async (semana, insignia, loja) => {
         const progressStr = await AsyncStorage.getItem(progressKey);
         if (progressStr) {
           const progressList = JSON.parse(progressStr);
-          const found = progressList.find(p => p.semana === semana && p.insignia === insignia && p.loja === loja);
+          const found = progressList.find(
+            (p) =>
+              p.semana === semana &&
+              p.insignia === insignia &&
+              p.loja === loja &&
+              matchesBasket(p),
+          );
           if (found) {
             storeCollected = found.recolhidos || 0;
             storeTotal = found.total || 0;
@@ -631,8 +890,13 @@ export const deleteStoreProgressAndCache = async (semana, insignia, loja) => {
         }
       }
 
-      stats.total = Math.max(0, stats.total - storeTotal);
-      stats.collected = Math.max(0, stats.collected - storeCollected);
+      // Deleting a local collection should reset collected progress, not the
+      // weekly total target.
+      stats.total = Math.max(0, Number(stats.total || 0));
+      stats.collected = Math.max(
+        0,
+        Math.min(stats.total, Number(stats.collected || 0) - storeCollected),
+      );
       await AsyncStorage.setItem(statsKey, JSON.stringify(stats));
     }
     
@@ -646,7 +910,14 @@ export const deleteStoreProgressAndCache = async (semana, insignia, loja) => {
       const pending = JSON.parse(pendingStr);
       const remainingPending = {};
       for (const [key, value] of Object.entries(pending)) {
-        if (!(value.semana === semana && value.insignia === insignia && value.loja === loja)) {
+        if (
+          !(
+            value.semana === semana &&
+            value.insignia === insignia &&
+            value.loja === loja &&
+            matchesBasket(value)
+          )
+        ) {
           remainingPending[key] = value;
         }
       }
@@ -659,7 +930,7 @@ export const deleteStoreProgressAndCache = async (semana, insignia, loja) => {
     if (progressStr) {
       const progressList = JSON.parse(progressStr);
       const updatedProgressList = progressList.filter(item => 
-        !(item.semana === semana && item.insignia === insignia && item.loja === loja)
+        !(item.semana === semana && item.insignia === insignia && item.loja === loja && matchesBasket(item))
       );
       await AsyncStorage.setItem(progressKey, JSON.stringify(updatedProgressList));
     }
@@ -667,3 +938,48 @@ export const deleteStoreProgressAndCache = async (semana, insignia, loja) => {
     console.error("Error deleting store progress and cache:", e);
   }
 };
+
+const OFFLINE_EAN_DICT_KEY = "offline_ean_dict_map";
+
+export const saveOfflineDictionary = async (dictList) => {
+  if (!dictList || !Array.isArray(dictList)) return;
+  try {
+    const map = {};
+    for (const item of dictList) {
+      const ean = String(item.ean || "").trim().replace(/[^0-9]/g, "");
+      const codArtigo = item.codigo_artigo || item.codigoArtigo;
+      if (ean && codArtigo) {
+        const entry = {
+          codigoArtigo: String(codArtigo).trim(),
+          nome: item.nome || "",
+          conteudo: item.conteudo || ""
+        };
+        map[ean] = entry;
+        const noZeros = ean.replace(/^0+/, "");
+        if (noZeros && noZeros !== ean) {
+          map[noZeros] = entry;
+        }
+      }
+    }
+    await AsyncStorage.setItem(OFFLINE_EAN_DICT_KEY, JSON.stringify(map));
+    console.log(`Saved offline EAN dictionary with ${Object.keys(map).length} barcode mappings.`);
+  } catch (e) {
+    console.warn("Error saving offline EAN dictionary map:", e);
+  }
+};
+
+export const getOfflineArtigoByEan = async (rawEan) => {
+  if (!rawEan) return null;
+  try {
+    const cleanEan = String(rawEan).trim().replace(/[^0-9]/g, "");
+    if (!cleanEan) return null;
+    const str = await AsyncStorage.getItem(OFFLINE_EAN_DICT_KEY);
+    if (!str) return null;
+    const map = JSON.parse(str);
+    return map[cleanEan] || map[cleanEan.replace(/^0+/, "")] || null;
+  } catch (e) {
+    console.warn("Error looking up offline EAN:", e);
+    return null;
+  }
+};
+

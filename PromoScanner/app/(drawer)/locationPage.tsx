@@ -127,14 +127,14 @@ export default function LocationPage() {
     // --- PRE-FETCH CABAZ FOR OFFLINE USE ---
     if (cabazType !== "livre" && week && insignia && loja) {
       try {
-        let articles = await getCachedProducts(week, insignia, loja);
+        let articles = await getCachedProducts(week, insignia, loja, basketId || "");
         if (!articles) {
           const res = await apiFetch(`/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&numeroCabaz=${encodeURIComponent(basketId || "")}&size=2000`);
           if (res?.ok) {
             const data = await res.json();
             const rawArticles = data.content || [];
             articles = await mergePendingWithProducts(rawArticles, week, insignia, loja, basketId || "");
-            await cacheProducts(week, insignia, loja, articles);
+            await cacheProducts(week, insignia, loja, articles, basketId || "");
           }
         }
         try {

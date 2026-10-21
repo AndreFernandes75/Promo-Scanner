@@ -192,7 +192,7 @@ export default function FormScan() {
         let dictEntry: any = null;
 
         if (week && insignia && loja) {
-          const cached = await getCachedProducts(week, insignia, loja);
+          const cached = await getCachedProducts(week, insignia, loja, basketId);
           if (cached && Array.isArray(cached)) {
             // A. Search for UNCOLLECTED items first
             foundProduct = cached.find((p: any) => {
@@ -390,16 +390,17 @@ export default function FormScan() {
     const timer = setTimeout(async () => {
       try {
         setIsAutoLookupLoading(true);
-        const [week, insignia, loja] = await Promise.all([
+        const [week, insignia, loja, basketId] = await Promise.all([
           getSelectedWeek(),
           getSelectedInsignia(),
-          getSelectedLoja()
+          getSelectedLoja(),
+          getSelectedBasketId()
         ]);
 
         let found = null;
         let dictEntry: any = null;
         if (week && insignia && loja) {
-          const cached = await getCachedProducts(week, insignia, loja);
+          const cached = await getCachedProducts(week, insignia, loja, basketId);
           if (cached && Array.isArray(cached)) {
             // A. Search for uncollected items first
             found = cached.find((p: any) => {

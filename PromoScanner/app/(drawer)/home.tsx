@@ -103,7 +103,19 @@ export default function Home() {
   }, [loading]);
 
   useEffect(() => {
-    clearAllProductCaches();
+    const runCacheCleanup = async () => {
+      try {
+        const CLEANUP_KEY = "poisoned_cache_cleaned_v3_isolation";
+        const done = await AsyncStorage.getItem(CLEANUP_KEY);
+        if (!done) {
+          await clearAllProductCaches();
+          await AsyncStorage.setItem(CLEANUP_KEY, "true");
+        }
+      } catch (e) {
+        console.warn("Cache cleanup error:", e);
+      }
+    };
+    runCacheCleanup();
   }, []);
 
   const stopSpin = () => {

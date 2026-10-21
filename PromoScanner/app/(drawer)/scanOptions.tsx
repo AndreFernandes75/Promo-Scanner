@@ -5,7 +5,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { TouchableOpacity, View, Image, Text } from "react-native";
 import { DrawerActions, useNavigation } from "@react-navigation/native";
 import { router } from "expo-router";
-import { saveSelectedCategory } from "@/lib/storage/selectionService";
+import {
+  saveSelectedCategory,
+  saveSelectedCategoryFilter,
+} from "@/lib/storage/selectionService";
 
 export default function ScanOptions() {
   const navigation = useNavigation();
@@ -69,7 +72,9 @@ export default function ScanOptions() {
       >
         <TouchableOpacity
           style={[GLOBAL_STYLES.button, { marginTop: 70 }]}
-          onPress={() => {
+          onPress={async () => {
+            await saveSelectedCategoryFilter(null);
+            await saveSelectedCategory(null);
             router.replace("/(drawer)/categoriesPage");
           }}
         >
@@ -78,6 +83,7 @@ export default function ScanOptions() {
         <TouchableOpacity
           style={[GLOBAL_STYLES.button, { marginTop: 70 }]}
           onPress={async () => {
+            await saveSelectedCategoryFilter(null);
             await saveSelectedCategory(null);
             router.replace("/(drawer)/listOfProducts");
           }}

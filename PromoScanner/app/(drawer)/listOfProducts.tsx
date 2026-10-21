@@ -12,6 +12,7 @@ import {
   Alert,
   Platform,
   TextInput,
+  BackHandler,
 } from "react-native";
 import {
   DrawerActions,
@@ -43,6 +44,8 @@ import {
   deleteStoreProgressAndCache,
 } from "@/lib/storage/offlineService";
 
+const norm = (s: any) => String(s ?? "").trim();
+
 export default function ListOfProducts() {
   const [products, setProducts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -52,6 +55,35 @@ export default function ListOfProducts() {
   const navigation = useNavigation();
   const [searchText, setSearchText] = useState("");
   const [activeTab, setActiveTab] = useState<"pending" | "collected">("pending");
+
+  // Handle hardware back button on Android
+  useFocusEffect(
+    useCallback(() => {
+      const onBackPress = () => {
+        if (cabazType === "livre") {
+          router.replace("/(drawer)/locationPage");
+          return true;
+        }
+        (async () => {
+          const category = await getSelectedCategory();
+          const catFilter = await getSelectedCategoryFilter();
+          if (catFilter || category) {
+            router.replace("/(drawer)/categoriesPage");
+          } else {
+            router.replace("/(drawer)/scanOptions");
+          }
+        })();
+        return true;
+      };
+
+      const subscription = BackHandler.addEventListener(
+        "hardwareBackPress",
+        onBackPress
+      );
+
+      return () => subscription.remove();
+    }, [cabazType])
+  );
 
   const mergeShoppingLivreCollections = (
     localItems: any[] = [],
@@ -129,20 +161,20 @@ export default function ListOfProducts() {
             setProducts(activeCollections);
           } else {
             // --- CABAZ SEMANAL MODE ---
-            // 1. Try to load from offline cache first
-            let articles = await getCachedProducts(week, insignia, loja);
+            // 1. Try to load from offline cache first with basketId
+            let articles = await getCachedProducts(week, insignia, loja, basketId);
             if (articles && articles.length > 0 && !articles[0].descricaoArea) { articles = null; }
             // 2. If not cached, try to fetch from server
             if (!articles) {
               try {
                 const res = await apiFetch(
-                  `/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&numeroCabaz=${encodeURIComponent(basketId)}&size=2000`,
+                  `/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&numeroCabaz=${encodeURIComponent(basketId || "")}&size=2000`,
                 );
                 if (res?.ok) {
                   const data = await res.json();
                   const rawArticles = data.content || [];
                   articles = await mergePendingWithProducts(rawArticles, week, insignia, loja, basketId);
-                                    await cacheProducts(week, insignia, loja, articles);
+                  await cacheProducts(week, insignia, loja, articles, basketId);
                   
                   // Fetch Offline Dictionary
                   try {
@@ -161,18 +193,27 @@ export default function ListOfProducts() {
               }
             }
             if (articles) {
+              // Ensure articles belong strictly to selected basket
+              if (basketId) {
+                articles = articles.filter((item: any) => !item.numeroCabaz || String(item.numeroCabaz).trim() === String(basketId).trim());
+              }
+
               // 3. Filter by category/hierarchy if one is selected
               if (catFilter && (catFilter.area || catFilter.divisao || catFilter.familia || catFilter.categoria)) {
                 articles = articles.filter((item: any) => {
-                  if (catFilter.area && item.descricaoArea !== catFilter.area) return false;
-                  if (catFilter.divisao && item.descricaoDivisao !== catFilter.divisao) return false;
-                  if (catFilter.familia && item.descricaoFamilia !== catFilter.familia) return false;
-                  if (catFilter.categoria && item.descricaoCategoria !== catFilter.categoria) return false;
+                  if (catFilter.area && norm(item.descricaoArea) !== norm(catFilter.area)) return false;
+                  if (catFilter.divisao && norm(item.descricaoDivisao) !== norm(catFilter.divisao)) return false;
+                  if (catFilter.familia && norm(item.descricaoFamilia) !== norm(catFilter.familia)) return false;
+                  if (catFilter.categoria && norm(item.descricaoCategoria) !== norm(catFilter.categoria)) return false;
                   return true;
                 });
               } else if (category) {
                 articles = articles.filter(
-                  (item: any) => item.descricaoArea === category || item.descricaoDivisao === category || item.descricaoFamilia === category || item.descricaoCategoria === category,
+                  (item: any) =>
+                    norm(item.descricaoArea) === norm(category) ||
+                    norm(item.descricaoDivisao) === norm(category) ||
+                    norm(item.descricaoFamilia) === norm(category) ||
+                    norm(item.descricaoCategoria) === norm(category),
                 );
               }
 
@@ -306,36 +347,45 @@ export default function ListOfProducts() {
         const catFilter = await getSelectedCategoryFilter();
         const basketId = await getSelectedBasketId();
         const res = await apiFetch(
-          `/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&numeroCabaz=${encodeURIComponent(basketId)}&size=2000`,
+          `/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&numeroCabaz=${encodeURIComponent(basketId || "")}&size=2000`,
         );
         if (res.ok) {
           const data = await res.json();
           const rawArticles = data.content || [];
           let articles = await mergePendingWithProducts(rawArticles, week, insignia, loja, basketId);
-                            await cacheProducts(week, insignia, loja, articles);
-                  
-                  // Fetch Offline Dictionary
-                  try {
-                      const dictRes = await apiFetch(`/api/cabaz/offline-dictionary`);
-                      if (dictRes?.ok) {
-                          const dictData = await dictRes.json();
-                          await AsyncStorage.setItem("offlineDictionary", JSON.stringify(dictData));
-                          await saveOfflineDictionary(dictData);
-                      }
-                  } catch(e) {
-                      console.log("Could not fetch offline dictionary", e);
-                  }
+          await cacheProducts(week, insignia, loja, articles, basketId);
+          
+          // Fetch Offline Dictionary
+          try {
+              const dictRes = await apiFetch(`/api/cabaz/offline-dictionary`);
+              if (dictRes?.ok) {
+                  const dictData = await dictRes.json();
+                  await AsyncStorage.setItem("offlineDictionary", JSON.stringify(dictData));
+                  await saveOfflineDictionary(dictData);
+              }
+          } catch(e) {
+              console.log("Could not fetch offline dictionary", e);
+          }
+
+          if (basketId) {
+            articles = articles.filter((item: any) => !item.numeroCabaz || String(item.numeroCabaz).trim() === String(basketId).trim());
+          }
+
           if (catFilter && (catFilter.area || catFilter.divisao || catFilter.familia || catFilter.categoria)) {
             articles = articles.filter((item: any) => {
-              if (catFilter.area && item.descricaoArea !== catFilter.area) return false;
-              if (catFilter.divisao && item.descricaoDivisao !== catFilter.divisao) return false;
-              if (catFilter.familia && item.descricaoFamilia !== catFilter.familia) return false;
-              if (catFilter.categoria && item.descricaoCategoria !== catFilter.categoria) return false;
+              if (catFilter.area && norm(item.descricaoArea) !== norm(catFilter.area)) return false;
+              if (catFilter.divisao && norm(item.descricaoDivisao) !== norm(catFilter.divisao)) return false;
+              if (catFilter.familia && norm(item.descricaoFamilia) !== norm(catFilter.familia)) return false;
+              if (catFilter.categoria && norm(item.descricaoCategoria) !== norm(catFilter.categoria)) return false;
               return true;
             });
           } else if (category) {
             articles = articles.filter(
-              (item: any) => item.descricaoArea === category || item.descricaoDivisao === category || item.descricaoFamilia === category || item.descricaoCategoria === category,
+              (item: any) =>
+                norm(item.descricaoArea) === norm(category) ||
+                norm(item.descricaoDivisao) === norm(category) ||
+                norm(item.descricaoFamilia) === norm(category) ||
+                norm(item.descricaoCategoria) === norm(category),
             );
           }
           articles = [...articles].sort((a: any, b: any) => {

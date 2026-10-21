@@ -9,6 +9,10 @@ const CABAZ_TYPE_KEY = "selected_cabaz_type";
 const ACTIVE_WEEK_KEY = "active_downloaded_week";
 
 export const saveSelectedWeek = async (week) => {
+  const currentWeek = await AsyncStorage.getItem(WEEK_KEY);
+  if (currentWeek !== week) {
+    await AsyncStorage.multiRemove([CATEGORY_KEY, CATEGORY_FILTER_KEY]);
+  }
   await AsyncStorage.setItem(WEEK_KEY, week);
 };
 
@@ -43,6 +47,10 @@ export const getSelectedInsignia = async () => {
 };
 
 export const saveSelectedLoja = async (loja) => {
+  const currentLoja = await AsyncStorage.getItem(LOJA_KEY);
+  if (currentLoja !== loja) {
+    await AsyncStorage.multiRemove([CATEGORY_KEY, CATEGORY_FILTER_KEY]);
+  }
   await AsyncStorage.setItem(LOJA_KEY, loja);
 };
 
@@ -104,7 +112,11 @@ const BASKET_ID_KEY = "selected_basket_id";
 const BASKET_NAME_KEY = "selected_basket_name";
 
 export const saveSelectedBasketId = async (id) => {
-  await AsyncStorage.setItem(BASKET_ID_KEY, id);
+  const currentBasket = await AsyncStorage.getItem(BASKET_ID_KEY);
+  if (currentBasket !== (id || "")) {
+    await AsyncStorage.multiRemove([CATEGORY_KEY, CATEGORY_FILTER_KEY]);
+  }
+  await AsyncStorage.setItem(BASKET_ID_KEY, id || "");
 };
 
 export const getSelectedBasketId = async () => {

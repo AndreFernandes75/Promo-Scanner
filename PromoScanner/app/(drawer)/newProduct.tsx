@@ -440,9 +440,9 @@ export default function NewProduct() {
           }
 
           // Add to local cache list so it displays in the offline product list immediately
-          const cached = (await getCachedProducts(week, insignia, loja)) || [];
+          const cached = (await getCachedProducts(week, insignia, loja, basketId)) || [];
           cached.push(newProductWithId);
-          await cacheProducts(week, insignia, loja, cached);
+          await cacheProducts(week, insignia, loja, cached, basketId);
         }
 
         if (Platform.OS === "web") {

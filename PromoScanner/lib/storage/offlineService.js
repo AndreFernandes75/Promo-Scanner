@@ -237,11 +237,26 @@ export const mergePendingWithProducts = async (products, semana, insignia, loja,
   }
 };
 
-export const cacheProducts = async (semana, insignia, loja, products) => {
+/**
+ * @param {string} semana
+ * @param {string} insignia
+ * @param {string} loja
+ * @param {Array<any>} products
+ * @param {string | number | null} [basketIdOverride]
+ */
+export const cacheProducts = async (semana, insignia, loja, products, basketIdOverride = null) => {
   const username = await getUsername();
-  const basketId = await getSelectedBasketId();
-  const mergedProducts = await mergePendingWithProducts(products, semana, insignia, loja, basketId);
-  const key = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}#${basketId}`;
+  const basketId = basketIdOverride !== null && basketIdOverride !== undefined ? basketIdOverride : await getSelectedBasketId();
+  const normalizedBasketId = basketId === null || basketId === undefined ? "" : String(basketId).trim();
+  
+  // Isolate products to only those belonging to normalizedBasketId (or items with no cabaz set)
+  let safeProducts = products || [];
+  if (normalizedBasketId !== "" && normalizedBasketId !== "null" && normalizedBasketId !== "undefined") {
+    safeProducts = safeProducts.filter(p => !p.numeroCabaz || String(p.numeroCabaz).trim() === normalizedBasketId);
+  }
+
+  const mergedProducts = await mergePendingWithProducts(safeProducts, semana, insignia, loja, normalizedBasketId);
+  const key = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}#${normalizedBasketId}`;
   const compacted = JSON.stringify(mergedProducts.map(compactProduct));
   try {
     await AsyncStorage.setItem(key, compacted);
@@ -260,17 +275,23 @@ export const cacheProducts = async (semana, insignia, loja, products) => {
   }
 };
 
-// Get cached products for offline use
-export const getCachedProducts = async (semana, insignia, loja) => {
+/**
+ * Get cached products for offline use
+ * @param {string} semana
+ * @param {string} insignia
+ * @param {string} loja
+ * @param {string | number | null} [basketIdOverride]
+ */
+export const getCachedProducts = async (semana, insignia, loja, basketIdOverride = null) => {
   try {
     const username = await getUsername();
-    const basketId = await getSelectedBasketId();
-    const key = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}#${basketId}`;
+    const basketId = basketIdOverride !== null && basketIdOverride !== undefined ? basketIdOverride : await getSelectedBasketId();
+    const normalizedBasketId = basketId === null || basketId === undefined ? "" : String(basketId).trim();
+    const key = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}#${normalizedBasketId}`;
     let data = await AsyncStorage.getItem(key);
 
     // If exact key is not found, try fallback matching only for equivalent empty/null basketId formats
     if (!data) {
-      const normalizedBasketId = String(basketId ?? "").trim();
       const isEmptyBasket = normalizedBasketId === "" || normalizedBasketId === "null" || normalizedBasketId === "undefined";
       
       if (isEmptyBasket) {
@@ -290,7 +311,11 @@ export const getCachedProducts = async (semana, insignia, loja) => {
     if (!data) return null;
 
     let products = JSON.parse(data);
-    products = await mergePendingWithProducts(products, semana, insignia, loja, basketId);
+    // Strict isolation: if a specific basketId was requested, never return products from a different basket
+    if (normalizedBasketId !== "" && normalizedBasketId !== "null" && normalizedBasketId !== "undefined") {
+      products = products.filter(p => !p.numeroCabaz || String(p.numeroCabaz).trim() === normalizedBasketId);
+    }
+    products = await mergePendingWithProducts(products, semana, insignia, loja, normalizedBasketId);
     const compactedProducts = products.map(compactProduct);
     return compactedProducts;
   } catch (e) {
@@ -305,9 +330,9 @@ export const preCacheActiveStores = async (weekStr, storeList) => {
   try {
     for (const store of storeList) {
       if (!store.insignia || !store.loja) continue;
-      const cached = await getCachedProducts(weekStr, store.insignia, store.loja);
+      const basketId = String(store.numeroCabaz || "").trim();
+      const cached = await getCachedProducts(weekStr, store.insignia, store.loja, basketId);
       if (!cached) {
-        const basketId = String(store.numeroCabaz || "").trim();
         try {
           const res = await apiFetch(
             `/api/cabaz/search?semana=${encodeURIComponent(weekStr)}&insignia=${encodeURIComponent(store.insignia)}&loja=${encodeURIComponent(store.loja)}&numeroCabaz=${encodeURIComponent(basketId)}&size=2000`
@@ -316,8 +341,8 @@ export const preCacheActiveStores = async (weekStr, storeList) => {
             const data = await res.json();
             const rawArticles = data.content || [];
             if (rawArticles.length > 0) {
-              await cacheProducts(weekStr, store.insignia, store.loja, rawArticles);
-              console.log(`Pre-cached ${rawArticles.length} products for ${store.insignia} - ${store.loja}`);
+              await cacheProducts(weekStr, store.insignia, store.loja, rawArticles, basketId);
+              console.log(`Pre-cached ${rawArticles.length} products for ${store.insignia} - ${store.loja} (cabaz #${basketId})`);
             }
           }
         } catch {
@@ -334,7 +359,8 @@ export const preCacheActiveStores = async (weekStr, storeList) => {
 const updateCachedProductStatus = async (id, recolhido, details) => {
   try {
     const username = await getUsername();
-    const basketId = details?.numeroCabaz || await getSelectedBasketId();
+    const basketId = details?.numeroCabaz !== undefined && details?.numeroCabaz !== null ? String(details.numeroCabaz).trim() : await getSelectedBasketId();
+    const normalizedBasketId = basketId === null || basketId === undefined ? "" : String(basketId).trim();
     const semana = details?.semana || await getSelectedWeek();
     const insignia = details?.insignia || await getSelectedInsignia();
     const loja = details?.loja || await getSelectedLoja();
@@ -344,7 +370,7 @@ const updateCachedProductStatus = async (id, recolhido, details) => {
       return;
     }
 
-    const key = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}#${basketId}`;
+    const key = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}#${normalizedBasketId}`;
     const dataStr = await AsyncStorage.getItem(key);
     if (dataStr) {
       const products = JSON.parse(dataStr);
@@ -370,11 +396,14 @@ const updateCachedProductStatus = async (id, recolhido, details) => {
       if (updated) {
         await AsyncStorage.setItem(key, JSON.stringify(newProducts));
       } else if (details) {
-        newProducts.push({
-          ...details,
-          recolhido: recolhido
-        });
-        await AsyncStorage.setItem(key, JSON.stringify(newProducts));
+        const prodBasket = details.numeroCabaz !== undefined && details.numeroCabaz !== null ? String(details.numeroCabaz).trim() : "";
+        if (!prodBasket || !normalizedBasketId || prodBasket === normalizedBasketId) {
+          newProducts.push({
+            ...details,
+            recolhido: recolhido
+          });
+          await AsyncStorage.setItem(key, JSON.stringify(newProducts));
+        }
       }
     }
   } catch (e) {

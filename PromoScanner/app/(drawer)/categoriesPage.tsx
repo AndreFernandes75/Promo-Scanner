@@ -23,10 +23,13 @@ import {
   getSelectedInsignia,
   getSelectedLoja,
   getSelectedBasketId,
+  getSelectedCategoryFilter,
   saveSelectedCategory,
   saveSelectedCategoryFilter,
 } from "@/lib/storage/selectionService";
 import { cacheProducts, getCachedProducts } from "@/lib/storage/offlineService";
+
+const norm = (s: any) => String(s ?? "").trim();
 
 export default function CategoriesPage() {
   const navigation = useNavigation();
@@ -54,6 +57,7 @@ export default function CategoriesPage() {
           setSelectedArea(null);
           return true;
         }
+        saveSelectedCategoryFilter(null);
         router.replace("/(drawer)/scanOptions");
         return true;
       };
@@ -71,11 +75,12 @@ export default function CategoriesPage() {
     useCallback(() => {
       const fetchCategories = async () => {
         try {
-          const [week, insignia, loja, basketId] = await Promise.all([
+          const [week, insignia, loja, basketId, catFilter] = await Promise.all([
             getSelectedWeek(),
             getSelectedInsignia(),
             getSelectedLoja(),
             getSelectedBasketId(),
+            getSelectedCategoryFilter(),
           ]);
 
           if (!week || !insignia || !loja) {
@@ -83,10 +88,25 @@ export default function CategoriesPage() {
             return;
           }
 
-          // 1. Try to load from local cache first
-          let cached = await getCachedProducts(week, insignia, loja);
+          // If no active filter is in storage (e.g. came fresh from scanOptions or changed store/cabaz), reset hierarchy
+          if (!catFilter || (!catFilter.area && !catFilter.divisao && !catFilter.familia)) {
+            setSelectedArea(null);
+            setSelectedDivisao(null);
+            setSelectedFamilia(null);
+          } else {
+            // Restore hierarchy position if returning from filtered listOfProducts
+            setSelectedArea(catFilter.area ? norm(catFilter.area) : null);
+            setSelectedDivisao(catFilter.divisao ? norm(catFilter.divisao) : null);
+            setSelectedFamilia(catFilter.familia ? norm(catFilter.familia) : null);
+          }
+
+          // 1. Try to load from local cache first with explicit basketId
+          let cached = await getCachedProducts(week, insignia, loja, basketId);
           if (cached && cached.length > 0 && !cached[0].descricaoArea) { cached = null; }
           if (cached) {
+            if (basketId) {
+              cached = cached.filter((p: any) => !p.numeroCabaz || String(p.numeroCabaz).trim() === String(basketId).trim());
+            }
             setArticles(cached);
             setLoading(false);
           }
@@ -99,8 +119,11 @@ export default function CategoriesPage() {
               );
               if (res.ok) {
                 const data = await res.json();
-                const freshArticles = data.content || [];
-                await cacheProducts(week, insignia, loja, freshArticles);
+                let freshArticles = data.content || [];
+                if (basketId) {
+                  freshArticles = freshArticles.filter((p: any) => !p.numeroCabaz || String(p.numeroCabaz).trim() === String(basketId).trim());
+                }
+                await cacheProducts(week, insignia, loja, freshArticles, basketId);
                 setArticles(freshArticles);
               }
             } catch (apiErr) {
@@ -122,22 +145,23 @@ export default function CategoriesPage() {
   );
 
   const handleSelect = async (item: string) => {
+    const trimmedItem = norm(item);
     if (!selectedArea) {
       // Level 1: Selecionou Área -> Avança para Divisões
-      setSelectedArea(item);
+      setSelectedArea(trimmedItem);
     } else if (!selectedDivisao) {
       // Level 2: Selecionou Divisão -> Avança para Famílias
-      setSelectedDivisao(item);
+      setSelectedDivisao(trimmedItem);
     } else if (!selectedFamilia) {
       // Level 3: Selecionou Família -> Verifica se existem subcategorias distintas
       const subCategories = articles
         .filter(
           (p) =>
-            p.descricaoArea === selectedArea &&
-            p.descricaoDivisao === selectedDivisao &&
-            p.descricaoFamilia === item
+            norm(p.descricaoArea) === norm(selectedArea) &&
+            norm(p.descricaoDivisao) === norm(selectedDivisao) &&
+            norm(p.descricaoFamilia) === trimmedItem
         )
-        .map((p) => p.descricaoCategoria)
+        .map((p) => norm(p.descricaoCategoria))
         .filter(Boolean);
 
       const distinctSubs = Array.from(new Set(subCategories));
@@ -146,13 +170,13 @@ export default function CategoriesPage() {
         await saveSelectedCategoryFilter({
           area: selectedArea,
           divisao: selectedDivisao,
-          familia: item,
+          familia: trimmedItem,
           categoria: null,
         });
         router.replace("/(drawer)/listOfProducts");
       } else {
         // Avança para o Nível 4: Categorias
-        setSelectedFamilia(item);
+        setSelectedFamilia(trimmedItem);
       }
     } else {
       // Level 4: Selecionou Categoria -> Abre Lista de Artigos da Categoria
@@ -160,13 +184,13 @@ export default function CategoriesPage() {
         area: selectedArea,
         divisao: selectedDivisao,
         familia: selectedFamilia,
-        categoria: item,
+        categoria: trimmedItem,
       });
       router.replace("/(drawer)/listOfProducts");
     }
   };
 
-  const handleBack = () => {
+  const handleBack = async () => {
     if (selectedFamilia) {
       setSelectedFamilia(null);
     } else if (selectedDivisao) {
@@ -174,6 +198,7 @@ export default function CategoriesPage() {
     } else if (selectedArea) {
       setSelectedArea(null);
     } else {
+      await saveSelectedCategoryFilter(null);
       router.replace("/(drawer)/scanOptions");
     }
   };
@@ -272,23 +297,23 @@ export default function CategoriesPage() {
         if (!selectedArea) {
           // Nível 1: Descrição Área
           listData = Array.from(
-            new Set(articles.map((p) => p.descricaoArea).filter(Boolean))
+            new Set(articles.map((p) => norm(p.descricaoArea)).filter(Boolean))
           ).sort();
         } else if (!selectedDivisao) {
           // Nível 2: Descrição Divisão (dentro da Área selecionada)
-          const areaArticles = articles.filter((p) => p.descricaoArea === selectedArea);
+          const areaArticles = articles.filter((p) => norm(p.descricaoArea) === norm(selectedArea));
           const distinctDivisoes = Array.from(
-            new Set(areaArticles.map((p) => p.descricaoDivisao).filter(Boolean))
+            new Set(areaArticles.map((p) => norm(p.descricaoDivisao)).filter(Boolean))
           ).sort();
 
           listData = ["__MOSTRAR_TODOS__", ...distinctDivisoes];
         } else if (!selectedFamilia) {
           // Nível 3: Descrição Família (dentro da Divisão e Área selecionadas)
           const divisaoArticles = articles.filter(
-            (p) => p.descricaoArea === selectedArea && p.descricaoDivisao === selectedDivisao
+            (p) => norm(p.descricaoArea) === norm(selectedArea) && norm(p.descricaoDivisao) === norm(selectedDivisao)
           );
           const distinctFamilias = Array.from(
-            new Set(divisaoArticles.map((p) => p.descricaoFamilia).filter(Boolean))
+            new Set(divisaoArticles.map((p) => norm(p.descricaoFamilia)).filter(Boolean))
           ).sort();
 
           listData = ["__MOSTRAR_TODOS__", ...distinctFamilias];
@@ -296,12 +321,12 @@ export default function CategoriesPage() {
           // Nível 4: Descrição Categoria (dentro da Família, Divisão e Área selecionadas)
           const familiaArticles = articles.filter(
             (p) =>
-              p.descricaoArea === selectedArea &&
-              p.descricaoDivisao === selectedDivisao &&
-              p.descricaoFamilia === selectedFamilia
+              norm(p.descricaoArea) === norm(selectedArea) &&
+              norm(p.descricaoDivisao) === norm(selectedDivisao) &&
+              norm(p.descricaoFamilia) === norm(selectedFamilia)
           );
           const distinctCategorias = Array.from(
-            new Set(familiaArticles.map((p) => p.descricaoCategoria).filter(Boolean))
+            new Set(familiaArticles.map((p) => norm(p.descricaoCategoria)).filter(Boolean))
           ).sort();
 
           listData = ["__MOSTRAR_TODOS__", ...distinctCategorias];
@@ -323,9 +348,9 @@ export default function CategoriesPage() {
                   allLabel = `Mostrar todos os artigos (${selectedFamilia})`;
                   catProducts = articles.filter(
                     (p) =>
-                      p.descricaoArea === selectedArea &&
-                      p.descricaoDivisao === selectedDivisao &&
-                      p.descricaoFamilia === selectedFamilia
+                      norm(p.descricaoArea) === norm(selectedArea) &&
+                      norm(p.descricaoDivisao) === norm(selectedDivisao) &&
+                      norm(p.descricaoFamilia) === norm(selectedFamilia)
                   );
                   onSelectAll = async () => {
                     await saveSelectedCategoryFilter({
@@ -340,8 +365,8 @@ export default function CategoriesPage() {
                   allLabel = `Mostrar todos os artigos (${selectedDivisao})`;
                   catProducts = articles.filter(
                     (p) =>
-                      p.descricaoArea === selectedArea &&
-                      p.descricaoDivisao === selectedDivisao
+                      norm(p.descricaoArea) === norm(selectedArea) &&
+                      norm(p.descricaoDivisao) === norm(selectedDivisao)
                   );
                   onSelectAll = async () => {
                     await saveSelectedCategoryFilter({
@@ -355,7 +380,7 @@ export default function CategoriesPage() {
                 } else if (selectedArea) {
                   allLabel = `Mostrar todos os artigos (${selectedArea})`;
                   catProducts = articles.filter(
-                    (p) => p.descricaoArea === selectedArea
+                    (p) => norm(p.descricaoArea) === norm(selectedArea)
                   );
                   onSelectAll = async () => {
                     await saveSelectedCategoryFilter({
@@ -430,28 +455,28 @@ export default function CategoriesPage() {
               let catProducts: any[] = [];
               if (!selectedArea) {
                 // Nível 1: Área
-                catProducts = articles.filter((p) => p.descricaoArea === item);
+                catProducts = articles.filter((p) => norm(p.descricaoArea) === norm(item));
               } else if (!selectedDivisao) {
                 // Nível 2: Divisão (estritamente na Área selecionada)
                 catProducts = articles.filter(
-                  (p) => p.descricaoArea === selectedArea && p.descricaoDivisao === item
+                  (p) => norm(p.descricaoArea) === norm(selectedArea) && norm(p.descricaoDivisao) === norm(item)
                 );
               } else if (!selectedFamilia) {
                 // Nível 3: Família (estritamente na Área e Divisão selecionadas)
                 catProducts = articles.filter(
                   (p) =>
-                    p.descricaoArea === selectedArea &&
-                    p.descricaoDivisao === selectedDivisao &&
-                    p.descricaoFamilia === item
+                    norm(p.descricaoArea) === norm(selectedArea) &&
+                    norm(p.descricaoDivisao) === norm(selectedDivisao) &&
+                    norm(p.descricaoFamilia) === norm(item)
                 );
               } else {
                 // Nível 4: Categoria (estritamente na Área, Divisão e Família selecionadas)
                 catProducts = articles.filter(
                   (p) =>
-                    p.descricaoArea === selectedArea &&
-                    p.descricaoDivisao === selectedDivisao &&
-                    p.descricaoFamilia === selectedFamilia &&
-                    p.descricaoCategoria === item
+                    norm(p.descricaoArea) === norm(selectedArea) &&
+                    norm(p.descricaoDivisao) === norm(selectedDivisao) &&
+                    norm(p.descricaoFamilia) === norm(selectedFamilia) &&
+                    norm(p.descricaoCategoria) === norm(item)
                 );
               }
 
