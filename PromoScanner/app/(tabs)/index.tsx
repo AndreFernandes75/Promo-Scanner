@@ -21,6 +21,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import * as Haptics from 'expo-haptics';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import { cleanAndValidateBarcode } from '@/lib/barcodeValidation';
 
 interface Article {
   id: number;
@@ -252,14 +253,27 @@ export default function HomeScreen() {
   };
 
   // Free mode barcode scanned callback
-  const handleFreeModeBarcodeScanned = ({ data }: { data: string }) => {
+  const handleFreeModeBarcodeScanned = (result: { data: string; type?: string }) => {
     if (!scannerActiveForFreeMode) return;
+    const lowerType = (result.type || '').toLowerCase();
+    if (
+      lowerType.includes('qr') ||
+      lowerType.includes('matrix') ||
+      lowerType.includes('aztec') ||
+      lowerType.includes('pdf417')
+    ) {
+      return;
+    }
+
+    const cleanEan = cleanAndValidateBarcode(result.data);
+    if (!cleanEan) return;
+
     setScannerActiveForFreeMode(false);
     triggerHaptic('success');
 
     // Look up by EAN or code
     const found = articles.find(
-      (a) => (a.ean && a.ean.trim() === data.trim()) || String(a.codigoSubCategoria) === data.trim()
+      (a) => (a.ean && a.ean.trim() === cleanEan) || String(a.codigoSubCategoria) === cleanEan
     );
 
     if (found) {
@@ -267,19 +281,32 @@ export default function HomeScreen() {
     } else {
       Alert.alert(
         'Artigo Não Encontrado',
-        `O código "${data}" não corresponde a nenhum artigo da lista desta loja.`,
+        `O código "${cleanEan}" não corresponde a nenhum artigo da lista desta loja.`,
         [{ text: 'Tentar Novamente', onPress: () => setScannerActiveForFreeMode(true) }]
       );
     }
   };
 
   // Form inline barcode scanned callback
-  const handleInlineBarcodeScanned = ({ data }: { data: string }) => {
+  const handleInlineBarcodeScanned = (result: { data: string; type?: string }) => {
     if (!scannedForField) return;
+    const lowerType = (result.type || '').toLowerCase();
+    if (
+      lowerType.includes('qr') ||
+      lowerType.includes('matrix') ||
+      lowerType.includes('aztec') ||
+      lowerType.includes('pdf417')
+    ) {
+      return;
+    }
+
+    const cleanEan = cleanAndValidateBarcode(result.data);
+    if (!cleanEan) return;
+
     setScannedForField(false);
     setCameraActive(false);
     triggerHaptic('success');
-    setEan(data);
+    setEan(cleanEan);
   };
 
   // Camera permissions view
@@ -553,7 +580,7 @@ export default function HomeScreen() {
                     <CameraView
                       style={StyleSheet.absoluteFillObject}
                       barcodeScannerSettings={{
-                        barcodeTypes: ['ean13', 'ean8', 'qr'],
+                        barcodeTypes: ['ean13', 'ean8', 'code128', 'code39', 'upc_a', 'upc_e'],
                       }}
                       onBarcodeScanned={handleFreeModeBarcodeScanned}
                     />
@@ -752,7 +779,7 @@ export default function HomeScreen() {
                 <CameraView
                   style={styles.modalCameraView}
                   barcodeScannerSettings={{
-                    barcodeTypes: ['ean13', 'ean8', 'qr'],
+                    barcodeTypes: ['ean13', 'ean8', 'code128', 'code39', 'upc_a', 'upc_e'],
                   }}
                   onBarcodeScanned={handleInlineBarcodeScanned}
                 />

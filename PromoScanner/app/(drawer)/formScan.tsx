@@ -36,6 +36,7 @@ import {
   getOfflineArtigoByEan,
 } from "@/lib/storage/offlineService";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { cleanAndValidateBarcode } from "@/lib/barcodeValidation";
 
 export default function FormScan() {
   const navigation = useNavigation();
@@ -67,7 +68,12 @@ export default function FormScan() {
 
   useEffect(() => {
     if (modalScannerInput.length >= 6) {
-      if (modalScannerInput === notFoundEan || modalScannerInput === ean || modalScannerInput === form.codigoEan) {
+      const validCode = cleanAndValidateBarcode(modalScannerInput);
+      if (!validCode) {
+        setModalScannerInput("");
+        return;
+      }
+      if (validCode === notFoundEan || validCode === ean || validCode === form.codigoEan) {
         setModalScannerInput("");
         return;
       }
@@ -75,7 +81,7 @@ export default function FormScan() {
         setShowNotFoundModal(false);
         router.replace({
           pathname: "/formScan",
-          params: { ean: modalScannerInput, fromScan: "true", scanMethod: "hardware" }
+          params: { ean: validCode, fromScan: "true", scanMethod: "hardware" }
         });
         setModalScannerInput("");
       }, 300);
@@ -88,8 +94,10 @@ export default function FormScan() {
   const pendingNextEanRef = useRef<string | null>(null);
 
   const handleContinuousScan = (newEan: string) => {
-    if (newEan === form.codigoEan || newEan === ean || newEan === pendingNextEanRef.current) return;
-    pendingNextEanRef.current = newEan;
+    const validCode = cleanAndValidateBarcode(newEan);
+    if (!validCode) return;
+    if (validCode === form.codigoEan || validCode === ean || validCode === pendingNextEanRef.current) return;
+    pendingNextEanRef.current = validCode;
     form.setActivePriceField(null);
     handleSubmit();
   };
@@ -1549,8 +1557,8 @@ export default function FormScan() {
               value={modalScannerInput}
               onChangeText={setModalScannerInput}
               onSubmitEditing={(e) => {
-                  const val = e.nativeEvent.text.trim();
-                  if (val.length > 3) {
+                  const val = cleanAndValidateBarcode(e.nativeEvent.text);
+                  if (val) {
                       if (val === notFoundEan || val === ean || val === form.codigoEan) {
                           setModalScannerInput("");
                           return;
@@ -1560,6 +1568,8 @@ export default function FormScan() {
                         pathname: "/formScan",
                         params: { ean: val, fromScan: "true", scanMethod: "hardware" }
                       });
+                      setModalScannerInput("");
+                  } else {
                       setModalScannerInput("");
                   }
               }}

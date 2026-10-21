@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef, useEffect } from "react";
-import { View, Text, StyleSheet, Dimensions, Button, TouchableOpacity, TextInput } from "react-native";
+import { View, Text, StyleSheet, Dimensions, Button, TouchableOpacity, TextInput, Alert } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { COLORS, FONT_SIZE } from "@/styles/styles";
 import {
@@ -11,6 +11,7 @@ import { useRouter, useLocalSearchParams } from "expo-router";
 import { useIsFocused, useFocusEffect } from "@react-navigation/native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { getPreferredScanMode, savePreferredScanMode } from "@/lib/storage/selectionService";
+import { cleanAndValidateBarcode, ALLOWED_1D_BARCODE_TYPES } from "@/lib/barcodeValidation";
 
 const { width } = Dimensions.get("window");
 const SCAN_BOX_WIDTH = width * 0.75;
@@ -68,60 +69,52 @@ export default function ScanProduct() {
     );
   }
 
-  const extractEanFromScannedData = (rawData: string) => {
-    if (!rawData) return "";
-    const cleanData = rawData.trim();
-    
-    // 1. If code contains semicolons ';' (e.g. Lidl QR codes like "...;...;20549102")
-    if (cleanData.includes(";")) {
-      const parts = cleanData.split(";").map(p => p.trim()).filter(Boolean);
-      if (parts.length > 0) {
-        const lastPart = parts[parts.length - 1];
-        const digits = lastPart.replace(/[^0-9]/g, "");
-        if (digits) {
-          return digits;
-        }
-        return lastPart;
-      }
-    }
-
-    // 2. If it's already a clean EAN/UPC/PLU digit string (6 to 14 digits)
-    if (/^\d{6,14}$/.test(cleanData)) {
-      return cleanData;
-    }
-
-    // 3. If it's a URL or contains query parameters / path
-    const digitMatch = cleanData.match(/\b\d{6,14}\b/);
-    if (digitMatch) {
-      return digitMatch[0];
-    }
-
-    return cleanData;
-  };
-
-  const handleBarCodeScanned = ({ data }: BarcodeScanningResult) => {
+  const handleBarCodeScanned = ({ data, type }: BarcodeScanningResult) => {
     if (scanned) return;
-    setScanned(true);
 
-    const parsedCode = extractEanFromScannedData(data);
+    // Strictly reject QR codes and 2D matrix formats from camera
+    const lowerType = (type || "").toLowerCase();
+    if (
+      lowerType.includes("qr") ||
+      lowerType.includes("matrix") ||
+      lowerType.includes("aztec") ||
+      lowerType.includes("pdf417")
+    ) {
+      return;
+    }
+
+    const validBarcode = cleanAndValidateBarcode(data);
+    if (!validBarcode) {
+      return;
+    }
+
+    setScanned(true);
 
     router.replace({
       pathname: "/formScan",
-      params: { ean: parsedCode, fromScan: "true", scanMethod: "camera" },
+      params: { ean: validBarcode, fromScan: "true", scanMethod: "camera" },
     });
   };
 
   const handleHardwareScan = (data: string) => {
-    const cleanData = data.trim();
+    const cleanData = (data || "").trim();
     if (!cleanData) return;
 
-    const parsedCode = extractEanFromScannedData(cleanData);
-    if (parsedCode) {
-      router.replace({
-        pathname: "/formScan",
-        params: { ean: parsedCode, fromScan: "true", scanMethod: "hardware" },
-      });
+    const validBarcode = cleanAndValidateBarcode(cleanData);
+    if (!validBarcode) {
+      setHardwareInput("");
+      Alert.alert(
+        "Código Inválido",
+        "Apenas é permitida a leitura de códigos de barras (1D). Leitura de QR Code desativada.",
+        [{ text: "OK", onPress: () => inputRef.current?.focus() }]
+      );
+      return;
     }
+
+    router.replace({
+      pathname: "/formScan",
+      params: { ean: validBarcode, fromScan: "true", scanMethod: "hardware" },
+    });
   };
 
   const handleSelectMode = async (mode: "camera" | "hardware") => {
@@ -226,9 +219,10 @@ export default function ScanProduct() {
               value={hardwareInput}
               onChangeText={(text) => {
                 setHardwareInput(text);
-                if (text.length >= 8 && /^\d+$/.test(text)) {
+                const valid = cleanAndValidateBarcode(text);
+                if (valid) {
                   const timer = setTimeout(() => {
-                    handleHardwareScan(text);
+                    handleHardwareScan(valid);
                   }, 250);
                   return () => clearTimeout(timer);
                 }
@@ -274,16 +268,14 @@ export default function ScanProduct() {
           facing="back"
           barcodeScannerSettings={{
             barcodeTypes: [
-              "qr",
               "ean13",
               "ean8",
               "code128",
               "code39",
               "upc_a",
               "upc_e",
-              "datamatrix",
-              "aztec",
-              "pdf417",
+              "itf14",
+              "codabar",
             ],
           }}
           onBarcodeScanned={scanned ? undefined : handleBarCodeScanned}

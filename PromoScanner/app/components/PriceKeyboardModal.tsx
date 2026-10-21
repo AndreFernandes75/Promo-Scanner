@@ -10,6 +10,7 @@ import {
   TextInput,
   Keyboard,
 } from "react-native";
+import { cleanAndValidateBarcode } from "@/lib/barcodeValidation";
 
 type Props = {
   visible: boolean;
@@ -69,9 +70,11 @@ export default function PriceKeyboardModal({
               value={scannerInput}
               onChangeText={setScannerInput}
               onSubmitEditing={(e) => {
-                const val = e.nativeEvent.text.trim();
-                if (val.length > 3 && onHardwareScan) {
+                const val = cleanAndValidateBarcode(e.nativeEvent.text);
+                if (val && onHardwareScan) {
                    onHardwareScan(val);
+                   setScannerInput("");
+                } else {
                    setScannerInput("");
                 }
               }}
