@@ -4,7 +4,7 @@ import React, { useEffect, useState, useRef, useCallback } from "react";
 import { useSafeAreaInsets, SafeAreaView } from "react-native-safe-area-context";
 // @ts-ignore
 import Checkbox from "expo-checkbox";
-import { Keyboard, Alert, Platform, ActivityIndicator } from "react-native";
+import { Keyboard, Alert, Platform, ActivityIndicator, BackHandler } from "react-native";
 import PriceKeyboardModal from "../components/PriceKeyboardModal";
 import {
   TouchableOpacity,
@@ -44,7 +44,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export default function NewProduct() {
   const navigation = useNavigation();
-  const { id, ean } = useLocalSearchParams<{ id?: string; ean?: string }>();
+  const { id, ean, returnTo } = useLocalSearchParams<{ id?: string; ean?: string; returnTo?: string }>();
 
   const form = useFormScan();
   const isReadOnly = false;
@@ -483,6 +483,45 @@ export default function NewProduct() {
     }
   };
 
+  const handleBackNavigation = async () => {
+    if (returnTo === "listOfProducts") {
+      router.replace("/(drawer)/listOfProducts");
+      return;
+    }
+    if (returnTo === "categoriesPage") {
+      router.replace("/(drawer)/categoriesPage");
+      return;
+    }
+    const cabazType = await getSelectedCabazType();
+    if (cabazType === "livre") {
+      router.replace("/(drawer)/listOfProducts");
+      return;
+    }
+    const catFilter = await getSelectedCategoryFilter();
+    const cat = await getSelectedCategory();
+    if (catFilter || cat) {
+      router.replace("/(drawer)/listOfProducts");
+      return;
+    }
+    router.replace("/(drawer)/scanOptions");
+  };
+
+  useFocusEffect(
+    useCallback(() => {
+      const onBackPress = () => {
+        handleBackNavigation();
+        return true;
+      };
+
+      const subscription = BackHandler.addEventListener(
+        "hardwareBackPress",
+        onBackPress
+      );
+
+      return () => subscription.remove();
+    }, [returnTo])
+  );
+
   return (
     <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: COLORS.white }}>
       <View
@@ -494,14 +533,7 @@ export default function NewProduct() {
         <View style={GLOBAL_STYLES.navbar}>
           <TouchableOpacity
             style={GLOBAL_STYLES.menuIcon}
-            onPress={async () => {
-              const cabazType = await getSelectedCabazType();
-              if (cabazType === "livre") {
-                router.replace("/(drawer)/listOfProducts");
-              } else {
-                router.replace("/(drawer)/scanOptions");
-              }
-            }}
+            onPress={handleBackNavigation}
           >
             <Ionicons
               name="arrow-back"

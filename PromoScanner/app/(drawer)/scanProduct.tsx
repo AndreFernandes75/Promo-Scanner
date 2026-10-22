@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef, useEffect } from "react";
-import { View, Text, StyleSheet, Dimensions, Button, TouchableOpacity, TextInput, Alert } from "react-native";
+import { View, Text, StyleSheet, Dimensions, Button, TouchableOpacity, TextInput, Alert, BackHandler } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { COLORS, FONT_SIZE } from "@/styles/styles";
 import {
@@ -10,7 +10,12 @@ import {
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useIsFocused, useFocusEffect } from "@react-navigation/native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { getPreferredScanMode, savePreferredScanMode } from "@/lib/storage/selectionService";
+import {
+  getPreferredScanMode,
+  savePreferredScanMode,
+  getSelectedCategoryFilter,
+  getSelectedCategory,
+} from "@/lib/storage/selectionService";
 import { cleanAndValidateBarcode, ALLOWED_1D_BARCODE_TYPES } from "@/lib/barcodeValidation";
 
 const { width } = Dimensions.get("window");
@@ -19,7 +24,7 @@ const SCAN_BOX_HEIGHT = 160;
 
 export default function ScanProduct() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ id?: string; scanMethod?: string }>();
+  const params = useLocalSearchParams<{ id?: string; scanMethod?: string; returnTo?: string }>();
   const [scanned, setScanned] = useState(false);
   const [scanMode, setScanMode] = useState<"select" | "camera" | "hardware">("select");
   const [hardwareInput, setHardwareInput] = useState("");
@@ -49,6 +54,44 @@ export default function ScanProduct() {
 
       loadPreferredMode();
     }, [params.scanMethod])
+  );
+
+  const handleBackNavigation = async () => {
+    if (params.returnTo === "listOfProducts") {
+      router.replace("/(drawer)/listOfProducts");
+      return;
+    }
+    if (params.returnTo === "categoriesPage") {
+      router.replace("/(drawer)/categoriesPage");
+      return;
+    }
+    const catFilter = await getSelectedCategoryFilter();
+    const cat = await getSelectedCategory();
+    if (catFilter || cat) {
+      router.replace("/(drawer)/listOfProducts");
+      return;
+    }
+    if (scanMode !== "select") {
+      setScanMode("select");
+      return;
+    }
+    router.replace("/(drawer)/scanOptions");
+  };
+
+  useFocusEffect(
+    useCallback(() => {
+      const onBackPress = () => {
+        handleBackNavigation();
+        return true;
+      };
+
+      const subscription = BackHandler.addEventListener(
+        "hardwareBackPress",
+        onBackPress
+      );
+
+      return () => subscription.remove();
+    }, [params.returnTo, scanMode])
   );
 
   // Focus input automatically in hardware scan mode
@@ -92,7 +135,7 @@ export default function ScanProduct() {
 
     router.replace({
       pathname: "/formScan",
-      params: { ean: validBarcode, fromScan: "true", scanMethod: "camera" },
+      params: { ean: validBarcode, fromScan: "true", scanMethod: "camera", returnTo: params.returnTo },
     });
   };
 
@@ -113,7 +156,7 @@ export default function ScanProduct() {
 
     router.replace({
       pathname: "/formScan",
-      params: { ean: validBarcode, fromScan: "true", scanMethod: "hardware" },
+      params: { ean: validBarcode, fromScan: "true", scanMethod: "hardware", returnTo: params.returnTo },
     });
   };
 
@@ -129,7 +172,7 @@ export default function ScanProduct() {
         <View style={styles.selectHeader}>
           <TouchableOpacity 
             style={styles.backButtonTop} 
-            onPress={() => router.replace("/(drawer)/scanOptions")}
+            onPress={handleBackNavigation}
           >
             <Ionicons name="arrow-back" size={24} color={COLORS.primary} />
           </TouchableOpacity>
@@ -194,7 +237,7 @@ export default function ScanProduct() {
         <View style={styles.hardwareHeader}>
           <TouchableOpacity 
             style={styles.backButtonHeader} 
-            onPress={() => setScanMode("select")}
+            onPress={handleBackNavigation}
           >
             <Ionicons name="arrow-back" size={24} color={COLORS.primary} />
           </TouchableOpacity>
@@ -305,7 +348,7 @@ export default function ScanProduct() {
       {/* ⬅️ BOTÃO FLUTUANTE DE VOLTAR ATRÁS */}
       <TouchableOpacity 
         style={styles.backButton} 
-        onPress={() => setScanMode("select")}
+        onPress={handleBackNavigation}
         activeOpacity={0.7}
       >
         <Ionicons name="arrow-back" size={24} color={COLORS.white} />

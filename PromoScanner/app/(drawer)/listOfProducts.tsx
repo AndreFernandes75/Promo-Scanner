@@ -532,7 +532,7 @@ export default function ListOfProducts() {
                 marginRight: 4,
               }}
               disabled={isContextUpdating}
-              onPress={() => router.replace("/scanProduct")}
+              onPress={() => router.replace({ pathname: "/scanProduct", params: { returnTo: "listOfProducts" } })}
             >
               <Ionicons
                 name="barcode-outline"

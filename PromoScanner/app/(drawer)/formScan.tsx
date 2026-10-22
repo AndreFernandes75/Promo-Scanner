@@ -4,7 +4,7 @@ import React, { useEffect, useState, useCallback, useRef } from "react";
 import { useSafeAreaInsets, SafeAreaView } from "react-native-safe-area-context";
 // @ts-ignore
 import Checkbox from "expo-checkbox";
-import { Keyboard, ActivityIndicator, Alert, Platform } from "react-native";
+import { Keyboard, ActivityIndicator, Alert, Platform, BackHandler } from "react-native";
 import PriceKeyboardModal from "../components/PriceKeyboardModal";
 import {
   TouchableOpacity,
@@ -25,6 +25,7 @@ import {
   getSelectedLoja,
   getSelectedBasketId,
   getSelectedCategory,
+  getSelectedCategoryFilter,
 } from "@/lib/storage/selectionService";
 import {
   getCachedProducts,
@@ -40,11 +41,12 @@ import { cleanAndValidateBarcode } from "@/lib/barcodeValidation";
 
 export default function FormScan() {
   const navigation = useNavigation();
-  const { id, ean, fromScan, scanMethod } = useLocalSearchParams<{
+  const { id, ean, fromScan, scanMethod, returnTo } = useLocalSearchParams<{
     id?: string;
     ean?: string;
     fromScan?: string;
     scanMethod?: string;
+    returnTo?: string;
   }>();
 
   const form = useFormScan();
@@ -803,12 +805,12 @@ export default function FormScan() {
         pendingNextEanRef.current = null;
         router.replace({
           pathname: "/formScan",
-          params: { ean: nextEan, fromScan: "true", scanMethod: "hardware" }
+          params: { ean: nextEan, fromScan: "true", scanMethod: "hardware", returnTo: returnTo }
         });
       } else if (fromScan === "true") {
         router.replace({
           pathname: "/scanProduct",
-          params: { scanMethod: scanMethod || "camera" }
+          params: { scanMethod: scanMethod || "camera", returnTo: returnTo }
         });
       } else {
         router.replace("/(drawer)/listOfProducts");
@@ -817,6 +819,47 @@ export default function FormScan() {
 
     await saveAction();
   };
+
+  const handleBackNavigation = async () => {
+    if (returnTo === "listOfProducts") {
+      router.replace("/(drawer)/listOfProducts");
+      return;
+    }
+    if (returnTo === "categoriesPage") {
+      router.replace("/(drawer)/categoriesPage");
+      return;
+    }
+    const catFilter = await getSelectedCategoryFilter();
+    const cat = await getSelectedCategory();
+    if (catFilter || cat) {
+      router.replace("/(drawer)/listOfProducts");
+      return;
+    }
+    if (fromScan === "true") {
+      router.replace({
+        pathname: "/scanProduct",
+        params: { scanMethod: scanMethod || "camera", returnTo: returnTo }
+      });
+      return;
+    }
+    router.replace("/(drawer)/listOfProducts");
+  };
+
+  useFocusEffect(
+    useCallback(() => {
+      const onBackPress = () => {
+        handleBackNavigation();
+        return true;
+      };
+
+      const subscription = BackHandler.addEventListener(
+        "hardwareBackPress",
+        onBackPress
+      );
+
+      return () => subscription.remove();
+    }, [fromScan, scanMethod, returnTo])
+  );
 
   if (loading) {
     return (
@@ -837,16 +880,7 @@ export default function FormScan() {
         <View style={GLOBAL_STYLES.navbar}>
           <TouchableOpacity
             style={GLOBAL_STYLES.menuIcon}
-            onPress={() => {
-              if (fromScan === "true") {
-                router.replace({
-                  pathname: "/scanProduct",
-                  params: { scanMethod: scanMethod || "camera" }
-                });
-              } else {
-                router.replace("/(drawer)/listOfProducts");
-              }
-            }}
+            onPress={handleBackNavigation}
           >
             <Ionicons
               name="arrow-back"
@@ -1583,7 +1617,7 @@ export default function FormScan() {
                   setShowNotFoundModal(false);
                   router.replace({
                     pathname: "/scanProduct",
-                    params: { scanMethod: scanMethod || "camera" }
+                    params: { scanMethod: scanMethod || "camera", returnTo: returnTo }
                   });
                 }}
               >
@@ -1593,7 +1627,7 @@ export default function FormScan() {
                 style={{ padding: 10, backgroundColor: COLORS.primary, borderRadius: 5, width: '45%', alignItems: 'center' }}
                 onPress={() => {
                   setShowNotFoundModal(false);
-                  router.push(`/newProduct?ean=${notFoundEan}`);
+                  router.push(`/newProduct?ean=${notFoundEan}&returnTo=${returnTo || ""}`);
                 }}
               >
                 <Text style={{ color: 'white', fontWeight: 'bold' }}>Sim (Criar)</Text>

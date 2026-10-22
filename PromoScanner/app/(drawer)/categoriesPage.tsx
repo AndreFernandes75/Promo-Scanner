@@ -252,7 +252,7 @@ export default function CategoriesPage() {
                 alignItems: "center",
                 marginRight: 4,
               }}
-              onPress={() => router.replace("/scanProduct")}
+              onPress={() => router.replace({ pathname: "/scanProduct", params: { returnTo: "categoriesPage" } })}
             >
               <Ionicons
                 name="barcode-outline"
