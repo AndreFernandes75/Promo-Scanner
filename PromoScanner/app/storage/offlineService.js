@@ -976,7 +976,12 @@ export const getOfflineArtigoByEan = async (rawEan) => {
     const str = await AsyncStorage.getItem(OFFLINE_EAN_DICT_KEY);
     if (!str) return null;
     const map = JSON.parse(str);
-    return map[cleanEan] || map[cleanEan.replace(/^0+/, "")] || null;
+    return (
+      map[cleanEan] ||
+      map[cleanEan.replace(/^0+/, "")] ||
+      (cleanEan.length === 7 ? map["0" + cleanEan] : null) ||
+      null
+    );
   } catch (e) {
     console.warn("Error looking up offline EAN:", e);
     return null;

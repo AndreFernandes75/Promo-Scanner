@@ -30,11 +30,18 @@ export default function PriceKeyboardModal({
   onHardwareScan,
 }: Props) {
   const [scannerInput, setScannerInput] = React.useState("");
+  const scanTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
   React.useEffect(() => {
     if (visible) {
       Keyboard.dismiss();
     }
+    return () => {
+      if (scanTimerRef.current) {
+        clearTimeout(scanTimerRef.current);
+        scanTimerRef.current = null;
+      }
+    };
   }, [visible]);
 
   const rows = [
@@ -50,6 +57,20 @@ export default function PriceKeyboardModal({
   };
 
   const displayValue = formatDisplayValue(value);
+
+  const handleScanSubmit = (text: string) => {
+    if (scanTimerRef.current) {
+      clearTimeout(scanTimerRef.current);
+      scanTimerRef.current = null;
+    }
+    const val = cleanAndValidateBarcode(text);
+    if (val && onHardwareScan) {
+      onHardwareScan(val);
+      setScannerInput("");
+    } else {
+      setScannerInput("");
+    }
+  };
 
   const keyboard = (
     <Pressable
@@ -68,15 +89,25 @@ export default function PriceKeyboardModal({
               autoFocus={true}
               showSoftInputOnFocus={false}
               value={scannerInput}
-              onChangeText={setScannerInput}
-              onSubmitEditing={(e) => {
-                const val = cleanAndValidateBarcode(e.nativeEvent.text);
-                if (val && onHardwareScan) {
-                   onHardwareScan(val);
-                   setScannerInput("");
-                } else {
-                   setScannerInput("");
+              onChangeText={(text) => {
+                setScannerInput(text);
+                if (scanTimerRef.current) {
+                  clearTimeout(scanTimerRef.current);
+                  scanTimerRef.current = null;
                 }
+                if (text.includes("\n") || text.includes("\r")) {
+                  handleScanSubmit(text);
+                  return;
+                }
+                const val = cleanAndValidateBarcode(text);
+                if (val) {
+                  scanTimerRef.current = setTimeout(() => {
+                    handleScanSubmit(val);
+                  }, 300);
+                }
+              }}
+              onSubmitEditing={(e) => {
+                handleScanSubmit(e.nativeEvent.text);
               }}
             />
           ) : null}

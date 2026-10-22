@@ -17,12 +17,27 @@ export const ALLOWED_1D_BARCODE_TYPES = [
 ] as const;
 
 /**
+ * Sanitizes and strips common 1D scanner wrapper characters (Code 39 asterisks, AIM symbology IDs, control characters).
+ */
+export function sanitizeBarcode(rawData: string | null | undefined): string {
+  if (!rawData) return "";
+  let clean = String(rawData).trim();
+  // Strip control characters & null bytes
+  clean = clean.replace(/[\x00-\x1F\x7F-\x9F]/g, "");
+  // Strip Code 39 start/stop asterisks (e.g. *6816827* -> 6816827)
+  clean = clean.replace(/^\*+|\*+$/g, "");
+  // Strip AIM Symbology Identifier (e.g. ]A0, ]C0, ]E0)
+  clean = clean.replace(/^\][A-Za-z0-9]{2}/, "");
+  return clean.trim();
+}
+
+/**
  * Returns true if the scanned string is strictly a 1D retail barcode (numeric, length 6-14).
  * Explicitly rejects QR codes, URLs, delimiters, and alphanumeric strings.
  */
 export function isStrict1DBarcode(data: string | null | undefined): boolean {
   if (!data) return false;
-  const clean = String(data).trim();
+  const clean = sanitizeBarcode(data);
 
   // Reject URLs or URI schemes
   if (
@@ -49,7 +64,7 @@ export function isStrict1DBarcode(data: string | null | undefined): boolean {
     return false;
   }
 
-  // Retail 1D barcodes range from 6 digits (UPC-E/internal code) up to 14 digits (ITF-14 / GTIN-14)
+  // Retail 1D barcodes range from 6 digits (UPC-E/CNP/internal code) up to 14 digits (ITF-14 / GTIN-14)
   if (clean.length < 6 || clean.length > 14) {
     return false;
   }
@@ -62,7 +77,7 @@ export function isStrict1DBarcode(data: string | null | undefined): boolean {
  */
 export function cleanAndValidateBarcode(rawData: string | null | undefined): string | null {
   if (!rawData) return null;
-  const clean = String(rawData).trim();
+  const clean = sanitizeBarcode(rawData);
   if (isStrict1DBarcode(clean)) {
     return clean;
   }

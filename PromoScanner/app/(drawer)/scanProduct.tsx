@@ -29,6 +29,7 @@ export default function ScanProduct() {
   const [scanMode, setScanMode] = useState<"select" | "camera" | "hardware">("select");
   const [hardwareInput, setHardwareInput] = useState("");
   const inputRef = useRef<TextInput>(null);
+  const scanDebounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isFocused = useIsFocused();
 
   const [permission, requestPermission] = useCameraPermissions();
@@ -37,6 +38,10 @@ export default function ScanProduct() {
     useCallback(() => {
       setScanned(false);
       setHardwareInput("");
+      if (scanDebounceTimerRef.current) {
+        clearTimeout(scanDebounceTimerRef.current);
+        scanDebounceTimerRef.current = null;
+      }
 
       const loadPreferredMode = async () => {
         if (params.scanMethod === "camera" || params.scanMethod === "hardware") {
@@ -140,6 +145,11 @@ export default function ScanProduct() {
   };
 
   const handleHardwareScan = (data: string) => {
+    if (scanDebounceTimerRef.current) {
+      clearTimeout(scanDebounceTimerRef.current);
+      scanDebounceTimerRef.current = null;
+    }
+
     const cleanData = (data || "").trim();
     if (!cleanData) return;
 
@@ -262,15 +272,30 @@ export default function ScanProduct() {
               value={hardwareInput}
               onChangeText={(text) => {
                 setHardwareInput(text);
+                if (scanDebounceTimerRef.current) {
+                  clearTimeout(scanDebounceTimerRef.current);
+                  scanDebounceTimerRef.current = null;
+                }
+
+                // If hardware laser sends newline/return suffix, submit immediately
+                if (text.includes("\n") || text.includes("\r")) {
+                  handleHardwareScan(text);
+                  return;
+                }
+
                 const valid = cleanAndValidateBarcode(text);
                 if (valid) {
-                  const timer = setTimeout(() => {
+                  // Debounce to ensure complete barcode (7 to 13 digits) is typed
+                  scanDebounceTimerRef.current = setTimeout(() => {
                     handleHardwareScan(valid);
-                  }, 250);
-                  return () => clearTimeout(timer);
+                  }, 300);
                 }
               }}
               onSubmitEditing={(e) => {
+                if (scanDebounceTimerRef.current) {
+                  clearTimeout(scanDebounceTimerRef.current);
+                  scanDebounceTimerRef.current = null;
+                }
                 handleHardwareScan(e.nativeEvent.text);
               }}
               autoFocus={true}

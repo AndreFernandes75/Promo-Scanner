@@ -208,9 +208,17 @@ export default function FormScan() {
                 const cleanProdEan = prodEan.replace(/^0+/, "");
                 const prodCod = String(p.codigoArtigo || "").trim();
                 const cleanProdCod = prodCod.replace(/^0+/, "");
+                const desc = String(p.descricaoArtigo || "");
+                const concDesc = String(p.descricaoArtigoConcorrente || "");
+                
+                const cnpMatches = cleanTargetEan.length >= 6 && cleanTargetEan.length <= 8 && (
+                  desc.includes(targetEan) || desc.includes(cleanTargetEan) ||
+                  concDesc.includes(targetEan) || concDesc.includes(cleanTargetEan)
+                );
                 
                 const matches = (prodEan && (prodEan === targetEan || cleanProdEan === cleanTargetEan)) ||
-                                (prodCod && (prodCod === targetEan || cleanProdCod === cleanTargetEan));
+                                (prodCod && (prodCod === targetEan || cleanProdCod === cleanTargetEan)) ||
+                                cnpMatches;
                 return matches && !p.recolhido && !p.naoEncontrado;
               }
               return false;
@@ -245,10 +253,18 @@ export default function FormScan() {
                   const cleanProdCod = prodCod.replace(/^0+/, "");
                   const dictCod = dictEntry?.codigoArtigo ? String(dictEntry.codigoArtigo).trim() : "";
                   const cleanDictCod = dictCod.replace(/^0+/, "");
+                  const desc = String(p.descricaoArtigo || "");
+                  const concDesc = String(p.descricaoArtigoConcorrente || "");
+                  
+                  const cnpMatches = cleanTargetEan.length >= 6 && cleanTargetEan.length <= 8 && (
+                    desc.includes(targetEan) || desc.includes(cleanTargetEan) ||
+                    concDesc.includes(targetEan) || concDesc.includes(cleanTargetEan)
+                  );
                   
                   return (prodEan && (prodEan === targetEan || cleanProdEan === cleanTargetEan)) ||
                          (prodCod && (prodCod === targetEan || cleanProdCod === cleanTargetEan)) ||
-                         (dictCod && (prodCod === dictCod || cleanProdCod === cleanDictCod));
+                         (dictCod && (prodCod === dictCod || cleanProdCod === cleanDictCod)) ||
+                         cnpMatches;
                 }
                 return false;
               });
