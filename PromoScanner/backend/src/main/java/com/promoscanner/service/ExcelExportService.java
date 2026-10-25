@@ -147,8 +147,8 @@ public class ExcelExportService {
             Double pvpConcPromo = (temPromocao && precoPromocao != null) ? precoPromocao : precoRegular;
 
             // Calculate converted prices (N & P) relative to liquid quantities
-            Double pvpConcConvPromo = calculateConvertedPrice(pvpConcPromo, qtdPd, qtdConc);
-            Double pvpConcConvPrateleira = calculateConvertedPrice(pvpConcPrateleira, qtdPd, qtdConc);
+            Double pvpConcConvPromo = calculateConvertedPrice(pvpConcPromo, qtdPd, qtdConc, descArtigo, descArtigoConc);
+            Double pvpConcConvPrateleira = calculateConvertedPrice(pvpConcPrateleira, qtdPd, qtdConc, descArtigo, descArtigoConc);
 
             // Fill cells (Columns B to AD -> Indexes 1 to 29)
             if (semanaNum != null) row.createCell(1).setCellValue(semanaNum);
@@ -279,17 +279,54 @@ public class ExcelExportService {
         }
     }
 
-    private Double calculateConvertedPrice(Double price, String qtdPdStr, String qtdConcStr) {
+    private Double calculateConvertedPrice(Double price, String qtdPdStr, String qtdConcStr, String descArtigo, String descArtigoConc) {
         if (price == null || price <= 0) return price;
 
-        ParsedQty pdQty = parseQuantity(qtdPdStr);
-        ParsedQty concQty = parseQuantity(qtdConcStr);
+        if (descArtigoConc == null || descArtigoConc.trim().isEmpty() || descArtigoConc.equalsIgnoreCase(descArtigo)) {
+            return price;
+        }
 
-        if (pdQty != null && concQty != null && pdQty.unit.equals(concQty.unit) && concQty.value > 0) {
-            if (Double.compare(pdQty.value, concQty.value) == 0) {
+        boolean isFralda = false;
+        if (descArtigo != null) {
+            String upper = descArtigo.toUpperCase();
+            isFralda = upper.contains("FRALDA") || upper.contains("CUIDA BEB") || upper.contains("RESGUARDO");
+        }
+
+        ParsedQty pdQty = parseQuantity(qtdPdStr, isFralda);
+        if (pdQty == null && descArtigo != null) {
+            pdQty = parseQuantity(descArtigo, isFralda);
+        }
+
+        ParsedQty concQty = parseQuantity(qtdConcStr, isFralda);
+        if (concQty == null && descArtigoConc != null) {
+            concQty = parseQuantity(descArtigoConc, isFralda);
+        }
+
+        if (pdQty != null && concQty != null && concQty.value > 0 && pdQty.value > 0) {
+            boolean compatible = pdQty.unit.equals(concQty.unit) || pdQty.unit.equals("PURE_NUM") || concQty.unit.equals("PURE_NUM");
+            if (!compatible) {
                 return price;
             }
-            return price * (pdQty.value / concQty.value);
+
+            double vPd = pdQty.value;
+            double vConc = concQty.value;
+
+            if (Math.abs(vPd - vConc) < 0.0001) {
+                return price;
+            }
+
+            if (vPd <= 10.0 && vConc > 20.0 && !pdQty.unit.equals("UN")) {
+                vPd *= 1000.0;
+            } else if (vConc <= 10.0 && vPd > 20.0 && !concQty.unit.equals("UN")) {
+                vConc *= 1000.0;
+            }
+
+            double ratio = vPd / vConc;
+            if (ratio > 100.0 || ratio < 0.01) {
+                return price;
+            }
+
+            return price * ratio;
         }
 
         return price;
@@ -299,31 +336,47 @@ public class ExcelExportService {
         return BigDecimal.valueOf(val).setScale(4, RoundingMode.HALF_UP).doubleValue();
     }
 
-    private ParsedQty parseQuantity(String raw) {
+    private ParsedQty parseQuantity(String raw, boolean isFraldaContext) {
         if (raw == null || raw.trim().isEmpty()) return null;
         String s = raw.trim().toUpperCase().replace(",", ".");
 
+        // Remove percentages (e.g. 6.36 %) so they are not parsed as quantities
+        s = s.replaceAll("\\d+(?:\\.\\d+)?\\s*%", " ");
+
         try {
-            // Handle NxM pattern (e.g., 4X20UN)
-            if (s.contains("X")) {
-                String[] parts = s.split("X");
-                if (parts.length == 2) {
-                    double count = Double.parseDouble(parts[0].trim());
-                    String rest = parts[1].trim();
-                    java.util.regex.Matcher m = java.util.regex.Pattern.compile("([0-9.]+)\\s*([A-Z]*)").matcher(rest);
-                    if (m.find()) {
-                        double unitVal = Double.parseDouble(m.group(1));
-                        String unitStr = m.group(2);
-                        return normalizeUnit(count * unitVal, unitStr);
-                    }
+            // 1. Fraldas / Resguardos: strictly quantity before UN
+            if (isFraldaContext || s.contains("FRALDA") || s.contains("RESGUARDO") || s.contains("CUIDA BEB")) {
+                java.util.regex.Matcher mUn = java.util.regex.Pattern.compile("\\b(\\d+)\\s*(?:UN|UD|UNID|UNIDADES)\\b").matcher(s);
+                if (mUn.find()) {
+                    return new ParsedQty(Double.parseDouble(mUn.group(1)), "UN");
                 }
             }
 
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("([0-9.]+)\\s*([A-Z]*)").matcher(s);
-            if (m.find()) {
+            // 2. Handle NxM pattern (e.g., 6X33CL, 4X20UN)
+            java.util.regex.Matcher mPack = java.util.regex.Pattern.compile("\\b(\\d+(?:\\.\\d+)?)\\s*[X*]\\s*(\\d+(?:\\.\\d+)?)\\s*([A-Za-z]+)(?:\\d{6,})?\\b").matcher(s);
+            if (mPack.find()) {
+                double count = Double.parseDouble(mPack.group(1));
+                double val = Double.parseDouble(mPack.group(2));
+                String unitStr = mPack.group(3).trim();
+                ParsedQty norm = normalizeUnit(count * val, unitStr);
+                if (norm != null) return norm;
+            }
+
+            // 3. Standard quantity with unit: number immediately before valid unit
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\b(\\d+(?:\\.\\d+)?)\\s*([A-Za-z]+)(?:\\d{6,})?\\b").matcher(s);
+            while (m.find()) {
                 double val = Double.parseDouble(m.group(1));
-                String unitStr = m.group(2);
-                return normalizeUnit(val, unitStr);
+                String unitStr = m.group(2).trim();
+                ParsedQty norm = normalizeUnit(val, unitStr);
+                if (norm != null) {
+                    return norm;
+                }
+            }
+
+            // 4. Pure numeric quantity with no letters
+            if (s.matches("^\\d+(?:\\.\\d+)?$")) {
+                double val = Double.parseDouble(s);
+                return new ParsedQty(val, "PURE_NUM");
             }
         } catch (Exception e) {
             // Ignore parse failures
@@ -332,22 +385,29 @@ public class ExcelExportService {
     }
 
     private ParsedQty normalizeUnit(double val, String unitStr) {
-        if (unitStr == null) unitStr = "";
-        unitStr = unitStr.trim();
+        if (unitStr == null) return null;
+        unitStr = unitStr.trim().toUpperCase();
 
-        if (unitStr.equals("KG") || unitStr.equals("KILOS") || unitStr.equals("KILO")) {
+        if (unitStr.equals("KG") || unitStr.equals("KILOS") || unitStr.equals("KILO") || unitStr.equals("KGS")) {
             return new ParsedQty(val * 1000.0, "G");
-        } else if (unitStr.equals("G") || unitStr.equals("GR") || unitStr.equals("GRAMAS") || unitStr.contains("CPG")) {
+        } else if (unitStr.equals("G") || unitStr.equals("GR") || unitStr.equals("GRAMAS") || unitStr.equals("GRS") || unitStr.equals("GRAMA")) {
             return new ParsedQty(val, "G");
-        } else if (unitStr.equals("L") || unitStr.equals("LT") || unitStr.equals("LITRO") || unitStr.equals("LITROS")) {
+        } else if (unitStr.equals("L") || unitStr.equals("LT") || unitStr.equals("LITRO") || unitStr.equals("LITROS") || unitStr.equals("LTS")) {
             return new ParsedQty(val * 1000.0, "ML");
-        } else if (unitStr.equals("ML") || unitStr.equals("CL") || unitStr.equals("DL")) {
-            if (unitStr.equals("CL")) return new ParsedQty(val * 10.0, "ML");
-            if (unitStr.equals("DL")) return new ParsedQty(val * 100.0, "ML");
+        } else if (unitStr.equals("CL")) {
+            return new ParsedQty(val * 10.0, "ML");
+        } else if (unitStr.equals("DL")) {
+            return new ParsedQty(val * 100.0, "ML");
+        } else if (unitStr.equals("ML")) {
             return new ParsedQty(val, "ML");
-        } else {
+        } else if (unitStr.equals("UN") || unitStr.equals("UNID") || unitStr.equals("UNIDADE") || unitStr.equals("UNIDADES") || unitStr.equals("UD")
+                || unitStr.equals("ROLO") || unitStr.equals("ROLOS")
+                || unitStr.equals("DOSES") || unitStr.equals("DOSE") || unitStr.equals("D") || unitStr.equals("LAV") || unitStr.equals("LAVAGENS")
+                || unitStr.equals("COMP") || unitStr.equals("COMPRIMIDOS") || unitStr.equals("CAPS") || unitStr.equals("CAPSULAS")
+                || unitStr.equals("SAQ") || unitStr.equals("SAQUETAS") || unitStr.contains("CPG") || unitStr.contains("CPP")) {
             return new ParsedQty(val, "UN");
         }
+        return null;
     }
 
     private static class ParsedQty {

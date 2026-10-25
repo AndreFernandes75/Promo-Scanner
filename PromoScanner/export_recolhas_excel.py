@@ -35,7 +35,9 @@ COPY (
         'Divisão', cs.descricao_divisao,
         'Familia', cs.descricao_familia,
         'Categoria', cs.descricao_categoria,
-        'Subcategoria', cs.descricao_sub_categoria
+        'Subcategoria', cs.descricao_sub_categoria,
+        'Preço Convertido', r.preco_convertido,
+        'Preço Promo Convertido', r.preco_promo_convertido
     )
     FROM cabaz_recolha r
     JOIN users u ON r.user_id = u.id

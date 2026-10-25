@@ -729,38 +729,65 @@ public class CabazSemanalController {
         }
     }
 
-    private ParsedQty parseQtyString(String raw) {
+    private ParsedQty parseQtyString(String raw, boolean isFraldaContext) {
         if (raw == null || raw.trim().isEmpty()) return null;
         String s = raw.trim().toUpperCase().replace(",", ".");
 
+        // Remove percentages (e.g., 6.36 %, 12 % VOL) so they are not parsed as quantities
+        s = s.replaceAll("\\d+(?:\\.\\d+)?\\s*%", " ");
+
         try {
-            java.util.regex.Matcher mPack = java.util.regex.Pattern.compile("([0-9.]+)\\s*X\\s*([0-9.]+)\\s*([A-Z]*)").matcher(s);
+            // 1. Fraldas / Resguardos / Cuida Bebé: strictly look for quantity before UN (e.g. 40UN, 56 UN, 92UN)
+            if (isFraldaContext || s.contains("FRALDA") || s.contains("RESGUARDO") || s.contains("CUIDA BEB")) {
+                java.util.regex.Matcher mUn = java.util.regex.Pattern.compile("\\b(\\d+)\\s*(?:UN|UD|UNID|UNIDADES)\\b").matcher(s);
+                if (mUn.find()) {
+                    return new ParsedQty(Double.parseDouble(mUn.group(1)), "UN");
+                }
+            }
+
+            // 2. Multipack pattern: NxM Unit, e.g. 6X33CL, 4X20UN, 12X1L
+            java.util.regex.Matcher mPack = java.util.regex.Pattern.compile("\\b(\\d+(?:\\.\\d+)?)\\s*[X*]\\s*(\\d+(?:\\.\\d+)?)\\s*([A-Za-z]+)(?:\\d{6,})?\\b").matcher(s);
             if (mPack.find()) {
                 double count = Double.parseDouble(mPack.group(1));
                 double val = Double.parseDouble(mPack.group(2));
                 String unit = mPack.group(3).trim();
-                return normalizeQtyUnit(count * val, unit);
+                ParsedQty norm = normalizeQtyUnit(count * val, unit);
+                if (norm != null) return norm;
             }
 
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("([0-9.]+)\\s*([A-Z]*)").matcher(s);
-            if (m.find()) {
+            // 3. Standard quantity with unit: number immediately before a valid unit of measure
+            // Accommodates trailing CNP numbers like 240ML8232827
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\b(\\d+(?:\\.\\d+)?)\\s*([A-Za-z]+)(?:\\d{6,})?\\b").matcher(s);
+            while (m.find()) {
                 double val = Double.parseDouble(m.group(1));
                 String unit = m.group(2).trim();
-                return normalizeQtyUnit(val, unit);
+                ParsedQty norm = normalizeQtyUnit(val, unit);
+                if (norm != null) {
+                    return norm;
+                }
+            }
+
+            // 4. Pure numeric quantity with no letters (e.g. "0.3" or "50" from numeric database fields)
+            if (s.matches("^\\d+(?:\\.\\d+)?$")) {
+                double val = Double.parseDouble(s);
+                return new ParsedQty(val, "PURE_NUM");
             }
         } catch (Exception ignored) {}
         return null;
     }
 
     private ParsedQty normalizeQtyUnit(double val, String unitStr) {
-        if (unitStr == null) unitStr = "";
-        unitStr = unitStr.trim();
+        if (unitStr == null) return null;
+        unitStr = unitStr.trim().toUpperCase();
 
-        if (unitStr.equals("KG") || unitStr.equals("KILOS") || unitStr.equals("KILO")) {
+        // Weight -> normalize to Grams (G)
+        if (unitStr.equals("KG") || unitStr.equals("KILOS") || unitStr.equals("KILO") || unitStr.equals("KGS")) {
             return new ParsedQty(val * 1000.0, "G");
-        } else if (unitStr.equals("G") || unitStr.equals("GR") || unitStr.equals("GRAMAS") || unitStr.contains("CPG") || unitStr.contains("CPP")) {
+        } else if (unitStr.equals("G") || unitStr.equals("GR") || unitStr.equals("GRAMAS") || unitStr.equals("GRS") || unitStr.equals("GRAMA")) {
             return new ParsedQty(val, "G");
-        } else if (unitStr.equals("L") || unitStr.equals("LT") || unitStr.equals("LITRO") || unitStr.equals("LITROS")) {
+        } 
+        // Volume -> normalize to Milliliters (ML)
+        else if (unitStr.equals("L") || unitStr.equals("LT") || unitStr.equals("LITRO") || unitStr.equals("LITROS") || unitStr.equals("LTS")) {
             return new ParsedQty(val * 1000.0, "ML");
         } else if (unitStr.equals("CL")) {
             return new ParsedQty(val * 10.0, "ML");
@@ -768,11 +795,16 @@ public class CabazSemanalController {
             return new ParsedQty(val * 100.0, "ML");
         } else if (unitStr.equals("ML")) {
             return new ParsedQty(val, "ML");
-        } else if (unitStr.equals("UN") || unitStr.equals("ROLO") || unitStr.equals("DOSES") || unitStr.equals("D")) {
+        } 
+        // Count -> normalize to UN
+        else if (unitStr.equals("UN") || unitStr.equals("UNID") || unitStr.equals("UNIDADE") || unitStr.equals("UNIDADES") || unitStr.equals("UD")
+                || unitStr.equals("ROLO") || unitStr.equals("ROLOS")
+                || unitStr.equals("DOSES") || unitStr.equals("DOSE") || unitStr.equals("D") || unitStr.equals("LAV") || unitStr.equals("LAVAGENS")
+                || unitStr.equals("COMP") || unitStr.equals("COMPRIMIDOS") || unitStr.equals("CAPS") || unitStr.equals("CAPSULAS")
+                || unitStr.equals("SAQ") || unitStr.equals("SAQUETAS") || unitStr.contains("CPG") || unitStr.contains("CPP")) {
             return new ParsedQty(val, "UN");
-        } else {
-            return new ParsedQty(val, "UNKNOWN");
         }
+        return null; // Reject non-units (e.g., "UP" from 7UP, brand codes, etc.)
     }
 
     private BigDecimal calculateConvertedPrice(BigDecimal price, CabazSemanal master, CabazSemanalDTO item, CabazRecolha recolha) {
@@ -781,6 +813,27 @@ public class CabazSemanalController {
         }
 
         try {
+            boolean isPesoVariavel = Boolean.TRUE.equals(recolha != null ? recolha.getPesoVariavel() : (item != null ? item.getPesoVariavel() : false));
+
+            // Regra Crítica: Se NÃO existir descrição do artigo concorrente e NÃO for peso variável,
+            // NUNCA fazer conversão! Exemplo: GRIPONAL 614389 - 5472949 -> Manter preço original recolhido 11.95€
+            String concDesc = null;
+            if (item != null && item.getDescricaoArtigoConcorrente() != null && !item.getDescricaoArtigoConcorrente().trim().isEmpty()) {
+                concDesc = item.getDescricaoArtigoConcorrente().trim();
+            }
+
+            if (!isPesoVariavel && (concDesc == null || concDesc.isEmpty() || concDesc.equalsIgnoreCase(master != null ? master.getDescricaoArtigo() : ""))) {
+                return price;
+            }
+
+            boolean isFralda = false;
+            if (master != null) {
+                String fullDesc = (master.getDescricaoArtigo() != null ? master.getDescricaoArtigo() : "") + " " +
+                                  (master.getDescricaoCategoria() != null ? master.getDescricaoCategoria() : "") + " " +
+                                  (master.getDescricaoSubCategoria() != null ? master.getDescricaoSubCategoria() : "");
+                isFralda = fullDesc.toUpperCase().contains("FRALDA") || fullDesc.toUpperCase().contains("CUIDA BEB") || fullDesc.toUpperCase().contains("RESGUARDO");
+            }
+
             // 1. Obter Q_pd (referência Pingo Doce)
             String qtdPdStr = null;
             if (item != null && item.getInsignia() != null && master != null && master.getCodigoArtigo() != null) {
@@ -800,7 +853,7 @@ public class CabazSemanalController {
                 qtdPdStr = master.getDescricaoArtigo();
             }
 
-            ParsedQty pdQty = parseQtyString(qtdPdStr);
+            ParsedQty pdQty = parseQtyString(qtdPdStr, isFralda);
 
             // 2. Obter Q_conc (concorrente ou recolhido pelo shopper)
             String qtdConcStr = recolha != null && recolha.getConteudoLiquido() != null && !recolha.getConteudoLiquido().trim().isEmpty()
@@ -809,26 +862,48 @@ public class CabazSemanalController {
                         ? item.getConteudoLiquido()
                         : (item != null && item.getQuantidadeLiquida() != null ? item.getQuantidadeLiquida() : null));
 
-            if ((qtdConcStr == null || qtdConcStr.trim().isEmpty() || "1 UN".equalsIgnoreCase(qtdConcStr.trim())) && item != null && item.getDescricaoArtigoConcorrente() != null) {
-                qtdConcStr = item.getDescricaoArtigoConcorrente();
+            if ((qtdConcStr == null || qtdConcStr.trim().isEmpty() || "1 UN".equalsIgnoreCase(qtdConcStr.trim())) && concDesc != null) {
+                qtdConcStr = concDesc;
             }
 
-            ParsedQty concQty = parseQtyString(qtdConcStr);
+            ParsedQty concQty = parseQtyString(qtdConcStr, isFralda);
 
-            if (pdQty != null && concQty != null && concQty.value > 0) {
+            if (pdQty != null && concQty != null && concQty.value > 0 && pdQty.value > 0) {
+                // Compatibilidade de grandezas:
+                // Mesma unidade física ("ML" e "ML", "G" e "G", ou "UN" e "UN")
+                // OU uma delas é PURE_NUM vinda de campo numérico
+                boolean compatible = pdQty.unit.equals(concQty.unit) || pdQty.unit.equals("PURE_NUM") || concQty.unit.equals("PURE_NUM");
+                if (!compatible) {
+                    // Grandezas incompatíveis (ex: UN vs ML em Tantum Verde / Parafarmácia) -> Não converter
+                    return price;
+                }
+
                 double vPd = pdQty.value;
                 double vConc = concQty.value;
-                // Ajuste caso uma grandeza esteja em kg/l e outra em g/ml (ex: 0.4 vs 500)
-                if (vPd <= 10.0 && vConc > 20.0) {
+
+                // Se valores forem equivalentes, manter preço original
+                if (Math.abs(vPd - vConc) < 0.0001) {
+                    return price;
+                }
+
+                // Ajuste se uma grandeza estiver em unidade maior (ex: 0.33 L vs 330 ML)
+                if (vPd <= 10.0 && vConc > 20.0 && !pdQty.unit.equals("UN")) {
                     vPd *= 1000.0;
-                } else if (vConc <= 10.0 && vPd > 20.0) {
+                } else if (vConc <= 10.0 && vPd > 20.0 && !concQty.unit.equals("UN")) {
                     vConc *= 1000.0;
                 }
-                double conv = (price.doubleValue() / vConc) * vPd;
+
+                double ratio = vPd / vConc;
+                // Proteção contra desproporções absurdas (> 100x ou < 0.01x)
+                if (ratio > 100.0 || ratio < 0.01) {
+                    return price;
+                }
+
+                double conv = price.doubleValue() * ratio;
                 return BigDecimal.valueOf(conv).setScale(2, java.math.RoundingMode.HALF_UP);
             }
         } catch (Exception e) {
-            // Se falhar cálculo, fallback para o preço original
+            // Em caso de qualquer erro de parsing, manter de forma segura o preço original levantado
         }
         return price;
     }

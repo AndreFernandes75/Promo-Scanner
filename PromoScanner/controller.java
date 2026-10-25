@@ -8,6 +8,12 @@ import com.promoscanner.repository.CabazRecolhaRepository;
 import com.promoscanner.model.LojaInsignia;
 import com.promoscanner.repository.LojaInsigniaRepository;
 import com.promoscanner.repository.UserRepository;
+import com.promoscanner.model.ArtigosEan;
+import com.promoscanner.model.ArtigoCriadoApp;
+import com.promoscanner.model.ArtigoConcorrencia;
+import com.promoscanner.repository.ArtigosEanRepository;
+import com.promoscanner.repository.ArtigoCriadoAppRepository;
+import com.promoscanner.repository.ArtigoConcorrenciaRepository;
 import com.promoscanner.dto.CabazSemanalDTO;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -24,6 +30,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -46,11 +53,11 @@ public class CabazSemanalController {
 
     @GetMapping("/offline-dictionary")
     public ResponseEntity<List<Map<String, Object>>> getOfflineDictionary() {
-        String sql = "SELECT e.ean, MAX(c.descricao_artigo_concorrente) as nome, MAX(c.quantidade_liquida) as conteudo " +
+        String sql = "SELECT e.ean, e.codigo_artigo, MAX(c.descricao_artigo_concorrente) as nome, MAX(c.quantidade_liquida) as conteudo " +
                      "FROM artigos_ean e " +
-                     "JOIN artigos_concorrencia c ON e.codigo_artigo = c.codigo_artigo " +
-                     "WHERE e.ean IS NOT NULL AND c.descricao_artigo_concorrente IS NOT NULL " +
-                     "GROUP BY e.ean";
+                     "LEFT JOIN artigos_concorrencia c ON e.codigo_artigo = c.codigo_artigo AND LOWER(TRIM(e.insignia)) = LOWER(TRIM(c.insignia)) " +
+                     "WHERE e.ean IS NOT NULL AND TRIM(e.ean) != '' " +
+                     "GROUP BY e.ean, e.codigo_artigo";
         List<Map<String, Object>> dictionary = jdbcTemplate.queryForList(sql);
         return ResponseEntity.ok(dictionary);
     }
@@ -73,6 +80,15 @@ public class CabazSemanalController {
 
     @Autowired
     private EanMappingService eanMappingService;
+
+    @Autowired
+    private ArtigosEanRepository artigosEanRepository;
+
+    @Autowired
+    private ArtigoCriadoAppRepository artigoCriadoAppRepository;
+
+    @Autowired
+    private ArtigoConcorrenciaRepository artigoConcorrenciaRepository;
 
     @GetMapping("/export-excel")
     public ResponseEntity<InputStreamResource> exportExcel(@RequestParam(value = "semana", required = false) String semana) {
@@ -147,7 +163,7 @@ public class CabazSemanalController {
         dto.setDescricaoArtigo(row[15] != null ? (String) row[15] : null);
         
         if (codArtigo != null && eanMappingService != null) {
-            String mappedEan = eanMappingService.findEanForArtigo(codArtigo, insignia).orElse(codArtigo);
+            String mappedEan = eanMappingService.findEanForArtigoAndInsignia(codArtigo, insignia).orElse(codArtigo);
             dto.setEan(mappedEan);
         } else {
             dto.setEan(codArtigo);
@@ -181,6 +197,15 @@ public class CabazSemanalController {
         }
         if (row.length > 35) {
             dto.setHistoricoPromo(row[35] != null ? (String) row[35] : null);
+        }
+        if (row.length > 36) {
+            dto.setSemEtiqueta(row[36] != null ? (Boolean) row[36] : false);
+        }
+        if (row.length > 37) {
+            dto.setPrecoConvertido(row[37] != null ? (BigDecimal) row[37] : null);
+        }
+        if (row.length > 38) {
+            dto.setPrecoPromoConvertido(row[38] != null ? (BigDecimal) row[38] : null);
         }
         return dto;
     }
@@ -216,7 +241,7 @@ public class CabazSemanalController {
 
         String targetArtigo = codigoArtigo;
         if (targetArtigo != null && !targetArtigo.isBlank()) {
-            String mapped = eanMappingService.mapEanToArtigo(targetArtigo, insignia).orElse(null);
+            String mapped = eanMappingService.mapEanToArtigo(targetArtigo).orElse(null);
             if (mapped != null && !mapped.isBlank()) {
                 targetArtigo = mapped;
             }
@@ -272,6 +297,19 @@ public class CabazSemanalController {
             if (item.getPrecoPromocao() != null) recolha.setPrecoPromocao(item.getPrecoPromocao());
             if (item.getTemPromocao() != null) recolha.setTemPromocao(item.getTemPromocao());
             if (item.getPesoVariavel() != null) recolha.setPesoVariavel(item.getPesoVariavel());
+            if (item.getSemEtiqueta() != null) recolha.setSemEtiqueta(item.getSemEtiqueta());
+
+            // Auto-calculate converted prices
+            BigDecimal precoConvertido = calculateConvertedPrice(recolha.getPrecoRegular(), master, item, recolha);
+            recolha.setPrecoConvertido(precoConvertido);
+
+            if (Boolean.TRUE.equals(recolha.getTemPromocao()) && recolha.getPrecoPromocao() != null) {
+                BigDecimal precoPromoConvertido = calculateConvertedPrice(recolha.getPrecoPromocao(), master, item, recolha);
+                recolha.setPrecoPromoConvertido(precoPromoConvertido);
+            } else {
+                recolha.setPrecoPromocao(recolha.getPrecoRegular());
+                recolha.setPrecoPromoConvertido(recolha.getPrecoConvertido());
+            }
 
             if (item.getTipoMarca() != null && !item.getTipoMarca().trim().isEmpty()) {
                 recolha.setTipoMarca(item.getTipoMarca());
@@ -309,6 +347,13 @@ public class CabazSemanalController {
                 if (item.getPrecoRegular() != null) recolha.setPrecoRegular(item.getPrecoRegular());
                 if (item.getPrecoPromocao() != null) recolha.setPrecoPromocao(item.getPrecoPromocao());
                 if (item.getTemPromocao() != null) recolha.setTemPromocao(item.getTemPromocao());
+                recolha.setPrecoConvertido(calculateConvertedPrice(recolha.getPrecoRegular(), master, item, recolha));
+                if (Boolean.TRUE.equals(recolha.getTemPromocao()) && recolha.getPrecoPromocao() != null) {
+                    recolha.setPrecoPromoConvertido(calculateConvertedPrice(recolha.getPrecoPromocao(), master, item, recolha));
+                } else {
+                    recolha.setPrecoPromocao(recolha.getPrecoRegular());
+                    recolha.setPrecoPromoConvertido(recolha.getPrecoConvertido());
+                }
                 recolha.setRecolhido(true);
                 return cabazRecolhaRepository.save(recolha);
             }
@@ -329,10 +374,85 @@ public class CabazSemanalController {
             if (item.getId() != null && item.getId() > 0) {
                 master = repository.findById(item.getId()).orElse(null);
             }
-            if (master == null) {
-                List<CabazSemanal> list = repository.findBySemanaAndCodigoArtigo(item.getSemana(), item.getCodigoArtigo());
-                if (!list.isEmpty()) {
-                    master = list.get(0);
+            if (master == null && item.getSemana() != null) {
+                String lookupCode = item.getCodigoArtigo();
+                if (lookupCode == null || lookupCode.trim().isEmpty()) {
+                    lookupCode = item.getEan();
+                }
+                if (lookupCode != null && !lookupCode.trim().isEmpty()) {
+                    List<CabazSemanal> list = repository.findBySemanaAndCodigoArtigo(item.getSemana(), lookupCode);
+                    if (!list.isEmpty()) {
+                        master = list.get(0);
+                    }
+                }
+            }
+
+            // Se ainda não existir master e for artigo criado via app (ou id < 0)
+            if (master == null && item.getSemana() != null && (item.getId() == null || item.getId() < 0 || "ADICIONADO MANUALMENTE".equalsIgnoreCase(item.getDescricaoSubCategoria()))) {
+                String articleCode = (item.getCodigoArtigo() != null && !item.getCodigoArtigo().trim().isEmpty())
+                        ? item.getCodigoArtigo().trim()
+                        : ((item.getEan() != null && !item.getEan().trim().isEmpty()) ? item.getEan().trim() : ("ART_" + System.currentTimeMillis()));
+
+                String articleDesc = (item.getDescricaoArtigo() != null && !item.getDescricaoArtigo().trim().isEmpty())
+                        ? item.getDescricaoArtigo()
+                        : "ARTIGO NOVO " + articleCode;
+
+                CabazSemanal newMaster = new CabazSemanal();
+                newMaster.setSemana(item.getSemana());
+                newMaster.setCodigoArtigo(articleCode);
+                String bNum = (item.getNumeroCabaz() != null && !item.getNumeroCabaz().isEmpty()) ? item.getNumeroCabaz() : "230";
+                String bDesc = (item.getDescricaoCabaz() != null && !item.getDescricaoCabaz().isEmpty() && !"CABAZ SEMANAL".equalsIgnoreCase(item.getDescricaoCabaz()))
+                        ? item.getDescricaoCabaz()
+                        : ("230".equals(bNum) ? "CENTRAL TOTAL" : "CABAZ " + bNum);
+                newMaster.setNumeroCabaz(bNum);
+                newMaster.setDescricaoCabaz(bDesc);
+                newMaster.setDescricaoArea(item.getDescricaoArea() != null ? item.getDescricaoArea() : "PERECIVEIS ESPECIALIZADOS");
+                newMaster.setDescricaoCategoria(item.getDescricaoCategoria() != null ? item.getDescricaoCategoria() : "OUTROS");
+                newMaster.setDescricaoDivisao(item.getDescricaoDivisao() != null ? item.getDescricaoDivisao() : "OUTROS");
+                newMaster.setDescricaoSubCategoria("CRIADO_APP");
+                newMaster.setTipoMarca(item.getTipoMarca());
+                newMaster.setUmv(item.getUmv());
+                newMaster.setQuantidadeLiquida(item.getQuantidadeLiquida() != null ? item.getQuantidadeLiquida() : item.getConteudoLiquido());
+                
+                master = repository.save(newMaster);
+
+                // Associar em artigos_ean se houver EAN
+                String eanVal = item.getEan();
+                if (eanVal != null && !eanVal.trim().isEmpty()) {
+                    String insigniaVal = (item.getInsignia() != null && !item.getInsignia().trim().isEmpty()) ? item.getInsignia().trim() : "Geral";
+                    Optional<ArtigosEan> existingEan = artigosEanRepository.findByCodigoArtigoAndEanAndInsignia(articleCode, eanVal, insigniaVal);
+                    if (!existingEan.isPresent()) {
+                        ArtigosEan ae = new ArtigosEan();
+                        ae.setCodigoArtigo(articleCode);
+                        ae.setEan(eanVal);
+                        ae.setInsignia(insigniaVal);
+                        artigosEanRepository.save(ae);
+                    }
+                }
+
+                // Registar na tabela de auditoria e validação: artigos_criados_app
+                try {
+                    ArtigoCriadoApp audit = new ArtigoCriadoApp();
+                    audit.setUser(user);
+                    audit.setUsername(user.getUsername());
+                    audit.setEan(eanVal);
+                    audit.setCodigoArtigo(articleCode);
+                    audit.setDescricaoArtigo(articleDesc);
+                    audit.setSemana(item.getSemana());
+                    audit.setInsignia(item.getInsignia());
+                    audit.setLoja(item.getLoja());
+                    audit.setTipoMarca(item.getTipoMarca());
+                    audit.setConteudoLiquido(item.getConteudoLiquido());
+                    audit.setUmv(item.getUmv());
+                    audit.setPrecoRegular(item.getPrecoRegular());
+                    audit.setPrecoPromocao(item.getPrecoPromocao());
+                    audit.setTemPromocao(item.getTemPromocao());
+                    audit.setSemEtiqueta(item.getSemEtiqueta());
+                    audit.setValidado(false);
+                    audit.setDataCriacao(LocalDateTime.now());
+                    artigoCriadoAppRepository.save(audit);
+                } catch (Exception exAudit) {
+                    System.err.println("Erro ao registar auditoria artigo criado app: " + exAudit.getMessage());
                 }
             }
 
@@ -347,9 +467,14 @@ public class CabazSemanalController {
 
                 CabazRecolha recolha = saveOrUpdateRecolhaAtomic(user, master.getSemana(), lojaInsignia.getId(), master.getId(), item, master);
 
+                item.setId(master.getId());
+                item.setCodigoArtigo(master.getCodigoArtigo());
                 item.setRecolhido(true);
                 item.setPesoVariavel(recolha.getPesoVariavel());
+                item.setSemEtiqueta(recolha.getSemEtiqueta());
                 item.setCabazSemanalId(recolha.getCabazSemanalId());
+                item.setPrecoConvertido(recolha.getPrecoConvertido());
+                item.setPrecoPromoConvertido(recolha.getPrecoPromoConvertido());
                 result.add(item);
             }
         }
@@ -431,10 +556,18 @@ public class CabazSemanalController {
     @GetMapping("/cabazes-unicos")
     public List<Map<String, String>> getCabazesUnicos(@RequestParam String semana) {
         List<Object[]> raw = repository.findDistinctBasketsBySemana(semana);
-        return raw.stream().map(row -> {
+        Map<String, String> basketMap = new LinkedHashMap<>();
+        for (Object[] row : raw) {
+            String num = row[0] != null ? (String) row[0] : "";
+            String desc = row[1] != null ? (String) row[1] : "";
+            if (!basketMap.containsKey(num) || "CABAZ SEMANAL".equalsIgnoreCase(basketMap.get(num))) {
+                basketMap.put(num, desc);
+            }
+        }
+        return basketMap.entrySet().stream().map(entry -> {
             Map<String, String> map = new HashMap<>();
-            map.put("numeroCabaz", row[0] != null ? (String) row[0] : "");
-            map.put("descricaoCabaz", row[1] != null ? (String) row[1] : "");
+            map.put("numeroCabaz", entry.getKey());
+            map.put("descricaoCabaz", entry.getValue());
             return map;
         }).collect(Collectors.toList());
     }
@@ -547,6 +680,7 @@ public class CabazSemanalController {
         updated.setId(id);
         updated.setRecolhido(true);
         updated.setPesoVariavel(saved.getPesoVariavel());
+        updated.setSemEtiqueta(saved.getSemEtiqueta());
         updated.setCabazSemanalId(saved.getCabazSemanalId());
         updated.setDataRecolha(saved.getDataRecolha());
         updated.setDiaRecolha(saved.getDiaRecolha());
@@ -584,5 +718,193 @@ public class CabazSemanalController {
             }
         }
         return ResponseEntity.noContent().build();
+    }
+
+    private static class ParsedQty {
+        final double value;
+        final String unit;
+        ParsedQty(double value, String unit) {
+            this.value = value;
+            this.unit = unit;
+        }
+    }
+
+    private ParsedQty parseQtyString(String raw, boolean isFraldaContext) {
+        if (raw == null || raw.trim().isEmpty()) return null;
+        String s = raw.trim().toUpperCase().replace(",", ".");
+
+        // Remove percentages (e.g., 6.36 %, 12 % VOL) so they are not parsed as quantities
+        s = s.replaceAll("\\d+(?:\\.\\d+)?\\s*%", " ");
+
+        try {
+            // 1. Fraldas / Resguardos / Cuida Bebé: strictly look for quantity before UN (e.g. 40UN, 56 UN, 92UN)
+            if (isFraldaContext || s.contains("FRALDA") || s.contains("RESGUARDO") || s.contains("CUIDA BEB")) {
+                java.util.regex.Matcher mUn = java.util.regex.Pattern.compile("\\b(\\d+)\\s*(?:UN|UD|UNID|UNIDADES)\\b").matcher(s);
+                if (mUn.find()) {
+                    return new ParsedQty(Double.parseDouble(mUn.group(1)), "UN");
+                }
+            }
+
+            // 2. Multipack pattern: NxM Unit, e.g. 6X33CL, 4X20UN, 12X1L
+            java.util.regex.Matcher mPack = java.util.regex.Pattern.compile("\\b(\\d+(?:\\.\\d+)?)\\s*[X*]\\s*(\\d+(?:\\.\\d+)?)\\s*([A-Za-z]+)(?:\\d{6,})?\\b").matcher(s);
+            if (mPack.find()) {
+                double count = Double.parseDouble(mPack.group(1));
+                double val = Double.parseDouble(mPack.group(2));
+                String unit = mPack.group(3).trim();
+                ParsedQty norm = normalizeQtyUnit(count * val, unit);
+                if (norm != null) return norm;
+            }
+
+            // 3. Standard quantity with unit: number immediately before a valid unit of measure
+            // Accommodates trailing CNP numbers like 240ML8232827
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\b(\\d+(?:\\.\\d+)?)\\s*([A-Za-z]+)(?:\\d{6,})?\\b").matcher(s);
+            while (m.find()) {
+                double val = Double.parseDouble(m.group(1));
+                String unit = m.group(2).trim();
+                ParsedQty norm = normalizeQtyUnit(val, unit);
+                if (norm != null) {
+                    return norm;
+                }
+            }
+
+            // 4. Pure numeric quantity with no letters (e.g. "0.3" or "50" from numeric database fields)
+            if (s.matches("^\\d+(?:\\.\\d+)?$")) {
+                double val = Double.parseDouble(s);
+                return new ParsedQty(val, "PURE_NUM");
+            }
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    private ParsedQty normalizeQtyUnit(double val, String unitStr) {
+        if (unitStr == null) return null;
+        unitStr = unitStr.trim().toUpperCase();
+
+        // Weight -> normalize to Grams (G)
+        if (unitStr.equals("KG") || unitStr.equals("KILOS") || unitStr.equals("KILO") || unitStr.equals("KGS")) {
+            return new ParsedQty(val * 1000.0, "G");
+        } else if (unitStr.equals("G") || unitStr.equals("GR") || unitStr.equals("GRAMAS") || unitStr.equals("GRS") || unitStr.equals("GRAMA")) {
+            return new ParsedQty(val, "G");
+        } 
+        // Volume -> normalize to Milliliters (ML)
+        else if (unitStr.equals("L") || unitStr.equals("LT") || unitStr.equals("LITRO") || unitStr.equals("LITROS") || unitStr.equals("LTS")) {
+            return new ParsedQty(val * 1000.0, "ML");
+        } else if (unitStr.equals("CL")) {
+            return new ParsedQty(val * 10.0, "ML");
+        } else if (unitStr.equals("DL")) {
+            return new ParsedQty(val * 100.0, "ML");
+        } else if (unitStr.equals("ML")) {
+            return new ParsedQty(val, "ML");
+        } 
+        // Count -> normalize to UN
+        else if (unitStr.equals("UN") || unitStr.equals("UNID") || unitStr.equals("UNIDADE") || unitStr.equals("UNIDADES") || unitStr.equals("UD")
+                || unitStr.equals("ROLO") || unitStr.equals("ROLOS")
+                || unitStr.equals("DOSES") || unitStr.equals("DOSE") || unitStr.equals("D") || unitStr.equals("LAV") || unitStr.equals("LAVAGENS")
+                || unitStr.equals("COMP") || unitStr.equals("COMPRIMIDOS") || unitStr.equals("CAPS") || unitStr.equals("CAPSULAS")
+                || unitStr.equals("SAQ") || unitStr.equals("SAQUETAS") || unitStr.contains("CPG") || unitStr.contains("CPP")) {
+            return new ParsedQty(val, "UN");
+        }
+        return null; // Reject non-units (e.g., "UP" from 7UP, brand codes, etc.)
+    }
+
+    private BigDecimal calculateConvertedPrice(BigDecimal price, CabazSemanal master, CabazSemanalDTO item, CabazRecolha recolha) {
+        if (price == null || price.compareTo(BigDecimal.ZERO) <= 0) {
+            return price;
+        }
+
+        try {
+            boolean isPesoVariavel = Boolean.TRUE.equals(recolha != null ? recolha.getPesoVariavel() : (item != null ? item.getPesoVariavel() : false));
+
+            // Regra Crítica: Se NÃO existir descrição do artigo concorrente e NÃO for peso variável,
+            // NUNCA fazer conversão! Exemplo: GRIPONAL 614389 - 5472949 -> Manter preço original recolhido 11.95€
+            String concDesc = null;
+            if (item != null && item.getDescricaoArtigoConcorrente() != null && !item.getDescricaoArtigoConcorrente().trim().isEmpty()) {
+                concDesc = item.getDescricaoArtigoConcorrente().trim();
+            }
+
+            if (!isPesoVariavel && (concDesc == null || concDesc.isEmpty() || concDesc.equalsIgnoreCase(master != null ? master.getDescricaoArtigo() : ""))) {
+                return price;
+            }
+
+            boolean isFralda = false;
+            if (master != null) {
+                String fullDesc = (master.getDescricaoArtigo() != null ? master.getDescricaoArtigo() : "") + " " +
+                                  (master.getDescricaoCategoria() != null ? master.getDescricaoCategoria() : "") + " " +
+                                  (master.getDescricaoSubCategoria() != null ? master.getDescricaoSubCategoria() : "");
+                isFralda = fullDesc.toUpperCase().contains("FRALDA") || fullDesc.toUpperCase().contains("CUIDA BEB") || fullDesc.toUpperCase().contains("RESGUARDO");
+            }
+
+            // 1. Obter Q_pd (referência Pingo Doce)
+            String qtdPdStr = null;
+            if (item != null && item.getInsignia() != null && master != null && master.getCodigoArtigo() != null) {
+                try {
+                    Optional<ArtigoConcorrencia> acOpt = artigoConcorrenciaRepository.findByInsigniaAndCodigoArtigo(item.getInsignia().trim().toUpperCase(), master.getCodigoArtigo().trim());
+                    if (acOpt.isPresent() && acOpt.get().getQuantidadeLiquidaPd() != null && !acOpt.get().getQuantidadeLiquidaPd().trim().isEmpty()) {
+                        qtdPdStr = acOpt.get().getQuantidadeLiquidaPd();
+                    }
+                } catch (Exception ignored) {}
+            }
+
+            if (qtdPdStr == null && master != null && master.getQuantidadeLiquida() != null && !master.getQuantidadeLiquida().trim().isEmpty() && !"1 UN".equalsIgnoreCase(master.getQuantidadeLiquida().trim())) {
+                qtdPdStr = master.getQuantidadeLiquida();
+            }
+
+            if (qtdPdStr == null && master != null) {
+                qtdPdStr = master.getDescricaoArtigo();
+            }
+
+            ParsedQty pdQty = parseQtyString(qtdPdStr, isFralda);
+
+            // 2. Obter Q_conc (concorrente ou recolhido pelo shopper)
+            String qtdConcStr = recolha != null && recolha.getConteudoLiquido() != null && !recolha.getConteudoLiquido().trim().isEmpty()
+                    ? recolha.getConteudoLiquido()
+                    : (item != null && item.getConteudoLiquido() != null && !item.getConteudoLiquido().trim().isEmpty()
+                        ? item.getConteudoLiquido()
+                        : (item != null && item.getQuantidadeLiquida() != null ? item.getQuantidadeLiquida() : null));
+
+            if ((qtdConcStr == null || qtdConcStr.trim().isEmpty() || "1 UN".equalsIgnoreCase(qtdConcStr.trim())) && concDesc != null) {
+                qtdConcStr = concDesc;
+            }
+
+            ParsedQty concQty = parseQtyString(qtdConcStr, isFralda);
+
+            if (pdQty != null && concQty != null && concQty.value > 0 && pdQty.value > 0) {
+                // Compatibilidade de grandezas:
+                // Mesma unidade física ("ML" e "ML", "G" e "G", ou "UN" e "UN")
+                // OU uma delas é PURE_NUM vinda de campo numérico
+                boolean compatible = pdQty.unit.equals(concQty.unit) || pdQty.unit.equals("PURE_NUM") || concQty.unit.equals("PURE_NUM");
+                if (!compatible) {
+                    // Grandezas incompatíveis (ex: UN vs ML em Tantum Verde / Parafarmácia) -> Não converter
+                    return price;
+                }
+
+                double vPd = pdQty.value;
+                double vConc = concQty.value;
+
+                // Se valores forem equivalentes, manter preço original
+                if (Math.abs(vPd - vConc) < 0.0001) {
+                    return price;
+                }
+
+                // Ajuste se uma grandeza estiver em unidade maior (ex: 0.33 L vs 330 ML)
+                if (vPd <= 10.0 && vConc > 20.0 && !pdQty.unit.equals("UN")) {
+                    vPd *= 1000.0;
+                } else if (vConc <= 10.0 && vPd > 20.0 && !concQty.unit.equals("UN")) {
+                    vConc *= 1000.0;
+                }
+
+                double ratio = vPd / vConc;
+                // Proteção contra desproporções absurdas (> 100x ou < 0.01x)
+                if (ratio > 100.0 || ratio < 0.01) {
+                    return price;
+                }
+
+                double conv = price.doubleValue() * ratio;
+                return BigDecimal.valueOf(conv).setScale(2, java.math.RoundingMode.HALF_UP);
+            }
+        } catch (Exception e) {
+            // Em caso de qualquer erro de parsing, manter de forma segura o preço original levantado
+        }
+        return price;
     }
 }

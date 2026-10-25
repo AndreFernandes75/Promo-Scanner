@@ -25,55 +25,96 @@ def parse_args():
     parser.add_argument("--db-pass", type=str, default="postgres", help="Database Password")
     return parser.parse_args()
 
-def parse_quantity(raw):
+def parse_quantity(raw, is_fralda_context=False):
     if not raw:
         return None, None
     s = str(raw).strip().upper().replace(',', '.')
+    s = re.sub(r'\d+(?:\.\d+)?\s*%', ' ', s)
+
     try:
-        if 'X' in s:
-            parts = s.split('X')
-            if len(parts) == 2:
-                count = float(parts[0].strip())
-                rest = parts[1].strip()
-                m = re.search(r'([0-9.]+)\s*([A-Z]*)', rest)
-                if m:
-                    val = float(m.group(1))
-                    unit = m.group(2)
-                    return normalize_unit(count * val, unit)
-        m = re.search(r'([0-9.]+)\s*([A-Z]*)', s)
+        if is_fralda_context or 'FRALDA' in s or 'RESGUARDO' in s or 'CUIDA BEB' in s:
+            m_un = re.search(r'\b(\d+)\s*(?:UN|UD|UNID|UNIDADES)\b', s)
+            if m_un:
+                return float(m_un.group(1)), 'UN'
+
+        m_pack = re.search(r'\b(\d+(?:\.\d+)?)\s*[X*]\s*(\d+(?:\.\d+)?)\s*([A-Za-z]+)(?:\d{6,})?\b', s)
+        if m_pack:
+            count = float(m_pack.group(1))
+            val = float(m_pack.group(2))
+            unit = m_pack.group(3).strip()
+            norm_v, norm_u = normalize_unit(count * val, unit)
+            if norm_u is not None:
+                return norm_v, norm_u
+
+        m = re.search(r'\b(\d+(?:\.\d+)?)\s*([A-Za-z]+)(?:\d{6,})?\b', s)
         if m:
             val = float(m.group(1))
-            unit = m.group(2)
-            return normalize_unit(val, unit)
+            unit = m.group(2).strip()
+            norm_v, norm_u = normalize_unit(val, unit)
+            if norm_u is not None:
+                return norm_v, norm_u
+
+        if re.match(r'^\d+(?:\.\d+)?$', s):
+            return float(s), 'PURE_NUM'
     except Exception:
         pass
     return None, None
 
 def normalize_unit(val, unit_str):
-    unit = (unit_str or "").strip()
-    if unit in ['KG', 'KILOS', 'KILO']:
+    unit = (unit_str or "").strip().upper()
+    if unit in ['KG', 'KILOS', 'KILO', 'KGS']:
         return val * 1000.0, 'G'
-    elif unit in ['G', 'GR', 'GRAMAS'] or 'CPG' in unit:
+    elif unit in ['G', 'GR', 'GRAMAS', 'GRS', 'GRAMA']:
         return val, 'G'
-    elif unit in ['L', 'LT', 'LITRO', 'LITROS']:
+    elif unit in ['L', 'LT', 'LITRO', 'LITROS', 'LTS']:
         return val * 1000.0, 'ML'
     elif unit in ['ML', 'CL', 'DL']:
         if unit == 'CL': return val * 10.0, 'ML'
         if unit == 'DL': return val * 100.0, 'ML'
         return val, 'ML'
-    else:
+    elif unit in ['UN', 'UNID', 'UNIDADE', 'UNIDADES', 'UD', 'ROLO', 'ROLOS', 'DOSES', 'DOSE', 'D', 'LAV', 'LAVAGENS', 'COMP', 'COMPRIMIDOS', 'CAPS', 'CAPSULAS', 'SAQ', 'SAQUETAS'] or 'CPG' in unit or 'CPP' in unit:
         return val, 'UN'
+    else:
+        return None, None
 
-def calculate_converted_price(price, qtd_pd_str, qtd_conc_str):
+def calculate_converted_price(price, qtd_pd_str, qtd_conc_str, desc_artigo=None, desc_conc=None):
     if price is None or price <= 0:
         return price
-    pd_v, pd_u = parse_quantity(qtd_pd_str)
-    conc_v, conc_u = parse_quantity(qtd_conc_str)
     
-    if pd_v and conc_v and pd_u == conc_u and conc_v > 0:
+    if not desc_conc or not str(desc_conc).strip() or str(desc_conc).strip().lower() == str(desc_artigo or '').strip().lower():
+        return price
+
+    is_fralda = False
+    if desc_artigo:
+        upper = str(desc_artigo).upper()
+        is_fralda = 'FRALDA' in upper or 'CUIDA BEB' in upper or 'RESGUARDO' in upper
+
+    pd_v, pd_u = parse_quantity(qtd_pd_str, is_fralda)
+    if not pd_v and desc_artigo:
+        pd_v, pd_u = parse_quantity(desc_artigo, is_fralda)
+
+    conc_v, conc_u = parse_quantity(qtd_conc_str, is_fralda)
+    if not conc_v and desc_conc:
+        conc_v, conc_u = parse_quantity(desc_conc, is_fralda)
+    
+    if pd_v and conc_v and pd_v > 0 and conc_v > 0:
+        compatible = (pd_u == conc_u) or (pd_u == 'PURE_NUM') or (conc_u == 'PURE_NUM')
+        if not compatible:
+            return price
+
         if abs(pd_v - conc_v) < 1e-6:
             return price
-        return price * (pd_v / conc_v)
+
+        if pd_v <= 10.0 and conc_v > 20.0 and pd_u != 'UN':
+            pd_v *= 1000.0
+        elif conc_v <= 10.0 and pd_v > 20.0 and conc_u != 'UN':
+            conc_v *= 1000.0
+
+        ratio = pd_v / conc_v
+        if ratio > 100.0 or ratio < 0.01:
+            return price
+
+        return price * ratio
     return price
 
 def parse_semana_to_int(semana_str):
@@ -181,8 +222,11 @@ def generate_report(db_conn, semana, output_dir):
         qtd_pd = str(row[26] or '')
         qtd_conc = str(row[27] or '')
         
-        pvp_conc_conv_promo = calculate_converted_price(pvp_conc_promo, qtd_pd, qtd_conc)
-        pvp_conc_conv_prateleira = calculate_converted_price(pvp_conc_prateleira, qtd_pd, qtd_conc)
+        desc_artigo = str(row[4] or '')
+        desc_conc = str(row[12] or '')
+
+        pvp_conc_conv_promo = calculate_converted_price(pvp_conc_promo, qtd_pd, qtd_conc, desc_artigo, desc_conc)
+        pvp_conc_conv_prateleira = calculate_converted_price(pvp_conc_prateleira, qtd_pd, qtd_conc, desc_artigo, desc_conc)
         
         # Populate row cells
         if semana_int: ws1.cell(r_idx, 2, semana_int)
