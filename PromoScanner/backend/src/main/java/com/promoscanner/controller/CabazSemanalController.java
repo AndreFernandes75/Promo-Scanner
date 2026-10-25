@@ -53,9 +53,12 @@ public class CabazSemanalController {
 
     @GetMapping("/offline-dictionary")
     public ResponseEntity<List<Map<String, Object>>> getOfflineDictionary() {
-        String sql = "SELECT e.ean, e.codigo_artigo, MAX(c.descricao_artigo_concorrente) as nome, MAX(c.quantidade_liquida) as conteudo " +
+        String sql = "SELECT e.ean, e.codigo_artigo, " +
+                     "       COALESCE(MAX(c.descricao_artigo_concorrente), MAX(cs.descricao_artigo)) as nome, " +
+                     "       COALESCE(MAX(c.quantidade_liquida), MAX(cs.quantidade_liquida)) as conteudo " +
                      "FROM artigos_ean e " +
                      "LEFT JOIN artigos_concorrencia c ON e.codigo_artigo = c.codigo_artigo AND LOWER(TRIM(e.insignia)) = LOWER(TRIM(c.insignia)) " +
+                     "LEFT JOIN cabaz_semanal cs ON e.codigo_artigo = cs.codigo_artigo " +
                      "WHERE e.ean IS NOT NULL AND TRIM(e.ean) != '' " +
                      "GROUP BY e.ean, e.codigo_artigo";
         List<Map<String, Object>> dictionary = jdbcTemplate.queryForList(sql);
