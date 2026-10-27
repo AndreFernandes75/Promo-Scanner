@@ -750,12 +750,22 @@ public class CabazSemanalController {
 
             // 2. Multipack pattern: NxM Unit, e.g. 6X33CL, 4X20UN, 12X1L
             java.util.regex.Matcher mPack = java.util.regex.Pattern.compile("\\b(\\d+(?:\\.\\d+)?)\\s*[X*]\\s*(\\d+(?:\\.\\d+)?)\\s*([A-Za-z]+)(?:\\d{6,})?\\b").matcher(s);
-            if (mPack.find()) {
+            while (mPack.find()) {
+                String unit = mPack.group(3).trim();
+                if (unit.equalsIgnoreCase("CM") || unit.equalsIgnoreCase("MM") || unit.equalsIgnoreCase("M")) {
+                    continue; // Skip physical dimensions (e.g. 45*60CM)
+                }
                 double count = Double.parseDouble(mPack.group(1));
                 double val = Double.parseDouble(mPack.group(2));
-                String unit = mPack.group(3).trim();
                 ParsedQty norm = normalizeQtyUnit(count * val, unit);
                 if (norm != null) return norm;
+            }
+
+            // Standalone unit e.g. "AUCHAN KG" or "AUCHAN LT" without explicit number
+            if (s.matches(".*\\b(KG|KGS|KILO|KILOS)\\b.*") && !s.matches(".*\\d+\\s*(KG|KGS|KILO|KILOS)\\b.*")) {
+                return new ParsedQty(1000.0, "G");
+            } else if (s.matches(".*\\b(L|LT|LTR|LITRO|LITROS)\\b.*") && !s.matches(".*\\d+\\s*(L|LT|LTR|LITRO|LITROS)\\b.*")) {
+                return new ParsedQty(1000.0, "ML");
             }
 
             // 3. Standard quantity with unit: number immediately before a valid unit of measure
@@ -837,13 +847,20 @@ public class CabazSemanalController {
                 isFralda = fullDesc.toUpperCase().contains("FRALDA") || fullDesc.toUpperCase().contains("CUIDA BEB") || fullDesc.toUpperCase().contains("RESGUARDO");
             }
 
-            // 1. Obter Q_pd (referência Pingo Doce)
+            // 1. Obter Q_pd (referência Pingo Doce) ou Fator de Conversão direto se existir
             String qtdPdStr = null;
             if (item != null && item.getInsignia() != null && master != null && master.getCodigoArtigo() != null) {
                 try {
-                    Optional<ArtigoConcorrencia> acOpt = artigoConcorrenciaRepository.findByInsigniaAndCodigoArtigo(item.getInsignia().trim().toUpperCase(), master.getCodigoArtigo().trim());
-                    if (acOpt.isPresent() && acOpt.get().getQuantidadeLiquidaPd() != null && !acOpt.get().getQuantidadeLiquidaPd().trim().isEmpty()) {
-                        qtdPdStr = acOpt.get().getQuantidadeLiquidaPd();
+                    Optional<ArtigoConcorrencia> acOpt = artigoConcorrenciaRepository.findByInsigniaIgnoreCaseAndCodigoArtigo(
+                            item.getInsignia().trim(), master.getCodigoArtigo().trim());
+                    if (acOpt.isPresent()) {
+                        ArtigoConcorrencia ac = acOpt.get();
+                        if (ac.getFatorConversao() != null && ac.getFatorConversao().compareTo(BigDecimal.ZERO) > 0) {
+                            return price.multiply(ac.getFatorConversao()).setScale(2, java.math.RoundingMode.HALF_UP);
+                        }
+                        if (ac.getQuantidadeLiquidaPd() != null && !ac.getQuantidadeLiquidaPd().trim().isEmpty()) {
+                            qtdPdStr = ac.getQuantidadeLiquidaPd();
+                        }
                     }
                 } catch (Exception ignored) {}
             }

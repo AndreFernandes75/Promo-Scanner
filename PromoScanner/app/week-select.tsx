@@ -35,10 +35,10 @@ export default function WeekSelectScreen() {
         const data = await res.json();
         setWeeks(data);
       } else {
-        setWeeks(['2026-W25', '2026-W26']);
+        setWeeks(['202644', '202643', '202642']);
       }
     } catch {
-      setWeeks(['2026-W25', '2026-W26']);
+      setWeeks(['202644', '202643', '202642']);
     } finally {
       setLoading(false);
     }

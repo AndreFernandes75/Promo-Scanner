@@ -932,7 +932,12 @@ export default function NewProduct() {
             style={GLOBAL_STYLES.textInputForm}
             onFocus={() => form.focusAndScroll(form.observacoesRef)}
             returnKeyType="done"
-            onSubmitEditing={() => handleSubmit(false)}
+            blurOnSubmit={true}
+            onSubmitEditing={() => {
+              Keyboard.dismiss();
+              form.observacoesRef.current?.blur();
+              handleSubmit(false);
+            }}
           />
         </View>
         {!isReadOnly && (

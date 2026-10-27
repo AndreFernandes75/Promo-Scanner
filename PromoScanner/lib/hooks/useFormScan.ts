@@ -9,7 +9,7 @@ import {
   Keyboard,
   findNodeHandle,
 } from "react-native";
-export type ActivePriceField = "prateleira" | "promocao" | "conteudoLiquido" | null;
+export type ActivePriceField = "prateleira" | "promocao" | "conteudoLiquido" | "ean" | null;
 
 export function useFormScan() {
   const scrollRef = useRef<ScrollView>(null);
@@ -97,8 +97,8 @@ export function useFormScan() {
   ) => {
     if (!activePriceField) return;
 
-    let setValue;
-    let current;
+    let setValue: React.Dispatch<React.SetStateAction<string>>;
+    let current = "";
 
     if (activePriceField === "prateleira") {
       setValue = setPrecoPrateleira;
@@ -106,9 +106,14 @@ export function useFormScan() {
     } else if (activePriceField === "promocao") {
       setValue = setPrecoPromocao;
       current = precoPromocao;
-    } else {
+    } else if (activePriceField === "conteudoLiquido") {
       setValue = setConteudoLiquido;
       current = conteudoLiquido;
+    } else if (activePriceField === "ean") {
+      setValue = setcodigoEan;
+      current = codigoEan;
+    } else {
+      return;
     }
 
     if (key === "enter") {
@@ -137,6 +142,11 @@ export function useFormScan() {
         return;
       }
 
+      if (activePriceField === "ean") {
+        setActivePriceField(null);
+        return;
+      }
+
       setActivePriceField(null);
       return;
     }
@@ -146,15 +156,22 @@ export function useFormScan() {
       return;
     }
 
-    const isPriceField =
-      activePriceField === "prateleira" || activePriceField === "promocao";
-
     if (key === "⌫") {
       setValue((v) => v.slice(0, -1));
       return;
     }
 
-    if (isPriceField) {
+    if (activePriceField === "ean") {
+      if (/^\d$/.test(key)) {
+        setValue((v) => v + key);
+      }
+      return;
+    }
+
+    const isPriceOrWeightField =
+      activePriceField === "prateleira" || activePriceField === "promocao" || activePriceField === "conteudoLiquido";
+
+    if (isPriceOrWeightField) {
       if (/^\d$/.test(key)) {
         setValue((v) => v + key);
       }

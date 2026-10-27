@@ -1025,7 +1025,7 @@ export default function FormScan() {
               <View style={{ width: "100%" }}>
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
                   <Text style={{ fontSize: 11, fontWeight: "600", color: COLORS.gray }}>OBSERVAÇÕES</Text>
-                  <TouchableOpacity onPress={() => { form.setObservacoes(""); setShowObsInput(false); }}>
+                  <TouchableOpacity onPress={() => { form.setObservacoes(""); setShowObsInput(false); Keyboard.dismiss(); }}>
                     <Text style={{ fontSize: 11, color: "red", fontWeight: "600" }}>Limpar</Text>
                   </TouchableOpacity>
                 </View>
@@ -1039,6 +1039,11 @@ export default function FormScan() {
                     placeholderTextColor={COLORS.gray}
                     style={[GLOBAL_STYLES.textInputForm, { fontSize: 14 }]}
                     returnKeyType="done"
+                    blurOnSubmit={true}
+                    onSubmitEditing={() => {
+                      Keyboard.dismiss();
+                      form.observacoesRef.current?.blur();
+                    }}
                   />
                 </View>
               </View>
@@ -1048,18 +1053,24 @@ export default function FormScan() {
 
         {/* EAN Code Row */}
         <View style={{ flexDirection: "row", width: "100%", marginTop: 15, alignItems: "center", justifyContent: "space-between" }}>
-          <View style={[GLOBAL_STYLES.backgroundFormTextInput, { width: "80%", height: 45 }]}>
+          <TouchableOpacity
+            style={[GLOBAL_STYLES.backgroundFormTextInput, { width: "80%", height: 45, justifyContent: "center" }]}
+            onPress={() => {
+              Keyboard.dismiss();
+              form.setActivePriceField("ean");
+            }}
+            activeOpacity={0.7}
+          >
             <TextInput
               value={form.codigoEan}
-              editable={true}
-              onChangeText={form.setcodigoEan}
+              editable={false}
+              pointerEvents="none"
+              showSoftInputOnFocus={false}
               placeholder="Digite o código EAN"
               placeholderTextColor={COLORS.gray}
               style={[GLOBAL_STYLES.textInputForm, { width: "100%" }]}
-              keyboardType="numeric"
-              returnKeyType="done"
             />
-          </View>
+          </TouchableOpacity>
           {isAutoLookupLoading && (
             <View style={{ justifyContent: "center", alignItems: "center", marginLeft: 4 }}>
                <ActivityIndicator size="small" color={COLORS.primary} />
@@ -1153,6 +1164,7 @@ export default function FormScan() {
           {/* 3. Peso Variável */}
           <TouchableOpacity
             onPress={() => {
+              Keyboard.dismiss();
               const val = !pesoVariavel;
               setPesoVariavel(val);
               if (val) {
@@ -1168,6 +1180,7 @@ export default function FormScan() {
             <Checkbox
               value={pesoVariavel}
               onValueChange={(val) => {
+                Keyboard.dismiss();
                 setPesoVariavel(val);
                 if (val) {
                   form.setConteudoLiquido("");
@@ -1324,41 +1337,31 @@ export default function FormScan() {
           </View>
         </View>
 
-        {/* Custom Weight for Variable Weight */}
-        {pesoVariavel && (
-          <View style={{ marginTop: 15 }}>
-            <Text style={{ color: COLORS.black, fontSize: 12, fontWeight: "600", marginBottom: 5 }}>
-              CONTEÚDO LÍQUIDO
-            </Text>
-            <TouchableOpacity
-              onPress={() => {
-                form.setActivePriceField("conteudoLiquido");
-              }}
-            >
-              <View style={[GLOBAL_STYLES.backgroundFormTextInput, { height: 45 }]}>
-                <TextInput
-                  value={form.conteudoLiquido}
-                  placeholder="Insira o peso líquido"
-                  editable={false}
-                  pointerEvents="none"
-                  style={GLOBAL_STYLES.textInputForm}
-                />
-              </View>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {/* Read-Only Liquid Weight if not Variable Weight */}
-        {!pesoVariavel && product?.quantidadeLiquida && (
-          <View style={{ marginTop: 10, flexDirection: "row", alignItems: "center" }}>
-            <Text style={{ fontSize: 12, color: COLORS.gray, fontWeight: "600" }}>
-              Conteúdo Líquido:
-            </Text>
-            <Text style={{ fontSize: 12, color: COLORS.black, fontWeight: "bold", marginLeft: 5 }}>
-              {product.quantidadeLiquida}
-            </Text>
-          </View>
-        )}
+        {/* Custom Weight / Conteúdo Líquido */}
+        <View style={{ marginTop: 15 }}>
+          <Text style={{ color: COLORS.black, fontSize: 12, fontWeight: "600", marginBottom: 5 }}>
+            {pesoVariavel ? "PESO LÍQUIDO (PESO VARIÁVEL)" : "CONTEÚDO LÍQUIDO / PESO"}
+          </Text>
+          <TouchableOpacity
+            onPress={() => {
+              Keyboard.dismiss();
+              form.setActivePriceField("conteudoLiquido");
+            }}
+            activeOpacity={0.7}
+          >
+            <View style={[GLOBAL_STYLES.backgroundFormTextInput, { height: 45, justifyContent: "center" }]}>
+              <TextInput
+                value={form.conteudoLiquido || (!pesoVariavel && product?.quantidadeLiquida ? String(product.quantidadeLiquida) : "")}
+                placeholder="Insira o peso / conteúdo líquido"
+                placeholderTextColor={COLORS.gray}
+                editable={false}
+                pointerEvents="none"
+                showSoftInputOnFocus={false}
+                style={GLOBAL_STYLES.textInputForm}
+              />
+            </View>
+          </TouchableOpacity>
+        </View>
 
         {/* Floating Dropdown Overlays */}
         {tipoMarcaDropdownOpen && (
@@ -1548,6 +1551,11 @@ export default function FormScan() {
               handleSubmit();
               return;
             }
+
+            if (form.activePriceField === "ean") {
+              form.setActivePriceField(null);
+              return;
+            }
           } else {
             // Auto-check the Promotion checkbox if typing a value in promo price input
             if (form.activePriceField === "promocao") {
@@ -1572,7 +1580,9 @@ export default function FormScan() {
             : form.activePriceField === "promocao"
             ? "PREÇO PROMOÇÃO"
             : form.activePriceField === "conteudoLiquido"
-            ? "CONTEÚDO LÍQUIDO"
+            ? (pesoVariavel ? "PESO LÍQUIDO (PESO VARIÁVEL)" : "CONTEÚDO LÍQUIDO / PESO")
+            : form.activePriceField === "ean"
+            ? "CÓDIGO EAN"
             : ""
         }
         value={
@@ -1582,6 +1592,8 @@ export default function FormScan() {
             ? form.precoPromocao
             : form.activePriceField === "conteudoLiquido"
             ? form.conteudoLiquido
+            : form.activePriceField === "ean"
+            ? form.codigoEan
             : ""
         }
       />

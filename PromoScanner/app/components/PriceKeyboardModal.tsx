@@ -52,7 +52,12 @@ export default function PriceKeyboardModal({
   ];
 
   const formatDisplayValue = (val: string) => {
-    if (!val) return "0.00";
+    if (!val) {
+      const upperTitle = (title || "").toUpperCase();
+      if (upperTitle.includes("EAN")) return "---";
+      if (upperTitle.includes("PESO") || upperTitle.includes("CONTEÚDO") || upperTitle.includes("CONTEUDO")) return "0.00";
+      return "0.00";
+    }
     return val;
   };
 
