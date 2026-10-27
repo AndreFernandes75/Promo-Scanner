@@ -2,7 +2,7 @@
   "expo": {
     "name": "Promo Scanner",
     "slug": "PromoScanner",
-    "owner": "levelsource-lda",
+    "owner": "oneperspectiveoflife",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -59,7 +59,7 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "711ed856-780d-43b9-96d1-add1beddc135"
+        "projectId": "822b626a-6e74-4aa2-b800-ab6fa196ab26"
       }
     }
   }
