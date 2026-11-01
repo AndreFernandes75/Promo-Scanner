@@ -22,6 +22,7 @@ import {
 import { router } from "expo-router";
 import { apiFetch } from "@/lib/services/api";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { logGpsAction, syncGpsLogs } from "@/lib/services/gpsService";
 
 import {
   getSelectedWeek,
@@ -426,8 +427,10 @@ export default function ListOfProducts() {
           onPress: async () => {
             setIsContextUpdating(true);
             try {
+              await logGpsAction("SUBMETER");
               const res = await syncStorePendingCollections(week, insignia, loja, (basketId ?? null) as any);
               if (res.success) {
+                await syncGpsLogs();
                 const username = (await AsyncStorage.getItem("logged_in_username")) || "default";
                 const storeKey = `${week}|${insignia}|${loja}|${basketId || ""}`;
                 await addHiddenSubmittedStore(username, week, storeKey);

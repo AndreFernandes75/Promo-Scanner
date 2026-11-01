@@ -5,6 +5,7 @@ import {
   getSelectedWeek,
   getSelectedInsignia,
   getSelectedLoja,
+  getHiddenSubmittedStores,
 } from "./selectionService";
 
 const PENDING_SYNC_KEY = "pending_sync_collections";

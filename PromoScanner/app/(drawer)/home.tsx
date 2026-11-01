@@ -480,7 +480,7 @@ export default function Home() {
     }
 
     try {
-      await logGpsAction("MANUAL_SYNC");
+      await logGpsAction("DESCARREGAR");
       await syncGpsLogs();
       const res = await syncPendingCollections();
       const resLivre = await syncPendingShoppingLivre();
@@ -548,8 +548,10 @@ export default function Home() {
           style: "default",
           onPress: async () => {
             try {
+              await logGpsAction("SUBMETER");
               const res = await syncStorePendingCollections(item.semana, item.insignia, item.loja, (item.numeroCabaz ?? null) as any);
               if (res.success) {
+                await syncGpsLogs();
                 const username = (await AsyncStorage.getItem("logged_in_username")) || "default";
                 const weekStr = item.semana;
                 const storeKey = buildStoreKey(item);

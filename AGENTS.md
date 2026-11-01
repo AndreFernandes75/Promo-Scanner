@@ -1,0 +1,167 @@
+# AGENTS.md — Promo-Scanner
+
+> Regras obrigatórias para qualquer agente de IA (Claude Code, Codex, Cursor, Copilot, etc.) que trabalhe neste repositório.
+> **Prioridade máxima:** nunca perder contexto, nunca partir o que já funciona, nunca perder código já desenvolvido. Nada é integrado sem ser testado.
+
+---
+
+## 1. Estrutura do repositório (fonte de verdade)
+
+```
+C:\Users\gonca\Desktop\site\Promo-Scanner\     ← raiz do Git (.git vive aqui)
+├── AGENTS.md                                    ← este ficheiro
+└── PromoScanner\                                ← PASTA ATIVA DA APLICAÇÃO (todo o código em desenvolvimento)
+    ├── app\                                     ← Frontend Expo / React Native (ecrãs / rotas)
+    ├── lib\                                     ← Lógica partilhada (API, auth, offline, storage)
+    ├── components\                              ← Componentes UI reutilizáveis
+    ├── backend\                                 ← Backend Spring Boot
+    ├── app.json                                 ← Configuração da app Expo
+    └── eas.json                                 ← Perfis de build EAS
+```
+
+### Regras de estrutura
+- **Todo o desenvolvimento acontece dentro de `PromoScanner/`.** Não criar código de aplicação fora desta pasta.
+- **Não mover, renomear nem apagar** pastas de topo (`app/`, `lib/`, `components/`, `backend/`) nem `app.json` / `eas.json` sem pedido explícito do utilizador.
+- Não criar estruturas paralelas (ex.: um segundo `src/`, um segundo backend, cópias "v2" de ficheiros). Evoluir o que existe.
+- Comandos de frontend correm a partir de `PromoScanner/`; comandos de backend a partir de `PromoScanner/backend/`. Comandos Git correm a partir da raiz.
+- Ambiente do utilizador: **Windows**. Usar sintaxe compatível (PowerShell) quando se sugerirem comandos.
+
+---
+
+## 2. Git — regras de segurança
+
+| Item | Valor |
+|---|---|
+| Branch principal | `main` |
+| Remote `origin` | `https://github.com/Gonca23-93/PD.git` |
+| Remote `andre` | `https://github.com/AndreFernandes75/Promo-Scanner.git` |
+
+### Obrigatório
+1. **Antes de qualquer alteração:** `git status` e `git log --oneline -5` para perceber o estado atual. Se houver alterações por comitar que não são tuas, **não as descartes** — pergunta primeiro.
+2. **Trabalho novo em branch própria:** `git checkout -b feat/<nome-curto>` (ou `fix/...`). Só se faz merge para `main` depois de todos os testes da secção 4 passarem.
+3. **Commits pequenos e descritivos**, um por alteração lógica, em português, com prefixo:
+   `feat:`, `fix:`, `refactor:`, `test:`, `chore:`, `docs:`.
+4. **Push só com autorização explícita do utilizador**, indicando sempre para que remote (`origin` ou `andre`). Nunca assumir.
+
+### Proibido sem autorização explícita
+- `git push --force` / `--force-with-lease`
+- `git reset --hard`, `git clean -fd`, `git checkout -- .`, `git restore .`
+- `git rebase` em `main`
+- Apagar branches, reescrever histórico, alterar remotes
+- Fazer commit de segredos (`.env`, chaves, `google-services.json` com credenciais, keystores)
+
+> Em caso de dúvida: **criar um commit ou um `git stash` de segurança antes de mexer**, nunca destruir.
+
+---
+
+## 3. Preservação de contexto (nunca perder o fio)
+
+### No início de cada sessão
+1. Ler este `AGENTS.md` por inteiro.
+2. Ler a secção **6. Estado atual** abaixo.
+3. Correr `git status`, `git log --oneline -10` e `git diff --stat` para ver o que mudou.
+4. Antes de alterar um ficheiro, **lê-lo por inteiro** — não editar com base em suposições ou memória de sessões anteriores.
+
+### Durante o trabalho
+- Fazer alterações **mínimas e cirúrgicas**. Não reescrever ficheiros inteiros quando basta editar uma parte.
+- **Não remover código existente** (funções, ecrãs, endpoints, handlers) a não ser que o pedido o exija explicitamente. Se algo parecer não usado, perguntar.
+- Não "limpar", reformatar ou refatorar código fora do âmbito do pedido.
+- Não alterar dependências (`package.json`, `pom.xml` / `build.gradle`) sem necessidade clara; se alterar, justificar no commit.
+
+### No fim de cada sessão
+- Atualizar a secção **6. Estado atual** com: o que foi feito, o que ficou pendente, e qualquer decisão tomada.
+- Deixar o repositório num estado que compila e passa os testes. Se não for possível, documentar exatamente o que está partido e porquê.
+
+---
+
+## 4. Testes — obrigatórios antes de integrar qualquer alteração
+
+**Nenhuma feature é dada como concluída, comitada em `main` ou enviada (push) sem passar todos os passos aplicáveis.**
+
+### 4.1 Frontend (`PromoScanner/`)
+```powershell
+cd PromoScanner
+npm install                 # se package.json mudou
+npx tsc --noEmit            # verificação de tipos (se o projeto usar TypeScript)
+npx expo lint               # lint
+npm test                    # testes unitários (se existir script "test")
+npx expo-doctor             # compatibilidade de dependências Expo
+```
+- Se não existir script de testes, **criar testes** para a lógica nova em `lib/` (ex.: Jest + `jest-expo`) antes de integrar.
+- Testar manualmente a app (`npx expo start`) nos fluxos afetados, num dispositivo/emulador.
+
+### 4.2 Backend (`PromoScanner/backend/`)
+Verificar qual o wrapper existente (`mvnw` ou `gradlew`) e usar esse:
+```powershell
+cd PromoScanner\backend
+.\mvnw.cmd clean verify     # Maven
+# ou
+.\gradlew.bat clean build   # Gradle
+```
+- Toda a lógica nova (endpoints, serviços, segurança/JWT) precisa de teste unitário ou de integração.
+- Confirmar que a aplicação arranca sem erros.
+
+### 4.3 Integração frontend ↔ backend
+- Se um endpoint, DTO ou contrato de autenticação mudar, **atualizar os dois lados no mesmo conjunto de alterações** e testar o fluxo completo (login → operação → resposta).
+- Nunca alterar um contrato de API de forma que parta versões da app já instaladas sem o utilizador o aprovar.
+
+### 4.4 Testes de regressão das features protegidas (secção 5)
+Depois de qualquer alteração, confirmar que **todas** as features da secção 5 continuam a funcionar.
+
+### 4.5 Builds EAS
+- Não alterar `app.json` / `eas.json` (versão, `runtimeVersion`, package/bundle id, perfis) sem pedido explícito.
+- Antes de uma build: todos os testes acima a passar.
+
+---
+
+## 5. Features protegidas (não podem regredir)
+
+Estas funcionalidades estão implementadas e validadas. Qualquer alteração que lhes toque exige teste explícito de cada ponto:
+
+| # | Feature | Verificação mínima |
+|---|---|---|
+| 1 | **Bloqueio do leitor de código durante a introdução de preços** | Com o formulário de preço aberto, o scanner não lê nem dispara nova leitura; ao fechar/guardar, volta a ler normalmente. |
+| 2 | **Token JWT com validade de 30 dias** | Token emitido pelo backend tem expiração de 30 dias; a app guarda-o de forma persistente e reutiliza-o entre aberturas. |
+| 3 | **Retry e re-autenticação offline** | Sem rede, os envios ficam em fila e não se perdem; ao recuperar rede são reenviados; se o token expirou, a app re-autentica e repete o pedido sem perda de dados nem duplicados. |
+| 4 | **Alertas de envio** | O utilizador recebe feedback claro de sucesso, falha e envio pendente/em fila. |
+
+> Se uma alteração exigir mudar o comportamento de uma destas features, **parar e pedir confirmação ao utilizador** antes de avançar.
+
+---
+
+## 6. Estado atual
+
+_Atualizar no fim de cada sessão (mais recente em cima)._
+
+### 2026-11-01 (GPS Tracking & Sync)
+- Integrada aquisição de coordenadas GPS dos shoppers nos 3 momentos-chave com suporte offline:
+  1. **Login**: guarda username e regista `LOGIN` com envio imediato se houver rede;
+  2. **Descarregar**: regista `DESCARREGAR` ao selecionar loja e ao sincronizar lista/cabaz;
+  3. **Submeter**: regista `SUBMETER` ao submeter recolhas (tanto na lista de produtos como no progresso na home);
+  4. **Fallback offline resiliente**: fila local em `offline_gps_logs`, timeout de 4s em `getCurrentPositionAsync` com fallback para `getLastKnownPositionAsync` (evita bloqueios na app), sincronização automática assim que houver rede;
+  5. **Backend & Base de Dados**: tabela `shoppers_gps_logs` criada na BD de produção e endpoint `/api/cabaz/gps-logs` ativo e testado no container Docker `spring_pingodoce`.
+- Bateria de testes de verificação executada com sucesso:
+  - `npx tsc --noEmit`: 0 erros.
+  - `npx expo lint`: 0 erros.
+  - Features protegidas da Secção 5 (bloqueio do leitor, JWT 30 dias, retry offline, alertas claros de envio) todas verificadas e intactas.
+- **Pendente:** Autorização do utilizador para fazer `git push` (especificar remote `origin` ou `andre`) e acionar build EAS APK preview.
+
+### 2026-11-01 (Features Protegidas)
+- Aplicadas em `PromoScanner/`: bloqueio do leitor durante preços, JWT de 30 dias, retry/re-autenticação offline, alertas de envio.
+- Comitado na branch `main` (commit `220a3edd`).
+
+---
+
+## 7. Fluxo padrão para qualquer pedido
+
+1. **Perceber** — ler o pedido, este ficheiro e os ficheiros envolvidos.
+2. **Planear** — descrever em poucas linhas o que vai mudar e em que ficheiros. Se for grande ou ambíguo, confirmar com o utilizador.
+3. **Isolar** — branch nova (`feat/...` / `fix/...`).
+4. **Implementar** — alterações mínimas, sem tocar no que não é preciso.
+5. **Testar** — secção 4 completa + regressão da secção 5.
+6. **Comitar** — commits pequenos e descritivos.
+7. **Reportar** — o que mudou, o que foi testado (com resultados), riscos ou pendentes.
+8. **Atualizar** a secção 6.
+9. **Push** — só com autorização explícita e remote indicado.
+
+> **Regra de ouro:** se não foi testado, não está feito. Se há dúvida, pergunta-se antes de alterar.

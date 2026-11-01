@@ -109,7 +109,7 @@ export default function LocationPage() {
 
   const handleLojaSelect = async (loja: string) => {
     setLoading(true);
-    await logGpsAction("START_BASKET");
+    await logGpsAction("DESCARREGAR");
     await saveSelectedLoja(loja);
     
     // Clear from hidden list so it becomes visible on home screen again

@@ -927,4 +927,38 @@ public class CabazSemanalController {
         }
         return price;
     }
+
+    @PostMapping("/gps-logs")
+    public ResponseEntity<Map<String, Object>> syncGpsLogs(@RequestBody List<Map<String, Object>> logs, Principal principal) {
+        String authUsername = (principal != null && principal.getName() != null) ? principal.getName() : null;
+        int count = 0;
+        if (logs != null) {
+            for (Map<String, Object> log : logs) {
+                try {
+                    String username = authUsername;
+                    if (username == null || username.trim().isEmpty() || "desconhecido".equalsIgnoreCase(username)) {
+                        username = (String) log.get("username");
+                    }
+                    if (username == null || username.trim().isEmpty()) {
+                        username = "desconhecido";
+                    }
+                    String actionType = (String) log.get("action_type");
+                    Double lat = ((Number) log.get("latitude")).doubleValue();
+                    Double lng = ((Number) log.get("longitude")).doubleValue();
+                    Double acc = log.get("accuracy") != null ? ((Number) log.get("accuracy")).doubleValue() : null;
+                    String recordedAtStr = (String) log.get("recorded_at");
+                    
+                    String sql = "INSERT INTO shoppers_gps_logs (username, action_type, latitude, longitude, accuracy, recorded_at) VALUES (?, ?, ?, ?, ?, ?::timestamp)";
+                    jdbcTemplate.update(sql, username, actionType, lat, lng, acc, recordedAtStr);
+                    count++;
+                } catch (Exception e) {
+                    System.err.println("Error inserting GPS log: " + e.getMessage());
+                }
+            }
+        }
+        Map<String, Object> response = new HashMap<>();
+        response.put("success", true);
+        response.put("count", count);
+        return ResponseEntity.ok(response);
+    }
 }

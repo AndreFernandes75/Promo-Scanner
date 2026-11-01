@@ -1,15 +1,16 @@
 import "react-native-reanimated";
 import { GLOBAL_STYLES, COLORS, FONT_SIZE } from "../styles/styles";
 import { router } from "expo-router";
-import { Image, TextInput, Text, View, TouchableOpacity, ScrollView, Platform, Dimensions, SafeAreaView } from "react-native";
+import { Image, TextInput, Text, View, TouchableOpacity, ScrollView, Platform, Dimensions, SafeAreaView, Animated, Easing } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRef, useState, useEffect } from "react";
 import { useNavigation } from "expo-router";
 import { NavigationProp } from "@react-navigation/native";
 import { RootStackParamList } from "../types/types";
 import { login } from "@/lib/services/authService";
-import { Animated, Easing } from "react-native";
 import { getToken, saveToken, saveCredentials } from "@/lib/storage/authService";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { logGpsAction } from "@/lib/services/gpsService";
 
 type LoginScreenNavigationProp = NavigationProp<RootStackParamList, "login">;
 
@@ -71,6 +72,12 @@ export default function Login() {
       if (token) {
         await saveToken(token);
         await saveCredentials(username, password);
+        await AsyncStorage.setItem("logged_in_username", username);
+        try {
+          await logGpsAction("LOGIN");
+        } catch (gpsErr) {
+          console.log("GPS login error (ignored):", gpsErr);
+        }
         router.replace("/(drawer)/home");
       } else {
         setError("Credenciais inválidas");
