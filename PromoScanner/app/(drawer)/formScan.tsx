@@ -93,15 +93,13 @@ export default function FormScan() {
 
   const notFoundInputRef = useRef<TextInput>(null);
 
-  const pendingNextEanRef = useRef<string | null>(null);
-
-  const handleContinuousScan = (newEan: string) => {
-    const validCode = cleanAndValidateBarcode(newEan);
-    if (!validCode) return;
-    if (validCode === form.codigoEan || validCode === ean || validCode === pendingNextEanRef.current) return;
-    pendingNextEanRef.current = validCode;
-    form.setActivePriceField(null);
-    handleSubmit();
+  const handleContinuousScan = (_newEan: string) => {
+    const alertMsg = "Por favor conclua e confirme os preços (Enter) antes de ler um novo artigo.";
+    if (Platform.OS === "web") {
+      alert(alertMsg);
+    } else {
+      Alert.alert("Preço Pendente", alertMsg);
+    }
   };
 
   const showPromoField = isChecked || form.activePriceField === "promocao" || (!!form.precoPromocao && form.precoPromocao !== "");
@@ -731,21 +729,15 @@ export default function FormScan() {
       const promoPrice = isPromoActive ? parsedPromoPrice : 0;
 
       if (regPrice <= 0 && promoPrice <= 0) {
-        if (pendingNextEanRef.current) {
-          const nextEan = pendingNextEanRef.current;
-          pendingNextEanRef.current = null;
-          router.replace({
-            pathname: "/formScan",
-            params: { ean: nextEan, fromScan: "true", scanMethod: "hardware" }
-          });
-          return;
-        }
         const errorMsg = "Preço inválido! Insira o preço de prateleira ou o preço de promoção.";
         if (Platform.OS === "web") {
           alert(errorMsg);
         } else {
           Alert.alert("Erro", errorMsg);
         }
+        setTimeout(() => {
+          form.setActivePriceField("prateleira");
+        }, 150);
         return;
       }
 
@@ -816,14 +808,7 @@ export default function FormScan() {
       // Save locally offline
       await saveCollectionLocally(updatedProduct);
 
-      if (pendingNextEanRef.current) {
-        const nextEan = pendingNextEanRef.current;
-        pendingNextEanRef.current = null;
-        router.replace({
-          pathname: "/formScan",
-          params: { ean: nextEan, fromScan: "true", scanMethod: "hardware", returnTo: returnTo }
-        });
-      } else if (fromScan === "true") {
+      if (fromScan === "true") {
         router.replace({
           pathname: "/scanProduct",
           params: { scanMethod: scanMethod || "camera", returnTo: returnTo }

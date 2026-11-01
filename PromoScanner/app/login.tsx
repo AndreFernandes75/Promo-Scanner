@@ -9,7 +9,7 @@ import { NavigationProp } from "@react-navigation/native";
 import { RootStackParamList } from "../types/types";
 import { login } from "@/lib/services/authService";
 import { Animated, Easing } from "react-native";
-import { getToken, saveToken } from "@/lib/storage/authService";
+import { getToken, saveToken, saveCredentials } from "@/lib/storage/authService";
 
 type LoginScreenNavigationProp = NavigationProp<RootStackParamList, "login">;
 
@@ -70,6 +70,7 @@ export default function Login() {
 
       if (token) {
         await saveToken(token);
+        await saveCredentials(username, password);
         router.replace("/(drawer)/home");
       } else {
         setError("Credenciais inválidas");

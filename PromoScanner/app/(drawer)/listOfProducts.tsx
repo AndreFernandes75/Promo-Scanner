@@ -416,12 +416,12 @@ export default function ListOfProducts() {
     }
 
     Alert.alert(
-      "Submeter Recolha",
-      `Artigos recolhidos: ${collectedItems} de ${totalItems}.\nTem a certeza de que deseja submeter esta recolha?`,
+      "Submeter Lista de Recolha",
+      `Levantou ${collectedItems} de ${totalItems} artigos.\n\nTem a certeza de que deseja submeter esta lista de recolha?`,
       [
         { text: "Cancelar", style: "cancel" },
         {
-          text: "Confirmar",
+          text: "Sim, Submeter",
           style: "default",
           onPress: async () => {
             setIsContextUpdating(true);
@@ -433,13 +433,30 @@ export default function ListOfProducts() {
                 await addHiddenSubmittedStore(username, week, storeKey);
                 await deleteStoreProgressAndCache(week, insignia, loja, basketId as any);
 
-                Alert.alert("Sucesso", "Recolha submetida com sucesso!");
-                router.replace("/(drawer)/home");
+                Alert.alert(
+                  "Sucesso",
+                  `Lista enviada com sucesso!\n\nForam submetidos ${res.count ?? collectedItems} artigos com êxito.`,
+                  [
+                    {
+                      text: "OK",
+                      onPress: () => {
+                        router.replace("/(drawer)/home");
+                      },
+                    },
+                  ],
+                  { cancelable: false }
+                );
               } else {
-                Alert.alert("Erro", `Não foi possível submeter: ${res.error || "Erro de rede"}.`);
+                Alert.alert(
+                  "Erro de Envio",
+                  `Não foi possível submeter: ${res.error || "Erro de rede"}.\n\nOs artigos continuam guardados neste telemóvel.`
+                );
               }
             } catch (err: any) {
-              Alert.alert("Erro", err?.message || "Erro ao submeter a recolha.");
+              Alert.alert(
+                "Erro de Envio",
+                `${err?.message || "Erro ao submeter a recolha."}\n\nOs artigos continuam guardados neste telemóvel.`
+              );
             } finally {
               setIsContextUpdating(false);
             }

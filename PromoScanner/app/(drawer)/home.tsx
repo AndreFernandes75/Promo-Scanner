@@ -539,12 +539,12 @@ export default function Home() {
   const handleStoreProgressSubmit = async (item: StoreProgress) => {
     if (isHomeUpdating) return;
     Alert.alert(
-      "Submeter Recolha",
-      `Artigos recolhidos: ${item.recolhidos} de ${item.total}.\nTem a certeza de que deseja submeter esta recolha?`,
+      "Submeter Lista de Recolha",
+      `Levantou ${item.recolhidos} de ${item.total} artigos.\n\nTem a certeza de que deseja submeter esta lista de recolha?`,
       [
         { text: "Cancelar", style: "cancel" },
         {
-          text: "Confirmar",
+          text: "Sim, Submeter",
           style: "default",
           onPress: async () => {
             try {
@@ -581,7 +581,10 @@ export default function Home() {
                   ),
                 );
 
-                Alert.alert("Sucesso", "Recolha submetida com sucesso!");
+                Alert.alert(
+                  "Sucesso",
+                  `Lista enviada com sucesso!\n\nForam submetidos ${res.count ?? item.recolhidos} artigos com êxito.`
+                );
                 if (currentWeekIndex !== -1 && weeks.length > 0) {
                   const weekStr = weeks[currentWeekIndex];
                   const resStats = await apiFetch(
@@ -614,13 +617,16 @@ export default function Home() {
                 }
               } else {
                 Alert.alert(
-                  "Erro",
-                  `Não foi possível submeter a recolha: ${res.error || "Erro de rede"}.`
+                  "Erro de Envio",
+                  `Não foi possível submeter: ${res.error || "Erro de rede"}.\n\nOs artigos continuam guardados neste telemóvel.`
                 );
               }
-            } catch (e) {
+            } catch (e: any) {
               console.error("Submit error:", e);
-              Alert.alert("Erro", "Erro ao submeter a recolha.");
+              Alert.alert(
+                "Erro de Envio",
+                `${e?.message || "Erro ao submeter a recolha."}\n\nOs artigos continuam guardados neste telemóvel.`
+              );
             }
           }
         }
