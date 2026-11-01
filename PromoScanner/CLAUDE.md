@@ -148,6 +148,11 @@ _Atualizar no fim de cada sessão (mais recente em cima)._
   - `npx tsc --noEmit`: 0 erros.
   - `npx expo lint`: 0 erros.
   - Teste ao vivo HTTP 200 OK com confirmação de `INICIO_RECOLHA` e `EM_RECOLHA`.
+- **Git Push**: Efetuado com sucesso para ambos os remotes:
+  - `origin`: branch `main` (commit `752748d6`).
+  - `andre`: branch `feat/gps-tracking` (commit `752748d6`).
+- **EAS Build**: Concluído com sucesso (APK preview build `9071997f-3b5b-4b64-afd5-c9d88cde807e`):
+  - Download: `https://expo.dev/accounts/oneperspectiveoflife/projects/PromoScanner/builds/9071997f-3b5b-4b64-afd5-c9d88cde807e`
 - Features protegidas (bloqueio do leitor, JWT 30 dias, retry offline, alertas de envio) totalmente preservadas.
 
 ### 2026-11-01 (GPS Tracking & Sync)
