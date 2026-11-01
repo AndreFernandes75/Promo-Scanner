@@ -196,6 +196,18 @@ if ($httpCode === 200 && $response) {
             border: 1px solid rgba(25, 135, 84, 0.25);
         }
 
+        .badge-inicio {
+            background-color: rgba(111, 66, 193, 0.12);
+            color: #6f42c1;
+            border: 1px solid rgba(111, 66, 193, 0.25);
+        }
+
+        .badge-em-recolha {
+            background-color: rgba(13, 202, 240, 0.15);
+            color: #087990;
+            border: 1px solid rgba(13, 202, 240, 0.35);
+        }
+
         .badge-other {
             background-color: rgba(108, 117, 125, 0.12);
             color: #6c757d;
@@ -273,6 +285,8 @@ if ($httpCode === 200 && $response) {
                 <span class="filter-pill active" data-action="ALL">Todos</span>
                 <span class="filter-pill" data-action="LOGIN"><i class="fa-solid fa-right-to-bracket text-primary me-1"></i>Login</span>
                 <span class="filter-pill" data-action="DESCARREGAR"><i class="fa-solid fa-cloud-arrow-down text-warning me-1"></i>Descarregar</span>
+                <span class="filter-pill" data-action="INICIO_RECOLHA"><i class="fa-solid fa-play me-1" style="color: #6f42c1;"></i>Início</span>
+                <span class="filter-pill" data-action="EM_RECOLHA"><i class="fa-solid fa-person-walking text-info me-1"></i>Em Recolha</span>
                 <span class="filter-pill" data-action="SUBMETER"><i class="fa-solid fa-circle-check text-success me-1"></i>Submeter</span>
             </div>
 
@@ -326,6 +340,8 @@ if ($httpCode === 200 && $response) {
                             $badgeClass = "badge-other";
                             if (stripos($act, 'LOGIN') !== false) $badgeClass = "badge-login";
                             else if (stripos($act, 'DESCARREGAR') !== false || stripos($act, 'BASKET') !== false) $badgeClass = "badge-descarregar";
+                            else if (stripos($act, 'INICIO') !== false) $badgeClass = "badge-inicio";
+                            else if (stripos($act, 'EM_RECOLHA') !== false) $badgeClass = "badge-em-recolha";
                             else if (stripos($act, 'SUBMETER') !== false) $badgeClass = "badge-submeter";
                             $acc = !empty($log['accuracy']) ? ('±' . round($log['accuracy']) . ' m') : '-';
                         ?>
@@ -373,8 +389,10 @@ if ($httpCode === 200 && $response) {
         var act = (actionType || "").toUpperCase();
         if (act.includes("LOGIN")) color = "blue";
         else if (act.includes("DESCARREGAR") || act.includes("BASKET")) color = "orange";
+        else if (act.includes("INICIO")) color = "violet";
+        else if (act.includes("EM_RECOLHA")) color = "gold";
         else if (act.includes("SUBMETER")) color = "green";
-        else color = "violet";
+        else color = "grey";
 
         return L.icon({
             iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-' + color + '.png',
@@ -390,6 +408,8 @@ if ($httpCode === 200 && $response) {
         var act = (actionType || "").toUpperCase();
         if (act.includes("LOGIN")) return "badge-login";
         if (act.includes("DESCARREGAR") || act.includes("BASKET")) return "badge-descarregar";
+        if (act.includes("INICIO")) return "badge-inicio";
+        if (act.includes("EM_RECOLHA")) return "badge-em-recolha";
         if (act.includes("SUBMETER")) return "badge-submeter";
         return "badge-other";
     }

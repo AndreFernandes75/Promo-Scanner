@@ -17,7 +17,7 @@ import { DrawerActions, useNavigation } from "@react-navigation/native";
 import { router } from "expo-router";
 import * as Location from "expo-location";
 import { apiFetch } from "@/lib/services/api";
-import { logGpsAction } from "@/lib/services/gpsService";
+import { logGpsAction, resetCollectionSessionGps } from "@/lib/services/gpsService";
 
 import { getCachedProducts, cacheProducts, mergePendingWithProducts, saveOfflineDictionary } from "@/lib/storage/offlineService";
 
@@ -110,6 +110,7 @@ export default function LocationPage() {
   const handleLojaSelect = async (loja: string) => {
     setLoading(true);
     await logGpsAction("DESCARREGAR");
+    await resetCollectionSessionGps();
     await saveSelectedLoja(loja);
     
     // Clear from hidden list so it becomes visible on home screen again

@@ -41,6 +41,7 @@ import {
   removePendingCollection,
 } from "@/lib/storage/offlineService";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { recordArticleCollectionGps } from "@/lib/services/gpsService";
 
 export default function NewProduct() {
   const navigation = useNavigation();
@@ -444,6 +445,8 @@ export default function NewProduct() {
           cached.push(newProductWithId);
           await cacheProducts(week, insignia, loja, cached, basketId);
         }
+
+        recordArticleCollectionGps();
 
         if (Platform.OS === "web") {
           alert("Produto adicionado com sucesso!");

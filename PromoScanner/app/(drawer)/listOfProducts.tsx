@@ -22,7 +22,13 @@ import {
 import { router } from "expo-router";
 import { apiFetch } from "@/lib/services/api";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { logGpsAction, syncGpsLogs } from "@/lib/services/gpsService";
+import {
+  logGpsAction,
+  syncGpsLogs,
+  startPeriodicCollectionTracking,
+  stopPeriodicCollectionTracking,
+  resetCollectionSessionGps,
+} from "@/lib/services/gpsService";
 
 import {
   getSelectedWeek,
@@ -113,6 +119,7 @@ export default function ListOfProducts() {
   useFocusEffect(
     useCallback(() => {
       setSearchText("");
+      startPeriodicCollectionTracking(5);
       const fetchProducts = async () => {
         setIsContextUpdating(true);
         try {
@@ -235,6 +242,10 @@ export default function ListOfProducts() {
         }
       };
       fetchProducts();
+
+      return () => {
+        stopPeriodicCollectionTracking();
+      };
     }, []),
   );
 
@@ -254,11 +265,14 @@ export default function ListOfProducts() {
     const completeAction = async () => {
       setLoading(true);
       try {
+        await logGpsAction("SUBMETER");
         await clearShoppingLivreLocally();
         const res = await apiFetch("/api/shopping-livre/completar", {
           method: "POST",
         });
         if (res.ok) {
+          await syncGpsLogs();
+          await resetCollectionSessionGps();
           const data = await res.json();
           const finalCount = data.count || count;
           if (Platform.OS === "web") {
@@ -431,6 +445,7 @@ export default function ListOfProducts() {
               const res = await syncStorePendingCollections(week, insignia, loja, (basketId ?? null) as any);
               if (res.success) {
                 await syncGpsLogs();
+                await resetCollectionSessionGps();
                 const username = (await AsyncStorage.getItem("logged_in_username")) || "default";
                 const storeKey = `${week}|${insignia}|${loja}|${basketId || ""}`;
                 await addHiddenSubmittedStore(username, week, storeKey);

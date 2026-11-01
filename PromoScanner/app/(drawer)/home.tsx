@@ -20,7 +20,7 @@ import {
 import { VictoryBar, VictoryChart, VictoryAxis } from "victory-native";
 import { router } from "expo-router";
 import { apiFetch } from "@/lib/services/api";
-import { syncGpsLogs, logGpsAction } from "@/lib/services/gpsService";
+import { syncGpsLogs, logGpsAction, resetCollectionSessionGps } from "@/lib/services/gpsService";
 
 import { userInfo } from "@/lib/services/userInfoService";
 import {
@@ -552,6 +552,7 @@ export default function Home() {
               const res = await syncStorePendingCollections(item.semana, item.insignia, item.loja, (item.numeroCabaz ?? null) as any);
               if (res.success) {
                 await syncGpsLogs();
+                await resetCollectionSessionGps();
                 const username = (await AsyncStorage.getItem("logged_in_username")) || "default";
                 const weekStr = item.semana;
                 const storeKey = buildStoreKey(item);

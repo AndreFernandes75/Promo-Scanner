@@ -38,6 +38,7 @@ import {
 } from "@/lib/storage/offlineService";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { cleanAndValidateBarcode } from "@/lib/barcodeValidation";
+import { recordArticleCollectionGps } from "@/lib/services/gpsService";
 
 export default function FormScan() {
   const navigation = useNavigation();
@@ -807,6 +808,7 @@ export default function FormScan() {
 
       // Save locally offline
       await saveCollectionLocally(updatedProduct);
+      recordArticleCollectionGps();
 
       if (fromScan === "true") {
         router.replace({
