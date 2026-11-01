@@ -133,6 +133,23 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 _Atualizar no fim de cada sessão (mais recente em cima)._
 
+### 2026-11-01 (Tracking de Início e Periódico a cada 5 Minutos Offline)
+- Implementado registo inteligente de localização durante a recolha em loja (mesmo sem internet):
+  1. **Início da Recolha (`INICIO_RECOLHA`)**: No primeiro artigo recolhido/confirmado em loja (em `formScan` e `newProduct`), regista o primeiro ponto GPS em segundo plano sem prender a interface nem o leitor.
+  2. **Tracking Periódico (`EM_RECOLHA`)**: Disparador inteligente a cada 5 minutos em segundo plano enquanto o shopper se encontra na lista de produtos (`listOfProducts`), e throttling inteligente nos artigos recolhidos para nunca disparar leituras redundantes nem sobrecarregar o hardware GPS / bateria.
+  3. **Reset de Sessão**: Ao selecionar nova loja (`locationPage`) ou ao submeter recolha (`listOfProducts` / `home`), o temporizador e a flag de sessão são reiniciados para garantir isolamento por loja.
+  4. **Acumulação Offline & Envio na Submissão**: Todos os pontos acumulados são guardados localmente com timestamp real e enviados automaticamente em lote ao submeter a recolha.
+  5. **Geoportal Atualizado**:
+     - Suporte a `INICIO_RECOLHA` (ícone violeta e badge roxo) e `EM_RECOLHA` (ícone dourado e badge ciano).
+     - Novos botões de filtro na barra de ações.
+     - Backend Spring Boot em produção atualizado com sucesso na porta 8080 (`http://165.227.173.57:8080/auth/geoportal`).
+     - Scripts PHP `cpanel_geoportal.php` e `dashboard_gps.php` atualizados com as novas cores, badges e filtros.
+- Testes de verificação executados com sucesso:
+  - `npx tsc --noEmit`: 0 erros.
+  - `npx expo lint`: 0 erros.
+  - Teste ao vivo HTTP 200 OK com confirmação de `INICIO_RECOLHA` e `EM_RECOLHA`.
+- Features protegidas (bloqueio do leitor, JWT 30 dias, retry offline, alertas de envio) totalmente preservadas.
+
 ### 2026-11-01 (GPS Tracking & Sync)
 - Integrada aquisição de coordenadas GPS dos shoppers nos 3 momentos-chave com suporte offline:
   1. **Login**: guarda username e regista `LOGIN` com envio imediato se houver rede;
