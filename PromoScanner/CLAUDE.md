@@ -143,8 +143,8 @@ _Atualizar no fim de cada sessão (mais recente em cima)._
 - Bateria de testes de verificação executada com sucesso:
   - `npx tsc --noEmit`: 0 erros.
   - `npx expo lint`: 0 erros.
-  - Features protegidas da Secção 5 (bloqueio do leitor, JWT 30 dias, retry offline, alertas claros de envio) todas verificadas e intactas.
-- **Pendente:** Autorização do utilizador para fazer `git push` (especificar remote `origin` ou `andre`) e acionar build EAS APK preview.
+- **Git Push**: Efetuado com sucesso para o remote `andre` na branch `feat/gps-tracking` (`https://github.com/AndreFernandes75/Promo-Scanner/tree/feat/gps-tracking`). Pull Request disponível em `https://github.com/AndreFernandes75/Promo-Scanner/pull/new/feat/gps-tracking`.
+- **EAS Build**: Concluído com sucesso (APK preview build `0d911da4-2283-4326-95c2-63dda8bf85ec`).
 
 ### 2026-11-01 (Features Protegidas)
 - Aplicadas em `PromoScanner/`: bloqueio do leitor durante preços, JWT de 30 dias, retry/re-autenticação offline, alertas de envio.
