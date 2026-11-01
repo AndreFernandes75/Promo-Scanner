@@ -145,6 +145,9 @@ _Atualizar no fim de cada sessão (mais recente em cima)._
   - `npx expo lint`: 0 erros.
 - **Git Push**: Efetuado com sucesso para o remote `andre` na branch `feat/gps-tracking` (`https://github.com/AndreFernandes75/Promo-Scanner/tree/feat/gps-tracking`). Pull Request disponível em `https://github.com/AndreFernandes75/Promo-Scanner/pull/new/feat/gps-tracking`.
 - **EAS Build**: Concluído com sucesso (APK preview build `0d911da4-2283-4326-95c2-63dda8bf85ec`).
+- **Geoportal GPS Ativo**:
+  - Endpoint web direto no backend Spring Boot em `/auth/geoportal` (`http://165.227.173.57:8080/auth/geoportal`), com mapa interativo Leaflet, filtros por ação (Login, Descarregar, Submeter), dropdown de shoppers e tabela DataTables com auto-refresh.
+  - Script PHP otimizado para cPanel (`cpanel_geoportal.php` / `dashboard_gps.php`) com ligação direta à porta 8080, fallback para porta 80 e fallback automático no browser via AJAX com CORS.
 
 ### 2026-11-01 (Features Protegidas)
 - Aplicadas em `PromoScanner/`: bloqueio do leitor durante preços, JWT de 30 dias, retry/re-autenticação offline, alertas de envio.

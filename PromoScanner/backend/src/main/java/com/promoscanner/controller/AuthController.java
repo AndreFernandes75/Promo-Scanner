@@ -169,4 +169,24 @@ public class AuthController {
         return ResponseEntity.ok("Password reset successful");
     }
 
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
+    @GetMapping(value = "/gps-logs-json", produces = "application/json")
+    public ResponseEntity<java.util.List<Map<String, Object>>> getGpsLogsJson() {
+        String sql = "SELECT id, username, action_type, latitude, longitude, accuracy, to_char(COALESCE(recorded_at, created_at), 'DD/MM/YYYY HH24:MI:SS') as data_hora FROM shoppers_gps_logs ORDER BY COALESCE(recorded_at, created_at) DESC, id DESC LIMIT 500";
+        java.util.List<Map<String, Object>> logs = jdbcTemplate.queryForList(sql);
+        return ResponseEntity.ok(logs);
+    }
+
+    @GetMapping(value = {"/geoportal", "/gps-dashboard"}, produces = "text/html;charset=UTF-8")
+    public ResponseEntity<String> getGeoportal() {
+        try {
+            org.springframework.core.io.ClassPathResource resource = new org.springframework.core.io.ClassPathResource("static/geoportal.html");
+            String html = new String(resource.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            return ResponseEntity.ok(html);
+        } catch (Exception e) {
+            return ResponseEntity.status(500).body("<h1>Erro ao carregar Geoportal: " + e.getMessage() + "</h1>");
+        }
+    }
 }

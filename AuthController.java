@@ -173,44 +173,21 @@ public class AuthController {
     @Autowired
     private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
-    @GetMapping(value = "/gps-dashboard", produces = "text/html")
-    public String getGpsDashboard() {
-        String sql = "SELECT * FROM shoppers_gps_logs ORDER BY recorded_at DESC LIMIT 500";
-        java.util.List<Map<String, Object>> logs = jdbcTemplate.queryForList(sql);
-        
-        StringBuilder html = new StringBuilder();
-        html.append("<html><head><meta charset='UTF-8'><title>GPS Dashboard</title>");
-        html.append("<style>body{font-family: Arial, sans-serif; margin:20px;} table{border-collapse: collapse; width: 100%;} th, td{border: 1px solid #ddd; padding: 8px;} th{background-color: #f2f2f2;} tr:nth-child(even){background-color: #f9f9f9;} a{color: #2196F3; text-decoration: none;} a:hover{text-decoration: underline;}</style>");
-        html.append("</head><body>");
-        html.append("<h2>Dashboard de LocalizaÃ§Ãµes (GPS)</h2>");
-        html.append("<table><tr><th>ID</th><th>Shopper</th><th>AÃ§Ã£o</th><th>Data/Hora (App)</th><th>Latitude</th><th>Longitude</th><th>Mapa</th></tr>");
-        
-        for (Map<String, Object> log : logs) {
-            String lat = String.valueOf(log.get("latitude"));
-            String lng = String.valueOf(log.get("longitude"));
-            String mapLink = "https://www.google.com/maps/search/?api=1&query=" + lat + "," + lng;
-            
-            html.append("<tr>")
-                .append("<td>").append(log.get("id")).append("</td>")
-                .append("<td>").append(log.get("username")).append("</td>")
-                .append("<td>").append(log.get("action_type")).append("</td>")
-                .append("<td>").append(log.get("recorded_at")).append("</td>")
-                .append("<td>").append(lat).append("</td>")
-                .append("<td>").append(lng).append("</td>")
-                .append("<td><a href='").append(mapLink).append("' target='_blank'>Ver no Mapa</a></td>")
-                .append("</tr>");
-        }
-        
-        html.append("</table></body></html>");
-        return html.toString();
-    }
-
-
     @GetMapping(value = "/gps-logs-json", produces = "application/json")
     public ResponseEntity<java.util.List<Map<String, Object>>> getGpsLogsJson() {
-        String sql = "SELECT id, username, action_type, latitude, longitude, to_char(recorded_at, 'DD/MM/YYYY HH24:MI:SS') as data_hora FROM shoppers_gps_logs ORDER BY recorded_at DESC LIMIT 500";
+        String sql = "SELECT id, username, action_type, latitude, longitude, accuracy, to_char(COALESCE(recorded_at, created_at), 'DD/MM/YYYY HH24:MI:SS') as data_hora FROM shoppers_gps_logs ORDER BY COALESCE(recorded_at, created_at) DESC, id DESC LIMIT 500";
         java.util.List<Map<String, Object>> logs = jdbcTemplate.queryForList(sql);
         return ResponseEntity.ok(logs);
     }
 
+    @GetMapping(value = {"/geoportal", "/gps-dashboard"}, produces = "text/html;charset=UTF-8")
+    public ResponseEntity<String> getGeoportal() {
+        try {
+            org.springframework.core.io.ClassPathResource resource = new org.springframework.core.io.ClassPathResource("static/geoportal.html");
+            String html = new String(resource.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            return ResponseEntity.ok(html);
+        } catch (Exception e) {
+            return ResponseEntity.status(500).body("<h1>Erro ao carregar Geoportal: " + e.getMessage() + "</h1>");
+        }
+    }
 }
