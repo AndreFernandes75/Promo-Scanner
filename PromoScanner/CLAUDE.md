@@ -133,6 +133,64 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 _Atualizar no fim de cada sessão (mais recente em cima)._
 
+### 2026-11-02 (Carga da Semana 202645, Peso Variável por Marca, EANs, MPP e Limpeza de Descrições Concorrentes)
+- **Carga da Nova Semana 202645**:
+  - Inseridos 2.210 registos na tabela `cabaz_semanal` (1.984 artigos da grelha mestre CENTRAL TOTAL extraídos de `W44 2026 Dados Shopping.xlsx` + 226 artigos de Parafarmácia mantidos para cabazes 181 a 186).
+  - Metadados hierárquicos completos (Director, Category Manager, Área, Divisão, Família, Categoria, Sub-Categoria, UMV, Tipo de Marca).
+- **Habilitação de Peso Variável por Marca (`artigos_recolha_manual_20261030.xlsx`)**:
+  - Nova coluna `peso_variavel_permitido BOOLEAN NOT NULL DEFAULT false` em `artigos_concorrencia` e índice dedicado.
+  - Carregadas as 1.144 permissões específicas por marca (`MERC`, `CNT`, `LIDL`, `ALDI`, `AUCHAN`, `ITM`).
+  - No Backend: exposto em `CabazSemanalDTO.java`, `ArtigoConcorrencia.java` e nas queries de `CabazSemanalRepository.java`.
+  - No Frontend (`formScan.tsx`): o botão/checkbox "PESO VAR." é habilitado exclusivamente nas marcas autorizadas com 'X'; nas restantes marcas, é desabilitado com feedback visual esbatido (`opacity: 0.35`, texto `#888`).
+  - No Cache Offline (`compactProduct` em `app/storage/offlineService.js` e `lib/storage/offlineService.js`): preservado o campo `pesoVariavelPermitido` para operação sem internet.
+- **Enriquecimento da Base de Dados de EANs (`EANs_20261030.xlsx` & `relacoes_MPP_20261030.xlsx`)**:
+  - Inseridos 13.172 novos registos em `artigos_ean` (8.200 com insígnia `Geral` e 4.972 específicos de marca concorrente). Total em base de dados subiu para 31.022 EANs.
+- **Atualização de Relações MPP & Fatores de Conversão (`relacoes_MPP_20261030.xlsx`)**:
+  - 4.477 relações atualizadas em `artigos_concorrencia` com quantidades líquidas (concorrente e Pingo Doce) e cálculo exato de fator de conversão a 6 casas decimais.
+- **Limpeza de Descrições Concorrentes (`W44 2026 Dados Shopping.xlsx`)**:
+  - Anuladas (`NULL`) as descrições concorrentes em todos os artigos `FORNECEDOR` e `PERECÍVEL`.
+  - Mantidas e atualizadas as descrições concorrentes autênticas em produtos `PROPRIA` e `PRIMEIRO PREÇO`.
+- **Validação & Testes**:
+  - `npx tsc --noEmit`: 0 erros.
+  - `npx expo lint`: 0 erros.
+  - Testes de API ao vivo no backend Spring Boot em produção (`spring_pingodoce` na porta 8080):
+    - `GET /api/cabaz/semanas`: semana 202645 listada.
+    - Artigo `803996`: `pesoVariavelPermitido = true` no Mercadona; `false` no Continente, Lidl e Aldi.
+    - Artigo `358372`: `pesoVariavelPermitido = true` no Continente, Lidl e Aldi; `false` no Mercadona e Auchan.
+    - Artigo `671491` (FORNECEDOR): descrição concorrente `null`.
+    - Artigo `662456` (PROPRIA): descrição concorrente `'ABRAS SANIT GEL B.VERDE C/LIXIVIA 1L'`.
+    - `GET /api/cabaz/offline-dictionary`: 16.754 entradas servidas com sucesso.
+- Features protegidas 100% preservadas.
+
+### 2026-11-02 (Correção da Precisão Matemática de Conversão de Preços e Quantidades Líquidas)
+- **Diagnóstico & Causa Raiz**:
+  1. A coluna `fator_conversao` na tabela `artigos_concorrencia` truncava valores a 2 casas decimais (`numeric(38,2)`), truncando `5/6` para `0.83`. Para o artigo `662389` (Presunto Serrano 200g PD vs 240g Mercadona), `4.35 * 0.83 = 3.61 €` (em vez de `4.35 * (200/240) = 3.625` -> `3.63 €`).
+  2. A interceção estática precoce por `ac.getFatorConversao() == 1.00` ignorava a quantidade líquida real recolhida pelo shopper no terreno (`conteudo_liquido: 270` nos Palmiers 720g `976543`), fixando o preço a `1.45 €` em vez de converter para `1.45 * (720/270) = 3.8667` -> `3.87 €`.
+  3. No serviço de exportação Excel (`ExcelExportService.java`), artigos com descrições concorrentes iguais batiam num bypass precoce e os códigos EAN-13 geravam overflow em `Integer.parseInt`.
+- **Implementação & Correções Efetuadas**:
+  1. `ArtigoConcorrencia.java`: `@Column(name = "fator_conversao", precision = 38, scale = 6)` para garantir persistência a 6 casas decimais e evitar truncatura pelo Hibernate.
+  2. `CabazSemanalController.java` & `PromoScanner/controller.java`:
+     - Cálculo exato da razão de quantidades via `BigDecimal` com escala 6 e arredondamento comercial `RoundingMode.HALF_UP` a 2 casas decimais.
+     - Prioridade máxima ao `conteudo_liquido` introduzido pelo auditor na loja, antes de fallbacks estáticos.
+     - Preservação estrita de artigos idênticos/não sujeitos a conversão.
+  3. `ExcelExportService.java`:
+     - Alinhamento rigoroso da fórmula de conversão e arredondamento `HALF_UP`.
+     - Prioridade aos preços convertidos registados em `cabaz_recolha`.
+     - Correção da junção SQL com `lojas_insignias li` (`li.insignia`, `li.loja`).
+     - Tratamento robusto de códigos de artigo para evitar `NumberFormatException` em códigos EAN-13.
+  4. **Base de Dados PostgreSQL em Produção**:
+     - `ALTER TABLE artigos_concorrencia ALTER COLUMN fator_conversao TYPE numeric(38,6)`.
+     - Recalculados 4.320 fatores na tabela `artigos_concorrencia`.
+     - Recalculadas as recolhas da semana `202644` em `cabaz_recolha`:
+       - Artigo `662389` (Mercadona Alverca): Preço regular `4.35 €` -> Converte rigorosamente para **`3.63 €`**.
+       - Artigo `976543` (Palmiers 720g Mercadona Alverca): Preço regular `1.45 €` -> Converte rigorosamente para **`3.87 €`**.
+- **Validação & Testes**:
+  - `npx tsc --noEmit`: 0 erros.
+  - `npx expo lint`: 0 erros.
+  - Exportação e inspeção do relatório Excel real (`240.418 bytes` gerados com HTTP 200) confirmando `662389` com `3.63 €` e `976543` com `3.87 €`.
+  - Backend recompilado com Maven e Docker (`spring_pingodoce`) ativo e saudável.
+- Features protegidas intactas.
+
 ### 2026-11-01 (Tracking de Início e Periódico a cada 5 Minutos Offline)
 - Implementado registo inteligente de localização durante a recolha em loja (mesmo sem internet):
   1. **Início da Recolha (`INICIO_RECOLHA`)**: No primeiro artigo recolhido/confirmado em loja (em `formScan` e `newProduct`), regista o primeiro ponto GPS em segundo plano sem prender a interface nem o leitor.

@@ -133,6 +133,35 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 _Atualizar no fim de cada sessão (mais recente em cima)._
 
+### 2026-11-02 (Carga da Semana 202645, Peso Variável por Marca, EANs, MPP e Limpeza de Descrições Concorrentes)
+- **Carga da Nova Semana 202645**:
+  - Inseridos 2.210 registos na tabela `cabaz_semanal` (1.984 artigos da grelha mestre CENTRAL TOTAL extraídos de `W44 2026 Dados Shopping.xlsx` + 226 artigos de Parafarmácia mantidos para cabazes 181 a 186).
+  - Metadados hierárquicos completos (Director, Category Manager, Área, Divisão, Família, Categoria, Sub-Categoria, UMV, Tipo de Marca).
+- **Habilitação de Peso Variável por Marca (`artigos_recolha_manual_20261030.xlsx`)**:
+  - Nova coluna `peso_variavel_permitido BOOLEAN NOT NULL DEFAULT false` em `artigos_concorrencia` e índice dedicado.
+  - Carregadas as 1.144 permissões específicas por marca (`MERC`, `CNT`, `LIDL`, `ALDI`, `AUCHAN`, `ITM`).
+  - No Backend: exposto em `CabazSemanalDTO.java`, `ArtigoConcorrencia.java` e nas queries de `CabazSemanalRepository.java`.
+  - No Frontend (`formScan.tsx`): o botão/checkbox "PESO VAR." é habilitado exclusivamente nas marcas autorizadas com 'X'; nas restantes marcas, é desabilitado com feedback visual esbatido (`opacity: 0.35`, texto `#888`).
+  - No Cache Offline (`compactProduct` em `app/storage/offlineService.js` e `lib/storage/offlineService.js`): preservado o campo `pesoVariavelPermitido` para operação sem internet.
+- **Enriquecimento da Base de Dados de EANs (`EANs_20261030.xlsx` & `relacoes_MPP_20261030.xlsx`)**:
+  - Inseridos 13.172 novos registos em `artigos_ean` (8.200 com insígnia `Geral` e 4.972 específicos de marca concorrente). Total em base de dados subiu para 31.022 EANs.
+- **Atualização de Relações MPP & Fatores de Conversão (`relacoes_MPP_20261030.xlsx`)**:
+  - 4.477 relações atualizadas em `artigos_concorrencia` com quantidades líquidas (concorrente e Pingo Doce) e cálculo exato de fator de conversão a 6 casas decimais.
+- **Limpeza de Descrições Concorrentes (`W44 2026 Dados Shopping.xlsx`)**:
+  - Anuladas (`NULL`) as descrições concorrentes em todos os artigos `FORNECEDOR` e `PERECÍVEL`.
+  - Mantidas e atualizadas as descrições concorrentes autênticas em produtos `PROPRIA` e `PRIMEIRO PREÇO`.
+- **Validação & Testes**:
+  - `npx tsc --noEmit`: 0 erros.
+  - `npx expo lint`: 0 erros.
+  - Testes de API ao vivo no backend Spring Boot em produção (`spring_pingodoce` na porta 8080):
+    - `GET /api/cabaz/semanas`: semana 202645 listada.
+    - Artigo `803996`: `pesoVariavelPermitido = true` no Mercadona; `false` no Continente, Lidl e Aldi.
+    - Artigo `358372`: `pesoVariavelPermitido = true` no Continente, Lidl e Aldi; `false` no Mercadona e Auchan.
+    - Artigo `671491` (FORNECEDOR): descrição concorrente `null`.
+    - Artigo `662456` (PROPRIA): descrição concorrente `'ABRAS SANIT GEL B.VERDE C/LIXIVIA 1L'`.
+    - `GET /api/cabaz/offline-dictionary`: 16.754 entradas servidas com sucesso.
+- Features protegidas 100% preservadas.
+
 ### 2026-11-02 (Correção da Precisão Matemática de Conversão de Preços e Quantidades Líquidas)
 - **Diagnóstico & Causa Raiz**:
   1. A coluna `fator_conversao` na tabela `artigos_concorrencia` truncava valores a 2 casas decimais (`numeric(38,2)`), truncando `5/6` para `0.83`. Para o artigo `662389` (Presunto Serrano 200g PD vs 240g Mercadona), `4.35 * 0.83 = 3.61 €` (em vez de `4.35 * (200/240) = 3.625` -> `3.63 €`).

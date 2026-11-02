@@ -172,4 +172,9 @@ public class CabazSemanalDTO {
 
     public BigDecimal getPrecoPromoConvertido() { return precoPromoConvertido; }
     public void setPrecoPromoConvertido(BigDecimal precoPromoConvertido) { this.precoPromoConvertido = precoPromoConvertido; }
+
+    private Boolean pesoVariavelPermitido;
+
+    public Boolean getPesoVariavelPermitido() { return pesoVariavelPermitido != null ? pesoVariavelPermitido : false; }
+    public void setPesoVariavelPermitido(Boolean pesoVariavelPermitido) { this.pesoVariavelPermitido = pesoVariavelPermitido; }
 }

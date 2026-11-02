@@ -74,7 +74,7 @@ const compactProduct = (product) => {
     "umv", "tipoMarca", "insignia", "loja", "precoRegular",
     "precoPromocao", "temPromocao", "ean", "conteudoLiquido",
     "observacoes", "recolhido", "dataRecolha", "diaRecolha",
-    "pesoVariavel", "cabazSemanalId", "numeroCabaz", "descricaoCabaz", "historicoReg", "historicoPromo",
+    "pesoVariavel", "pesoVariavelPermitido", "cabazSemanalId", "numeroCabaz", "descricaoCabaz", "historicoReg", "historicoPromo",
     "semEtiqueta", "naoEncontrado"
   ];
   return Object.fromEntries(

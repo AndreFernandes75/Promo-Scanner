@@ -1150,7 +1150,9 @@ export default function FormScan() {
 
           {/* 3. Peso Variável */}
           <TouchableOpacity
+            disabled={!product?.pesoVariavelPermitido}
             onPress={() => {
+              if (!product?.pesoVariavelPermitido) return;
               Keyboard.dismiss();
               const val = !pesoVariavel;
               setPesoVariavel(val);
@@ -1162,11 +1164,17 @@ export default function FormScan() {
                 form.setConteudoLiquido("");
               }
             }}
-            style={{ flexDirection: "row", alignItems: "center" }}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              opacity: product?.pesoVariavelPermitido ? 1 : 0.35,
+            }}
           >
             <Checkbox
+              disabled={!product?.pesoVariavelPermitido}
               value={pesoVariavel}
               onValueChange={(val) => {
+                if (!product?.pesoVariavelPermitido) return;
                 Keyboard.dismiss();
                 setPesoVariavel(val);
                 if (val) {
@@ -1180,7 +1188,14 @@ export default function FormScan() {
               color={pesoVariavel ? COLORS.secondary : undefined}
               style={{ width: 17, height: 17 }}
             />
-            <Text style={{ marginLeft: 4, fontSize: 11, fontWeight: "600", color: COLORS.black }}>
+            <Text
+              style={{
+                marginLeft: 4,
+                fontSize: 11,
+                fontWeight: "600",
+                color: product?.pesoVariavelPermitido ? COLORS.black : "#888",
+              }}
+            >
               {`PESO VAR.${form.umv ? ' (' + form.umv + ')' : ''}`}
             </Text>
           </TouchableOpacity>

@@ -51,4 +51,10 @@ public class ArtigoConcorrencia {
 
     public java.math.BigDecimal getFatorConversao() { return fatorConversao; }
     public void setFatorConversao(java.math.BigDecimal fatorConversao) { this.fatorConversao = fatorConversao; }
+
+    @Column(name = "peso_variavel_permitido")
+    private Boolean pesoVariavelPermitido = false;
+
+    public Boolean getPesoVariavelPermitido() { return pesoVariavelPermitido != null ? pesoVariavelPermitido : false; }
+    public void setPesoVariavelPermitido(Boolean pesoVariavelPermitido) { this.pesoVariavelPermitido = pesoVariavelPermitido; }
 }

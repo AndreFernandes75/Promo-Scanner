@@ -210,6 +210,9 @@ public class CabazSemanalController {
         if (row.length > 38) {
             dto.setPrecoPromoConvertido(row[38] != null ? (BigDecimal) row[38] : null);
         }
+        if (row.length > 39) {
+            dto.setPesoVariavelPermitido(row[39] != null ? (Boolean) row[39] : false);
+        }
         return dto;
     }
 
