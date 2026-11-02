@@ -133,6 +133,26 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 _Atualizar no fim de cada sessão (mais recente em cima)._
 
+### 2026-11-03 (Atualização e Validação do Cabaz Completo - CABAZ COMPLETO.xlsx)
+- **Integração Consolidada de `CABAZ COMPLETO.xlsx` na Semana 202645**:
+  - Validada a totalidade dos 2.241 artigos únicos presentes em `CABAZ COMPLETO.xlsx`.
+  - Atualizado o cabaz principal `230` (`CENTRAL TOTAL`) na tabela `cabaz_semanal` para conter rigorosamente os **2.241 artigos** (removidos 40 artigos descontinuados/fora do cabaz mestre e adicionados 297 novos artigos, incluindo Fiambre da Pá `250773`, Pescada do Pacífico `976776`, carnes frescas e hortofrutícolas).
+  - Preservados na íntegra os cabazes de Parafarmácia (181 a 186 com 226 artigos), com metadados e descrições sincronizados.
+- **Cobertura Total de EANs e Artigos Concorrentes**:
+  - 100% dos 2.241 artigos têm correspondência em `artigos_ean` (0 em falta). Os 74 artigos perecíveis a granel sem EAN-13 receberam mapeamento interno de código de barras `(codigo_artigo, codigo_artigo, 'Geral')`, garantindo leitura e pesquisa imediatas na app.
+  - 100% dos 2.241 artigos têm correspondência em `artigos_concorrencia` para todas as insígnias ativas (`MERC`, `CNT`, `LIDL`, `ALDI`, `AUCHAN`, `ITM`).
+  - Habilitação de `peso_variavel_permitido` rigorosamente aplicada aos 146 artigos de recolha manual presentes no cabaz (ex.: `250773` com `true` em Continente, Auchan e Intermarché; `false` em Mercadona, Lidl e Aldi).
+  - Anulação de descrições concorrentes mantida para produtos `FORNECEDOR` e `PERECÍVEL`.
+  - Dicionário offline (`/api/cabaz/offline-dictionary`) atualizado com 16.828 entradas.
+- **Validação de Testes e APIs**:
+  - `npx tsc --noEmit`: 0 erros.
+  - `npx expo lint`: 0 erros.
+  - Testes de API ao vivo em produção (`/api/cabaz/search`):
+    - `totalElements = 2241` e `totalStoreItems = 2241` para cabaz 230.
+    - Teste do artigo `250773`: `pesoVariavelPermitido = true` no Continente e `false` no Mercadona.
+    - Teste do artigo `976776`: `pesoVariavelPermitido = true` e EAN mapeado.
+- Features protegidas 100% preservadas.
+
 ### 2026-11-02 (Carga da Semana 202645, Peso Variável por Marca, EANs, MPP e Limpeza de Descrições Concorrentes)
 - **Carga da Nova Semana 202645**:
   - Inseridos 2.210 registos na tabela `cabaz_semanal` (1.984 artigos da grelha mestre CENTRAL TOTAL extraídos de `W44 2026 Dados Shopping.xlsx` + 226 artigos de Parafarmácia mantidos para cabazes 181 a 186).
