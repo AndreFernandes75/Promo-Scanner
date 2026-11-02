@@ -133,6 +133,35 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 _Atualizar no fim de cada sessão (mais recente em cima)._
 
+### 2026-11-02 (Correção da Precisão Matemática de Conversão de Preços e Quantidades Líquidas)
+- **Diagnóstico & Causa Raiz**:
+  1. A coluna `fator_conversao` na tabela `artigos_concorrencia` truncava valores a 2 casas decimais (`numeric(38,2)`), truncando `5/6` para `0.83`. Para o artigo `662389` (Presunto Serrano 200g PD vs 240g Mercadona), `4.35 * 0.83 = 3.61 €` (em vez de `4.35 * (200/240) = 3.625` -> `3.63 €`).
+  2. A interceção estática precoce por `ac.getFatorConversao() == 1.00` ignorava a quantidade líquida real recolhida pelo shopper no terreno (`conteudo_liquido: 270` nos Palmiers 720g `976543`), fixando o preço a `1.45 €` em vez de converter para `1.45 * (720/270) = 3.8667` -> `3.87 €`.
+  3. No serviço de exportação Excel (`ExcelExportService.java`), artigos com descrições concorrentes iguais batiam num bypass precoce e os códigos EAN-13 geravam overflow em `Integer.parseInt`.
+- **Implementação & Correções Efetuadas**:
+  1. `ArtigoConcorrencia.java`: `@Column(name = "fator_conversao", precision = 38, scale = 6)` para garantir persistência a 6 casas decimais e evitar truncatura pelo Hibernate.
+  2. `CabazSemanalController.java` & `PromoScanner/controller.java`:
+     - Cálculo exato da razão de quantidades via `BigDecimal` com escala 6 e arredondamento comercial `RoundingMode.HALF_UP` a 2 casas decimais.
+     - Prioridade máxima ao `conteudo_liquido` introduzido pelo auditor na loja, antes de fallbacks estáticos.
+     - Preservação estrita de artigos idênticos/não sujeitos a conversão.
+  3. `ExcelExportService.java`:
+     - Alinhamento rigoroso da fórmula de conversão e arredondamento `HALF_UP`.
+     - Prioridade aos preços convertidos registados em `cabaz_recolha`.
+     - Correção da junção SQL com `lojas_insignias li` (`li.insignia`, `li.loja`).
+     - Tratamento robusto de códigos de artigo para evitar `NumberFormatException` em códigos EAN-13.
+  4. **Base de Dados PostgreSQL em Produção**:
+     - `ALTER TABLE artigos_concorrencia ALTER COLUMN fator_conversao TYPE numeric(38,6)`.
+     - Recalculados 4.320 fatores na tabela `artigos_concorrencia`.
+     - Recalculadas as recolhas da semana `202644` em `cabaz_recolha`:
+       - Artigo `662389` (Mercadona Alverca): Preço regular `4.35 €` -> Converte rigorosamente para **`3.63 €`**.
+       - Artigo `976543` (Palmiers 720g Mercadona Alverca): Preço regular `1.45 €` -> Converte rigorosamente para **`3.87 €`**.
+- **Validação & Testes**:
+  - `npx tsc --noEmit`: 0 erros.
+  - `npx expo lint`: 0 erros.
+  - Exportação e inspeção do relatório Excel real (`240.418 bytes` gerados com HTTP 200) confirmando `662389` com `3.63 €` e `976543` com `3.87 €`.
+  - Backend recompilado com Maven e Docker (`spring_pingodoce`) ativo e saudável.
+- Features protegidas intactas.
+
 ### 2026-11-01 (Tracking de Início e Periódico a cada 5 Minutos Offline)
 - Implementado registo inteligente de localização durante a recolha em loja (mesmo sem internet):
   1. **Início da Recolha (`INICIO_RECOLHA`)**: No primeiro artigo recolhido/confirmado em loja (em `formScan` e `newProduct`), regista o primeiro ponto GPS em segundo plano sem prender a interface nem o leitor.

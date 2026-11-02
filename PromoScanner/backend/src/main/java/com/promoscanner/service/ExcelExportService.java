@@ -67,8 +67,8 @@ public class ExcelExportService {
             "    c.descricao_artigo, " +
             "    COALESCE(NULLIF(r.umv, ''), NULLIF(c.umv, '')) as umv, " +
             "    COALESCE(NULLIF(r.tipo_marca, ''), NULLIF(c.tipo_marca, '')) as tipo_marca, " +
-            "    r.insignia, " +
-            "    r.loja, " +
+            "    li.insignia, " +
+            "    li.loja, " +
             "    r.preco_regular, " +
             "    r.preco_promocao, " +
             "    r.tem_promocao, " +
@@ -87,12 +87,15 @@ public class ExcelExportService {
             "    c.codigo_sub_categoria, " +
             "    c.descricao_sub_categoria, " +
             "    c.quantidade_liquida as qtd_pd, " +
-            "    COALESCE(NULLIF(r.conteudo_liquido, ''), NULLIF(ac.quantidade_liquida, '')) as qtd_conc " +
+            "    COALESCE(NULLIF(r.conteudo_liquido, ''), NULLIF(ac.quantidade_liquida, '')) as qtd_conc, " +
+            "    r.preco_convertido, " +
+            "    r.preco_promo_convertido " +
             "FROM cabaz_recolha r " +
             "JOIN cabaz_semanal c ON r.cabaz_semanal_id = c.id " +
-            "LEFT JOIN artigos_concorrencia ac ON c.codigo_artigo = ac.codigo_artigo AND ac.insignia = r.insignia " +
+            "JOIN lojas_insignias li ON r.loja_insignia_id = li.id " +
+            "LEFT JOIN artigos_concorrencia ac ON c.codigo_artigo = ac.codigo_artigo AND ac.insignia = li.insignia " +
             "WHERE c.semana = :semana AND r.recolhido = true " +
-            "ORDER BY c.descricao_categoria, c.codigo_artigo, r.insignia, r.loja";
+            "ORDER BY c.descricao_categoria, c.codigo_artigo, li.insignia, li.loja";
 
         Query query = entityManager.createNativeQuery(sql);
         query.setParameter("semana", semana);
@@ -111,7 +114,6 @@ public class ExcelExportService {
 
             String descCategoria = (String) rowData[2];
             String codArtigoStr = (String) rowData[3];
-            Integer codArtigo = codArtigoStr != null && codArtigoStr.matches("\\d+") ? Integer.parseInt(codArtigoStr) : null;
 
             String descArtigo = (String) rowData[4];
             String umv = (String) rowData[5];
@@ -142,19 +144,28 @@ public class ExcelExportService {
             String qtdPd = (String) rowData[26];
             String qtdConc = (String) rowData[27];
 
+            Double precoConvertidoDb = rowData.length > 28 && rowData[28] != null ? ((Number) rowData[28]).doubleValue() : null;
+            Double precoPromoConvertidoDb = rowData.length > 29 && rowData[29] != null ? ((Number) rowData[29]).doubleValue() : null;
+
             // Calculate competitor prices (M & O)
             Double pvpConcPrateleira = precoRegular;
             Double pvpConcPromo = (temPromocao && precoPromocao != null) ? precoPromocao : precoRegular;
 
             // Calculate converted prices (N & P) relative to liquid quantities
-            Double pvpConcConvPromo = calculateConvertedPrice(pvpConcPromo, qtdPd, qtdConc, descArtigo, descArtigoConc);
-            Double pvpConcConvPrateleira = calculateConvertedPrice(pvpConcPrateleira, qtdPd, qtdConc, descArtigo, descArtigoConc);
+            Double pvpConcConvPromo = precoPromoConvertidoDb != null ? precoPromoConvertidoDb : calculateConvertedPrice(pvpConcPromo, qtdPd, qtdConc, descArtigo, descArtigoConc);
+            Double pvpConcConvPrateleira = precoConvertidoDb != null ? precoConvertidoDb : calculateConvertedPrice(pvpConcPrateleira, qtdPd, qtdConc, descArtigo, descArtigoConc);
 
             // Fill cells (Columns B to AD -> Indexes 1 to 29)
             if (semanaNum != null) row.createCell(1).setCellValue(semanaNum);
             if (diaRecolha != null) row.createCell(2).setCellValue(diaRecolha);
             if (descCategoria != null) row.createCell(3).setCellValue(descCategoria);
-            if (codArtigo != null) row.createCell(4).setCellValue(codArtigo);
+            if (codArtigoStr != null) {
+                try {
+                    row.createCell(4).setCellValue(Long.parseLong(codArtigoStr.trim()));
+                } catch (Exception e) {
+                    row.createCell(4).setCellValue(codArtigoStr);
+                }
+            }
             if (descArtigo != null) row.createCell(5).setCellValue(descArtigo);
             if (umv != null) row.createCell(6).setCellValue(umv);
             if (tipoMarca != null) row.createCell(7).setCellValue(tipoMarca);
@@ -242,7 +253,6 @@ public class ExcelExportService {
             String tipoMarca = (String) rowData[7];
 
             String codArtigoStr = (String) rowData[8];
-            Integer codArtigo = codArtigoStr != null && codArtigoStr.matches("\\d+") ? Integer.parseInt(codArtigoStr) : null;
             String descArtigo = (String) rowData[9];
             String umv = (String) rowData[10];
 
@@ -254,7 +264,13 @@ public class ExcelExportService {
             if (categoria != null) row.createCell(6).setCellValue(categoria);
             if (subCategoria != null) row.createCell(7).setCellValue(subCategoria);
             if (tipoMarca != null) row.createCell(8).setCellValue(tipoMarca);
-            if (codArtigo != null) row.createCell(9).setCellValue(codArtigo);
+            if (codArtigoStr != null) {
+                try {
+                    row.createCell(9).setCellValue(Long.parseLong(codArtigoStr.trim()));
+                } catch (Exception e) {
+                    row.createCell(9).setCellValue(codArtigoStr);
+                }
+            }
             if (descArtigo != null) row.createCell(10).setCellValue(descArtigo);
             if (umv != null) row.createCell(11).setCellValue(umv);
         }
@@ -281,10 +297,6 @@ public class ExcelExportService {
 
     private Double calculateConvertedPrice(Double price, String qtdPdStr, String qtdConcStr, String descArtigo, String descArtigoConc) {
         if (price == null || price <= 0) return price;
-
-        if (descArtigoConc == null || descArtigoConc.trim().isEmpty() || descArtigoConc.equalsIgnoreCase(descArtigo)) {
-            return price;
-        }
 
         boolean isFralda = false;
         if (descArtigo != null) {
@@ -321,19 +333,29 @@ public class ExcelExportService {
                 vConc *= 1000.0;
             }
 
+            if (descArtigoConc != null && !descArtigoConc.isEmpty() && descArtigoConc.equalsIgnoreCase(descArtigo)) {
+                if (qtdPdStr == null || qtdConcStr == null || qtdPdStr.trim().equalsIgnoreCase(qtdConcStr.trim())) {
+                    return price;
+                }
+            }
+
             double ratio = vPd / vConc;
             if (ratio > 100.0 || ratio < 0.01) {
                 return price;
             }
 
-            return price * ratio;
+            return BigDecimal.valueOf(price)
+                             .multiply(BigDecimal.valueOf(vPd))
+                             .divide(BigDecimal.valueOf(vConc), 6, RoundingMode.HALF_UP)
+                             .setScale(2, RoundingMode.HALF_UP)
+                             .doubleValue();
         }
 
         return price;
     }
 
     private double roundPrice(double val) {
-        return BigDecimal.valueOf(val).setScale(4, RoundingMode.HALF_UP).doubleValue();
+        return BigDecimal.valueOf(val).setScale(2, RoundingMode.HALF_UP).doubleValue();
     }
 
     private ParsedQty parseQuantity(String raw, boolean isFraldaContext) {

@@ -43,7 +43,7 @@ public class ArtigoConcorrencia {
     @Column(name = "quantidade_liquida_pd")
     private String quantidadeLiquidaPd;
 
-    @Column(name = "fator_conversao")
+    @Column(name = "fator_conversao", precision = 38, scale = 6)
     private java.math.BigDecimal fatorConversao;
 
     public String getQuantidadeLiquidaPd() { return quantidadeLiquidaPd; }
