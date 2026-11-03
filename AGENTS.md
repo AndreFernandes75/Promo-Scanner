@@ -145,6 +145,11 @@ _Atualizar no fim de cada sessão (mais recente em cima)._
     - `totalElements = 2122` e `totalStoreItems = 2122` para cabaz 230.
     - Artigos removidos (ex.: `250773`, `976776`): **0 resultados** no cabaz.
     - Artigos de Parafarmácia mantidos (ex.: `526581` Cegripe): **1 resultado** (EAN `2709095`).
+- **EAS Build Concluído com Sucesso**:
+  - Perfil: `preview` (APK para Android).
+  - Build ID: `c87fe643-26a6-44d2-b283-4c7f1ebbcb8c`.
+  - Link de Download: `https://expo.dev/accounts/oneperspectiveoflife/projects/PromoScanner/builds/c87fe643-26a6-44d2-b283-4c7f1ebbcb8c`.
+  - Inclui a interface com bloqueio inteligente de "PESO VAR." (`formScan.tsx`), tracking GPS e novos dicionários offline.
 - Features protegidas 100% preservadas.
 
 ### 2026-11-02 (Carga da Semana 202645, Peso Variável por Marca, EANs, MPP e Limpeza de Descrições Concorrentes)
