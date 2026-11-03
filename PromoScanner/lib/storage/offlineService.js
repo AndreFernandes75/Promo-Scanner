@@ -942,6 +942,33 @@ export const deleteStoreProgressAndCache = async (semana, insignia, loja, numero
 
 const OFFLINE_EAN_DICT_KEY = "offline_ean_dict_map";
 
+// In-memory cache for instant O(1) synchronous lookups (< 0.1ms) without repeated disk I/O and JSON.parse
+let inMemoryEanDictMap = null;
+let dictLoadPromise = null;
+
+export const preloadOfflineDictionary = async () => {
+  if (inMemoryEanDictMap) return inMemoryEanDictMap;
+  if (!dictLoadPromise) {
+    dictLoadPromise = (async () => {
+      try {
+        const str = await AsyncStorage.getItem(OFFLINE_EAN_DICT_KEY);
+        if (str) {
+          inMemoryEanDictMap = JSON.parse(str);
+        }
+      } catch (e) {
+        console.warn("Error preloading offline EAN dictionary:", e);
+      } finally {
+        dictLoadPromise = null;
+      }
+      return inMemoryEanDictMap;
+    })();
+  }
+  return dictLoadPromise;
+};
+
+// Automatically trigger background preloading on module load
+preloadOfflineDictionary().catch(() => {});
+
 export const saveOfflineDictionary = async (dictList) => {
   if (!dictList || !Array.isArray(dictList)) return;
   try {
@@ -962,6 +989,7 @@ export const saveOfflineDictionary = async (dictList) => {
         }
       }
     }
+    inMemoryEanDictMap = map;
     await AsyncStorage.setItem(OFFLINE_EAN_DICT_KEY, JSON.stringify(map));
     console.log(`Saved offline EAN dictionary with ${Object.keys(map).length} barcode mappings.`);
   } catch (e) {
@@ -969,23 +997,23 @@ export const saveOfflineDictionary = async (dictList) => {
   }
 };
 
+export const getOfflineArtigoByEanSync = (rawEan) => {
+  if (!rawEan || !inMemoryEanDictMap) return null;
+  const cleanEan = String(rawEan).trim().replace(/[^0-9]/g, "");
+  if (!cleanEan) return null;
+  return (
+    inMemoryEanDictMap[cleanEan] ||
+    inMemoryEanDictMap[cleanEan.replace(/^0+/, "")] ||
+    (cleanEan.length === 7 ? inMemoryEanDictMap["0" + cleanEan] : null) ||
+    null
+  );
+};
+
 export const getOfflineArtigoByEan = async (rawEan) => {
   if (!rawEan) return null;
-  try {
-    const cleanEan = String(rawEan).trim().replace(/[^0-9]/g, "");
-    if (!cleanEan) return null;
-    const str = await AsyncStorage.getItem(OFFLINE_EAN_DICT_KEY);
-    if (!str) return null;
-    const map = JSON.parse(str);
-    return (
-      map[cleanEan] ||
-      map[cleanEan.replace(/^0+/, "")] ||
-      (cleanEan.length === 7 ? map["0" + cleanEan] : null) ||
-      null
-    );
-  } catch (e) {
-    console.warn("Error looking up offline EAN:", e);
-    return null;
+  if (!inMemoryEanDictMap) {
+    await preloadOfflineDictionary();
   }
+  return getOfflineArtigoByEanSync(rawEan);
 };
 

@@ -285,10 +285,15 @@ export default function ScanProduct() {
 
                 const valid = cleanAndValidateBarcode(text);
                 if (valid) {
-                  // Debounce to ensure complete barcode (7 to 13 digits) is typed
+                  // For complete standard barcodes (13 or 14 digits), submit immediately without waiting
+                  if (valid.length >= 13) {
+                    handleHardwareScan(valid);
+                    return;
+                  }
+                  // For shorter barcodes (e.g. 7-digit CNP), use a fast 100ms debounce
                   scanDebounceTimerRef.current = setTimeout(() => {
                     handleHardwareScan(valid);
-                  }, 300);
+                  }, 100);
                 }
               }}
               onSubmitEditing={(e) => {

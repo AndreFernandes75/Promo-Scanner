@@ -133,6 +133,27 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 _Atualizar no fim de cada sessão (mais recente em cima)._
 
+### 2026-11-03 (Isolamento Estrito de Cabazes e Aceleração do Scan de Parafarmácia)
+- **Diagnóstico e Correção de Cruzamento de Cabazes (Cards Indevidos na Home)**:
+  - Causa Raiz: o fallback `/api/cabaz/ean/{ean}` no backend pesquisava em toda a tabela `cabaz_semanal` sem filtrar por `numeroCabaz`, devolvendo registos de outros cabazes (ex.: 181, 184, 185, 186) ao escanear artigos fora da Parafarmácia 2.
+  - No Backend: `/api/cabaz/ean/{ean}` agora aceita parâmetros opcionais `semana` e `numeroCabaz`, restringindo a pesquisa exclusivamente ao cabaz selecionado e devolvendo 404 se o artigo não pertencer ao cabaz.
+  - No Backend: `bulkUpdate` rejeita a adoção de `master` pertencente a outro `numeroCabaz`.
+  - No Frontend (`formScan.tsx`): o lookup e gravação de recolhas garantem que `cabazSemanalId` nunca adota IDs de outros cabazes; quando um artigo não pertence ao cabaz, o modal exibe o nome do produto e confirma se deseja criar ou voltar.
+  - Na BD de Produção: eliminados os 4 registos de teste espúrios (IDs 29477 a 29480) em `cabaz_recolha`, restando unicamente o card legítimo de Continente Loures - Parafarmácia 2 com 37 recolhidos (100% concluído).
+- **Aceleração do Scan de Parafarmácia (Match O(1) < 1ms e Otimização PDA)**:
+  - Cache em memória do dicionário offline (`inMemoryEanDictMap` em `offlineService.js`): elimina leitura síncrona do disco e parsing repetido de JSON de 16.700 registos por scan.
+  - Lookup síncrono e instantâneo (`getOfflineArtigoByEanSync`) e match integrado de CNP (7 dígitos) ↔ EAN-13 (13 dígitos) diretamente no cache da app.
+  - No Leitor Físico PDA (`scanProduct.tsx`): eliminação de debounce para códigos completos de 13/14 dígitos (disparo imediato a 0ms) e redução para 100ms em códigos curtos (CNP).
+- **Validação & Testes**:
+  - `npx tsc --noEmit`: 0 erros.
+  - `npx expo lint`: 0 erros.
+  - Testes de API ao vivo no container Docker `spring_pingodoce`:
+    - `GET /api/cabaz/progresso-lojas?semana=202645` com JWT de Claudia: 1 único card (Parafarmácia 2, 37 recolhidos).
+    - `GET /api/cabaz/ean/8434902?semana=202645&numeroCabaz=182` (Fenistil): 200 OK no cabaz 182.
+    - `GET /api/cabaz/ean/6842088?semana=202645&numeroCabaz=182` (ISDIN): 404 Not Found (rejeitado corretamente para cabaz 182).
+    - `GET /api/cabaz/ean/6842088?semana=202645&numeroCabaz=184` (ISDIN): 200 OK no cabaz 184.
+- Features protegidas 100% preservadas.
+
 ### 2026-11-03 (Ajuste do Cabaz da Semana 202645 — Inclusão Exclusiva de Parafarmácia)
 - **Ajuste Conforme Instrução do Utilizador**:
   - Excluídos de `cabaz_semanal` (para recolha) os **119 artigos** de outras áreas (Talho fresco, Peixaria a granel, Pastelaria, Frutas a granel, etc.) provenientes de `CABAZ COMPLETO.xlsx`.

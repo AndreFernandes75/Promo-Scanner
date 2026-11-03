@@ -67,6 +67,7 @@ export default function FormScan() {
     const [showObsInput, setShowObsInput] = useState(false);
   const [showNotFoundModal, setShowNotFoundModal] = useState(false);
   const [notFoundEan, setNotFoundEan] = useState("");
+  const [notFoundProductName, setNotFoundProductName] = useState("");
   const [modalScannerInput, setModalScannerInput] = useState("");
 
   useEffect(() => {
@@ -192,81 +193,57 @@ export default function FormScan() {
         let foundProduct = null;
         let dictEntry: any = null;
 
+        if (isBarcodeScan) {
+          dictEntry = await getOfflineArtigoByEan(ean);
+        }
+
         if (week && insignia && loja) {
           const cached = await getCachedProducts(week, insignia, loja, basketId);
           if (cached && Array.isArray(cached)) {
-            // A. Search for UNCOLLECTED items first
-            foundProduct = cached.find((p: any) => {
+            const targetEan = String(ean || "").trim();
+            const cleanTargetEan = targetEan.replace(/^0+/, "");
+            const dictCod = dictEntry?.codigoArtigo ? String(dictEntry.codigoArtigo).trim() : "";
+            const cleanDictCod = dictCod.replace(/^0+/, "");
+
+            const matchesProduct = (p: any) => {
               if (searchId && String(p.id) === String(searchId)) {
-                return !p.recolhido && !p.naoEncontrado;
+                return true;
               }
-              if (isBarcodeScan) {
-                const targetEan = String(ean).trim();
-                const cleanTargetEan = targetEan.replace(/^0+/, "");
-                const prodEan = String(p.ean || "").trim();
-                const cleanProdEan = prodEan.replace(/^0+/, "");
-                const prodCod = String(p.codigoArtigo || "").trim();
-                const cleanProdCod = prodCod.replace(/^0+/, "");
-                const desc = String(p.descricaoArtigo || "");
-                const concDesc = String(p.descricaoArtigoConcorrente || "");
-                
-                const cnpMatches = cleanTargetEan.length >= 6 && cleanTargetEan.length <= 8 && (
+              if (!isBarcodeScan) return false;
+
+              const prodEan = String(p.ean || "").trim();
+              const cleanProdEan = prodEan.replace(/^0+/, "");
+              const prodCod = String(p.codigoArtigo || "").trim();
+              const cleanProdCod = prodCod.replace(/^0+/, "");
+              const desc = String(p.descricaoArtigo || "");
+              const concDesc = String(p.descricaoArtigoConcorrente || "");
+
+              // 1. Direct EAN or article code match
+              if (prodEan && (prodEan === targetEan || cleanProdEan === cleanTargetEan)) return true;
+              if (prodCod && (prodCod === targetEan || cleanProdCod === cleanTargetEan)) return true;
+
+              // 2. Offline dictionary bridge match
+              if (dictCod && (prodCod === dictCod || cleanProdCod === cleanDictCod)) return true;
+
+              // 3. Embedded CNP match in description (for parafarmacia where CNP is part of title)
+              if (cleanTargetEan.length >= 6 && cleanTargetEan.length <= 8) {
+                if (
                   desc.includes(targetEan) || desc.includes(cleanTargetEan) ||
                   concDesc.includes(targetEan) || concDesc.includes(cleanTargetEan)
-                );
-                
-                const matches = (prodEan && (prodEan === targetEan || cleanProdEan === cleanTargetEan)) ||
-                                (prodCod && (prodCod === targetEan || cleanProdCod === cleanTargetEan)) ||
-                                cnpMatches;
-                return matches && !p.recolhido && !p.naoEncontrado;
-              }
-              return false;
-            });
-
-            // B. If not found by direct EAN and this is a barcode scan, check offline dictionary bridge
-            if (!foundProduct && isBarcodeScan) {
-              dictEntry = await getOfflineArtigoByEan(ean);
-              if (dictEntry?.codigoArtigo) {
-                const dictCod = String(dictEntry.codigoArtigo).trim();
-                const cleanDictCod = dictCod.replace(/^0+/, "");
-                foundProduct = cached.find((p: any) => {
-                  const prodCod = String(p.codigoArtigo || "").trim();
-                  const cleanProdCod = prodCod.replace(/^0+/, "");
-                  return (prodCod === dictCod || cleanProdCod === cleanDictCod) && !p.recolhido && !p.naoEncontrado;
-                });
-              }
-            }
-
-            // C. Fallback: only if no uncollected matching item exists, check if an already collected item matches THIS scan/search
-            if (!foundProduct) {
-              foundProduct = cached.find((p: any) => {
-                if (searchId && String(p.id) === String(searchId)) {
+                ) {
                   return true;
                 }
-                if (isBarcodeScan) {
-                  const targetEan = String(ean).trim();
-                  const cleanTargetEan = targetEan.replace(/^0+/, "");
-                  const prodEan = String(p.ean || "").trim();
-                  const cleanProdEan = prodEan.replace(/^0+/, "");
-                  const prodCod = String(p.codigoArtigo || "").trim();
-                  const cleanProdCod = prodCod.replace(/^0+/, "");
-                  const dictCod = dictEntry?.codigoArtigo ? String(dictEntry.codigoArtigo).trim() : "";
-                  const cleanDictCod = dictCod.replace(/^0+/, "");
-                  const desc = String(p.descricaoArtigo || "");
-                  const concDesc = String(p.descricaoArtigoConcorrente || "");
-                  
-                  const cnpMatches = cleanTargetEan.length >= 6 && cleanTargetEan.length <= 8 && (
-                    desc.includes(targetEan) || desc.includes(cleanTargetEan) ||
-                    concDesc.includes(targetEan) || concDesc.includes(cleanTargetEan)
-                  );
-                  
-                  return (prodEan && (prodEan === targetEan || cleanProdEan === cleanTargetEan)) ||
-                         (prodCod && (prodCod === targetEan || cleanProdCod === cleanTargetEan)) ||
-                         (dictCod && (prodCod === dictCod || cleanProdCod === cleanDictCod)) ||
-                         cnpMatches;
-                }
-                return false;
-              });
+              }
+
+              return false;
+            };
+
+            // A. Search for UNCOLLECTED items first
+            foundProduct = cached.find((p: any) => matchesProduct(p) && !p.recolhido && !p.naoEncontrado);
+
+            // B. If not found among uncollected, check collected items
+            if (!foundProduct) {
+              foundProduct = cached.find((p: any) => matchesProduct(p));
             }
 
             if (foundProduct && dictEntry) {
@@ -280,23 +257,30 @@ export default function FormScan() {
           }
         }
 
-        // 2. Fallback to API if not in cache
-        if (!foundProduct) {
+        // 2. Fallback to API if not in cache (only if searchId or barcode not mapped in dictionary)
+        // Note: If dictEntry exists, we already know the article code and it wasn't in cached (not in this basket!)
+        if (!foundProduct && !dictEntry) {
           try {
             if (searchId) {
               const res = await apiFetch(`/api/cabaz/${searchId}`);
               if (res?.ok) {
-                foundProduct = await res.json();
+                const prod = await res.json();
+                if (!basketId || String(prod.numeroCabaz) === String(basketId) || String(basketId) === "230") {
+                  foundProduct = prod;
+                }
               }
             } else if (isBarcodeScan && week && insignia && loja) {
               const res = await apiFetch(
-                `/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&numeroCabaz=${encodeURIComponent(basketId)}&codigoArtigo=${encodeURIComponent(String(ean))}&size=5`
+                `/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&numeroCabaz=${encodeURIComponent(basketId || "230")}&codigoArtigo=${encodeURIComponent(String(ean))}&size=5`
               );
               if (res?.ok) {
                 const data = await res.json();
                 const list = data.content || [];
                 if (list.length > 0) {
-                  foundProduct = list[0];
+                  const prod = list[0];
+                  if (!basketId || String(prod.numeroCabaz) === String(basketId) || String(basketId) === "230") {
+                    foundProduct = prod;
+                  }
                 }
               }
             }
@@ -305,38 +289,24 @@ export default function FormScan() {
           }
         }
 
-        // 3. Last fallback: global lookup by scanned EAN to auto-fill form fields
-        if (!foundProduct && ean) {
+        // 3. Fallback: scoped lookup by scanned EAN (strictly in active basket)
+        if (!foundProduct && ean && !dictEntry) {
           try {
             const normalizedEan = normalizeScannedCode(String(ean));
             if (normalizedEan.length >= 6) {
-              const res = await apiFetch(`/api/cabaz/ean/${encodeURIComponent(normalizedEan)}`);
+              const url = (week && basketId)
+                ? `/api/cabaz/ean/${encodeURIComponent(normalizedEan)}?semana=${encodeURIComponent(week)}&numeroCabaz=${encodeURIComponent(basketId)}`
+                : `/api/cabaz/ean/${encodeURIComponent(normalizedEan)}`;
+              const res = await apiFetch(url);
               if (res?.ok) {
-                foundProduct = await res.json();
+                const prod = await res.json();
+                if (!basketId || String(prod.numeroCabaz) === String(basketId) || String(basketId) === "230") {
+                  foundProduct = prod;
+                }
               }
             }
           } catch (e) {
             console.log("Fallback EAN lookup unavailable", e);
-          }
-        }
-
-        // 4. Offline fallback: populate from offline dictionary if network is unavailable
-        if (!foundProduct && ean) {
-          const offlineEntry = await getOfflineArtigoByEan(ean);
-          if (offlineEntry) {
-            foundProduct = {
-              id: -(Date.now()),
-              semana: week || "offline",
-              insignia: insignia || "",
-              loja: loja || "",
-              codigoArtigo: offlineEntry.codigoArtigo,
-              descricaoArtigo: offlineEntry.nome || `Artigo ${offlineEntry.codigoArtigo}`,
-              descricaoArtigoConcorrente: offlineEntry.nome || "",
-              quantidadeLiquida: offlineEntry.conteudo || "",
-              ean: String(ean).trim(),
-              tipoMarca: "PROPRIA",
-              umv: "UN",
-            };
           }
         }
 
@@ -355,11 +325,12 @@ export default function FormScan() {
           setSemEtiqueta(foundProduct.semEtiqueta || false);
           setPesoVariavel(foundProduct.pesoVariavel || false);
           form.setObservacoes(foundProduct.observacoes || "");
-                } else {
+        } else {
           form.setcodigoEan(ean ? String(ean) : "");
-          form.setNomeProduto("");
+          form.setNomeProduto(dictEntry?.nome || "");
           if (ean && fromScan === "true") {
             setNotFoundEan(String(ean));
+            setNotFoundProductName(dictEntry?.nome || "");
             setShowNotFoundModal(true);
             setTimeout(() => {
                 notFoundInputRef.current?.focus();
@@ -783,7 +754,7 @@ export default function FormScan() {
         umv: form.umv,
         observacoes: form.observacoes,
         pesoVariavel: pesoVariavel,
-        cabazSemanalId: product.id,
+        cabazSemanalId: (product.numeroCabaz && basketId && String(product.numeroCabaz) !== String(basketId)) ? undefined : product.id,
         recolhido: true,
         dataRecolha: new Date().toISOString(),
         naoEncontrado: false,
@@ -1611,7 +1582,9 @@ export default function FormScan() {
             alignItems: 'center'
           }}>
             <Text style={{ fontSize: 18, fontWeight: 'bold', marginBottom: 10, textAlign: 'center' }}>Artigo Não Encontrado</Text>
-            <Text style={{ fontSize: 14, textAlign: 'center', marginBottom: 20 }}>O artigo com EAN {notFoundEan} não existe neste cabaz. Deseja criar o artigo?</Text>
+            <Text style={{ fontSize: 14, textAlign: 'center', marginBottom: 20 }}>
+              O artigo com EAN {notFoundEan}{notFoundProductName ? `\n\n"${notFoundProductName}"\n` : " "}não existe neste cabaz. Deseja criar o artigo?
+            </Text>
             
             {/* Hidden input to capture continuous hardware scans */}
             <TextInput

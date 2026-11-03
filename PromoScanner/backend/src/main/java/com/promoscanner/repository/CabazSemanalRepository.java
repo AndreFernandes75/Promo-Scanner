@@ -148,6 +148,8 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
 
     List<CabazSemanal> findBySemanaAndCodigoArtigo(String semana, String codigoArtigo);
 
+    List<CabazSemanal> findBySemanaAndNumeroCabazAndCodigoArtigo(String semana, String numeroCabaz, String codigoArtigo);
+
     List<CabazSemanal> findByDescricaoAreaContainingIgnoreCase(String descricaoArea);
     List<CabazSemanal> findByDescricaoCategoriaContainingIgnoreCase(String descricaoCategoria);
     List<CabazSemanal> findByNomeCategoryManagerIgnoreCase(String nomeCategoryManager);

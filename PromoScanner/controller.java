@@ -376,6 +376,12 @@ public class CabazSemanalController {
             CabazSemanal master = null;
             if (item.getId() != null && item.getId() > 0) {
                 master = repository.findById(item.getId()).orElse(null);
+                // Strict isolation: if item specifies numeroCabaz, do not adopt a master from another basket
+                if (master != null && item.getNumeroCabaz() != null && !item.getNumeroCabaz().isBlank() && !"null".equalsIgnoreCase(item.getNumeroCabaz())) {
+                    if (!item.getNumeroCabaz().equals(master.getNumeroCabaz())) {
+                        master = null;
+                    }
+                }
             }
             if (master == null && item.getSemana() != null) {
                 String lookupCode = item.getCodigoArtigo();
@@ -383,9 +389,17 @@ public class CabazSemanalController {
                     lookupCode = item.getEan();
                 }
                 if (lookupCode != null && !lookupCode.trim().isEmpty()) {
-                    List<CabazSemanal> list = repository.findBySemanaAndCodigoArtigo(item.getSemana(), lookupCode);
-                    if (!list.isEmpty()) {
-                        master = list.get(0);
+                    if (item.getNumeroCabaz() != null && !item.getNumeroCabaz().isBlank() && !"null".equalsIgnoreCase(item.getNumeroCabaz())) {
+                        List<CabazSemanal> list = repository.findBySemanaAndNumeroCabazAndCodigoArtigo(item.getSemana(), item.getNumeroCabaz(), lookupCode);
+                        if (!list.isEmpty()) {
+                            master = list.get(0);
+                        }
+                    }
+                    if (master == null) {
+                        List<CabazSemanal> list = repository.findBySemanaAndCodigoArtigo(item.getSemana(), lookupCode);
+                        if (!list.isEmpty() && (item.getNumeroCabaz() == null || item.getNumeroCabaz().isBlank() || "null".equalsIgnoreCase(item.getNumeroCabaz()) || "230".equals(item.getNumeroCabaz()))) {
+                            master = list.get(0);
+                        }
                     }
                 }
             }
@@ -486,20 +500,42 @@ public class CabazSemanalController {
 
     // GET by EAN (barcode)
     @GetMapping("/ean/{ean}")
-    public ResponseEntity<CabazSemanal> getByEan(@PathVariable String ean) {
+    public ResponseEntity<CabazSemanal> getByEan(
+            @PathVariable String ean,
+            @RequestParam(required = false) String semana,
+            @RequestParam(required = false) String numeroCabaz) {
         String normalized = normalizeCode(ean);
 
-        List<CabazSemanal> list = repository.findByCodigoArtigo(normalized);
-        if (list.isEmpty() && normalized.startsWith("0")) {
-            list = repository.findByCodigoArtigo(normalized.replaceFirst("^0+", ""));
-        }
+        List<CabazSemanal> list;
+        boolean hasBasketFilter = semana != null && !semana.isBlank() && numeroCabaz != null && !numeroCabaz.isBlank() && !"null".equalsIgnoreCase(numeroCabaz);
 
-        if (list.isEmpty()) {
-            String mappedArtigo = eanMappingService.mapEanToArtigo(normalized).orElse(null);
-            if (mappedArtigo != null && !mappedArtigo.isBlank()) {
-                list = repository.findByCodigoArtigo(mappedArtigo);
-                if (list.isEmpty() && mappedArtigo.startsWith("0")) {
-                    list = repository.findByCodigoArtigo(mappedArtigo.replaceFirst("^0+", ""));
+        if (hasBasketFilter) {
+            list = repository.findBySemanaAndNumeroCabazAndCodigoArtigo(semana, numeroCabaz, normalized);
+            if (list.isEmpty() && normalized.startsWith("0")) {
+                list = repository.findBySemanaAndNumeroCabazAndCodigoArtigo(semana, numeroCabaz, normalized.replaceFirst("^0+", ""));
+            }
+            if (list.isEmpty()) {
+                String mappedArtigo = eanMappingService.mapEanToArtigo(normalized).orElse(null);
+                if (mappedArtigo != null && !mappedArtigo.isBlank()) {
+                    list = repository.findBySemanaAndNumeroCabazAndCodigoArtigo(semana, numeroCabaz, mappedArtigo);
+                    if (list.isEmpty() && mappedArtigo.startsWith("0")) {
+                        list = repository.findBySemanaAndNumeroCabazAndCodigoArtigo(semana, numeroCabaz, mappedArtigo.replaceFirst("^0+", ""));
+                    }
+                }
+            }
+        } else {
+            list = repository.findByCodigoArtigo(normalized);
+            if (list.isEmpty() && normalized.startsWith("0")) {
+                list = repository.findByCodigoArtigo(normalized.replaceFirst("^0+", ""));
+            }
+
+            if (list.isEmpty()) {
+                String mappedArtigo = eanMappingService.mapEanToArtigo(normalized).orElse(null);
+                if (mappedArtigo != null && !mappedArtigo.isBlank()) {
+                    list = repository.findByCodigoArtigo(mappedArtigo);
+                    if (list.isEmpty() && mappedArtigo.startsWith("0")) {
+                        list = repository.findByCodigoArtigo(mappedArtigo.replaceFirst("^0+", ""));
+                    }
                 }
             }
         }
