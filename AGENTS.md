@@ -148,6 +148,10 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
   - `npx tsc --noEmit`: 0 erros.
   - `npx expo lint`: 0 erros.
   - `diff` entre `api.js` (app e lib) e `offlineService.js` (app e lib): 100% idênticos.
+- **EAS Build Concluído com Sucesso**:
+  - Perfil: `preview` (APK para Android).
+  - Build ID: `ed78e290-3fae-44f6-bbcd-d0df9f5ce1af`.
+  - Link de Download: `https://expo.dev/accounts/oneperspectiveoflife/projects/PromoScanner/builds/ed78e290-3fae-44f6-bbcd-d0df9f5ce1af`.
 - Features protegidas 100% preservadas.
 - **Diagnóstico & Resolução da Leitura em Duplicado (Confirmação de Preços pelo Shopper)**:
   - **Problema Reportado**: Quando o auditor pistolar novamente o código de barras de um artigo que acabou de recolher (para confirmar se guardou), surgiam dois comportamentos anómalos: a) Mensagem de "artigo não encontrado" e b) Formulário com preço a vazio.
