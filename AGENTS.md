@@ -138,11 +138,18 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
     - Em `listOfProducts.tsx`: removido `setIsContextUpdating(true)` no foco; os artigos em cache local (`getCachedProducts`) são apresentados instantaneamente (< 10ms); eliminados pedidos remotos redundantes de 3.000 artigos e dicionário quando já existem produtos em cache; o overlay passa a ser exibido exclusivamente no envio formal (`handleSubmitCabazSemanal`) com `"A enviar recolha..."`.
     - Em `home.tsx`: `loadData` não aciona mais `setIsHomeUpdating(true)`; estatísticas locais e lojas em recolha são carregadas de imediato (< 5ms); sync e refresh correm verdadeiramente em segundo plano sem bloquear a interface; `fetchOfflineDictionary` verifica se o dicionário já está em `AsyncStorage` antes de tentar novo download.
     - Em `categoriesPage.tsx`: removida a condição `!cached[0]?.descricaoArea`, evitando download redundante de 3.000 artigos se a loja já estiver em cache.
+- **2. Garantia de Pedido Único de GPS na Instalação e Rastreio 100% Silencioso**:
+  - **Causa Raiz**: O método `logGpsAction` em `gpsService.ts` verificava `getForegroundPermissionsAsync()`, e se a permissão não estivesse concedida, invocava recursivamente `requestGpsPermission()`. Como `logGpsAction` é acionado a cada produto recolhido e a cada 5 minutos pelo temporizador periódico, o utilizador era repetidamente interrompido por popups do sistema Android.
+  - **Resolução**:
+    - Em `gpsService.ts`: `requestGpsPermission()` armazena a flag `gps_permission_already_requested` em `AsyncStorage`. O utilizador é abordado para concessão de permissão de GPS **exclusivamente uma única vez** (no primeiro login após instalação). Nunca mais a app abre caixas de diálogo a solicitar GPS.
+    - Em `logGpsAction`: verificação passiva com `getForegroundPermissionsAsync()`. Se a permissão não tiver sido concedida pelo utilizador, o método aborta silenciosamente (`return`) sem qualquer diálogo, aviso ou bloqueio.
+    - O envio e registo de coordenadas (em `LOGIN`, `INICIO_RECOLHA`, `EM_RECOLHA`, `SUBMETER`, `DESCARREGAR`) opera 100% em segundo plano (`background`), de forma invisível para o shopper.
 - **Validação & Testes**:
   - `npx tsc --noEmit`: 0 erros.
   - `npx expo lint`: 0 erros.
   - `diff` entre ficheiros espelho: 100% idênticos.
 - Features protegidas 100% preservadas.
+
 
 ### 2026-11-04 (Aceleração do Scan Offline, Preservação da Sessão no Bloqueio de Ecrã e Visibilidade de Artigos)
 - **1. Aceleração de Scan de Códigos de Barras Offline (< 800ms vs 11s)**:
