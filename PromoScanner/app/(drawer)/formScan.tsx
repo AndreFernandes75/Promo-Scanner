@@ -289,10 +289,11 @@ export default function FormScan() {
 
         // 2. Fallback to API if not in cache (only if searchId or barcode not mapped in dictionary)
         // Note: If dictEntry exists, we already know the article code and it wasn't in cached (not in this basket!)
+        let networkUnavailable = false;
         if (!foundProduct && !dictEntry) {
           try {
             if (searchId) {
-              const res = await apiFetch(`/api/cabaz/${searchId}`);
+              const res = await apiFetch(`/api/cabaz/${searchId}`, { timeout: 1500, retries: 1 });
               if (res?.ok) {
                 const prod = await res.json();
                 if (!basketId || String(prod.numeroCabaz) === String(basketId) || String(basketId) === "230") {
@@ -301,7 +302,8 @@ export default function FormScan() {
               }
             } else if (isBarcodeScan && week && insignia && loja) {
               const res = await apiFetch(
-                `/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&numeroCabaz=${encodeURIComponent(basketId || "230")}&codigoArtigo=${encodeURIComponent(String(ean))}&size=5`
+                `/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&numeroCabaz=${encodeURIComponent(basketId || "230")}&codigoArtigo=${encodeURIComponent(String(ean))}&size=5`,
+                { timeout: 800, retries: 1 }
               );
               if (res?.ok) {
                 const data = await res.json();
@@ -315,19 +317,21 @@ export default function FormScan() {
               }
             }
           } catch (e) {
+            networkUnavailable = true;
             console.log("Offline mode: Product search API unavailable", e);
           }
         }
 
         // 3. Fallback: scoped lookup by scanned EAN (strictly in active basket)
-        if (!foundProduct && ean && !dictEntry) {
+        // Skip if network is already known to be unavailable to avoid hanging offline
+        if (!foundProduct && ean && !dictEntry && !networkUnavailable) {
           try {
             const normalizedEan = normalizeScannedCode(String(ean));
             if (normalizedEan.length >= 6) {
               const url = (week && basketId)
                 ? `/api/cabaz/ean/${encodeURIComponent(normalizedEan)}?semana=${encodeURIComponent(week)}&numeroCabaz=${encodeURIComponent(basketId)}`
                 : `/api/cabaz/ean/${encodeURIComponent(normalizedEan)}`;
-              const res = await apiFetch(url);
+              const res = await apiFetch(url, { timeout: 800, retries: 1 });
               if (res?.ok) {
                 const prod = await res.json();
                 if (!basketId || String(prod.numeroCabaz) === String(basketId) || String(basketId) === "230") {

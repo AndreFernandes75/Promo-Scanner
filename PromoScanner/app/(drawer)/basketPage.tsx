@@ -38,19 +38,7 @@ export default function BasketPage() {
   const [subBaskets, setSubBaskets] = React.useState<any[]>([]);
   const [loading, setLoading] = React.useState(false);
 
-  React.useEffect(() => {
-    const checkActive = async () => {
-      const active = await hasActiveStoreProgress();
-      if (active) {
-        Alert.alert(
-          "Recolha em curso",
-          "Tem uma recolha em curso. Conclua-a ou elimine-a antes de poder selecionar outro cabaz.",
-          [{ text: "OK", onPress: () => router.replace("/home") }]
-        );
-      }
-    };
-    checkActive();
-  }, []);
+
 
   React.useEffect(() => {
     const checkRole = async () => {

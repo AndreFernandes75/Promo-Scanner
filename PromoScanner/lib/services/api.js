@@ -5,15 +5,37 @@ import { Platform } from "react-native";
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const doFetch = async (fullUrl, options, token) => {
-  return fetch(fullUrl, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token && { Authorization: `Bearer ${token}` }),
-      ...options.headers,
-    },
-  });
+const doFetch = async (fullUrl, options, token, timeoutMs) => {
+  let controller = null;
+  let timeoutId = null;
+
+  if (timeoutMs && timeoutMs > 0 && typeof AbortController !== "undefined") {
+    controller = new AbortController();
+    timeoutId = setTimeout(() => {
+      try {
+        controller.abort();
+      } catch (_e) {
+        // ignore
+      }
+    }, timeoutMs);
+  }
+
+  try {
+    const response = await fetch(fullUrl, {
+      ...options,
+      signal: controller ? controller.signal : options.signal,
+      headers: {
+        "Content-Type": "application/json",
+        ...(token && { Authorization: `Bearer ${token}` }),
+        ...options.headers,
+      },
+    });
+    return response;
+  } finally {
+    if (timeoutId) {
+      clearTimeout(timeoutId);
+    }
+  }
 };
 
 export const apiFetch = async (url, options = {}, retries = 3) => {
@@ -30,11 +52,13 @@ export const apiFetch = async (url, options = {}, retries = 3) => {
     fullUrl = `${baseUrl}${url}`;
   }
 
+  const maxAttempts = options.retries !== undefined ? options.retries : retries;
+  const timeoutMs = options.timeout !== undefined ? options.timeout : null;
   let lastError = null;
 
-  for (let attempt = 1; attempt <= retries; attempt++) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
-      let response = await doFetch(fullUrl, options, token);
+      let response = await doFetch(fullUrl, options, token, timeoutMs);
 
       // Handle token expiration or unauthorized (401)
       if (response.status === 401) {
@@ -45,7 +69,7 @@ export const apiFetch = async (url, options = {}, retries = 3) => {
             if (newToken) {
               await saveToken(newToken);
               token = newToken;
-              response = await doFetch(fullUrl, options, token);
+              response = await doFetch(fullUrl, options, token, timeoutMs);
             }
           }
         } catch (authErr) {
@@ -56,8 +80,8 @@ export const apiFetch = async (url, options = {}, retries = 3) => {
       return response;
     } catch (networkErr) {
       lastError = networkErr;
-      if (attempt < retries) {
-        await wait(attempt * 1200);
+      if (attempt < maxAttempts) {
+        await wait(Math.min(attempt * 1200, 2000));
       }
     }
   }

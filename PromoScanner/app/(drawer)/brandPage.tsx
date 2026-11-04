@@ -15,19 +15,7 @@ export default function BrandPage() {
   const [insignias, setInsignias] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    const checkActive = async () => {
-      const active = await hasActiveStoreProgress();
-      if (active) {
-        Alert.alert(
-          "Recolha em curso",
-          "Tem uma recolha em curso. Conclua-a ou elimine-a antes de poder selecionar outra marca.",
-          [{ text: "OK", onPress: () => router.replace("/home") }]
-        );
-      }
-    };
-    checkActive();
-  }, []);
+
 
   useEffect(() => {
     const fetchInsignias = async () => {

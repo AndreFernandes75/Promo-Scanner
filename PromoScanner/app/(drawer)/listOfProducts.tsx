@@ -53,6 +53,17 @@ import {
 
 const norm = (s: any) => String(s ?? "").trim();
 
+const getDisplayName = (item: any) => {
+  if (!item) return "";
+  const desc = item.descricaoArtigo?.trim();
+  if (desc) return desc;
+  const descConc = item.descricaoArtigoConcorrente?.trim();
+  if (descConc) return descConc;
+  if (item.codigoArtigo) return `Artigo #${item.codigoArtigo}`;
+  if (item.ean) return `EAN ${item.ean}`;
+  return "Artigo sem descrição";
+};
+
 export default function ListOfProducts() {
   const [products, setProducts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -225,9 +236,9 @@ export default function ListOfProducts() {
               }
 
               articles = [...articles].sort((a: any, b: any) => {
-                const descA = (a.descricaoArtigo ?? "").toLowerCase();
-                const descB = (b.descricaoArtigo ?? "").toLowerCase();
-                return descA < descB ? -1 : descA > descB ? 1 : 0;
+                const descA = getDisplayName(a).toLowerCase();
+                const descB = getDisplayName(b).toLowerCase();
+                return descA.localeCompare(descB, "pt", { sensitivity: "base" });
               });
 
               setProducts(articles);
@@ -253,8 +264,9 @@ export default function ListOfProducts() {
       // In Shopping Livre, tapping a product in the session list can view/edit it
       router.replace(`/newProduct?id=${product.id}&ean=${product.ean}`);
     } else {
+      const displayName = getDisplayName(product);
       router.replace(
-        `/formScan?id=${product.id}&name=${encodeURIComponent(product.descricaoArtigo)}`,
+        `/formScan?id=${product.id}&name=${encodeURIComponent(displayName)}`,
       );
     }
   };
@@ -403,9 +415,9 @@ export default function ListOfProducts() {
             );
           }
           articles = [...articles].sort((a: any, b: any) => {
-            const descA = (a.descricaoArtigo ?? "").toLowerCase();
-            const descB = (b.descricaoArtigo ?? "").toLowerCase();
-            return descA < descB ? -1 : descA > descB ? 1 : 0;
+            const descA = getDisplayName(a).toLowerCase();
+            const descB = getDisplayName(b).toLowerCase();
+            return descA.localeCompare(descB, "pt", { sensitivity: "base" });
           });
           setProducts(articles);
         }
@@ -507,9 +519,11 @@ export default function ListOfProducts() {
     return displayProducts.filter((item: any) => {
       const targetStr = normalizeString(
         [
+          getDisplayName(item),
           item.descricaoArtigo,
           item.descricaoArtigoConcorrente,
           item.codigoArtigo,
+          item.ean,
         ].join(" ")
       );
       return searchWords.every((word) => targetStr.includes(word));
@@ -783,7 +797,7 @@ export default function ListOfProducts() {
         <View style={{ flex: 1 }}>
           <FlatList
             data={filteredDisplayProducts}
-            keyExtractor={(item, index) => index.toString()}
+            keyExtractor={(item, index) => item?.id ? `prod-${item.id}` : `art-${item?.codigoArtigo || item?.ean || index}`}
             contentContainerStyle={{
               padding: 16,
               paddingBottom: (cabazType !== "livre" && collectedItems > 0) || (cabazType === "livre" && products.length > 0) ? 90 : 20,
@@ -794,7 +808,7 @@ export default function ListOfProducts() {
             initialNumToRender={15}
             maxToRenderPerBatch={15}
             windowSize={5}
-            removeClippedSubviews={Platform.OS !== "web"}
+            removeClippedSubviews={false}
             renderItem={({ item }) => (
               <TouchableOpacity
                 style={[
@@ -819,10 +833,17 @@ export default function ListOfProducts() {
                       fontWeight: "600",
                     }}
                   >
-                    {item.descricaoArtigo}
+                    {getDisplayName(item)}
                   </Text>
+                  {(!!item.codigoArtigo || !!item.ean) && (
+                    <Text style={{ fontSize: 11, color: item.recolhido ? "#999" : "#666", marginTop: 2 }}>
+                      {item.codigoArtigo ? `Cód: ${item.codigoArtigo}` : ""}
+                      {item.codigoArtigo && item.ean ? " | " : ""}
+                      {item.ean ? `EAN: ${item.ean}` : ""}
+                    </Text>
+                  )}
                   {/* Competitor Description Below Item Description */}
-                  {!!item.descricaoArtigoConcorrente && (
+                  {!!item.descricaoArtigoConcorrente && item.descricaoArtigoConcorrente !== item.descricaoArtigo && (
                     <View style={{ flexDirection: "row", alignItems: "center", marginTop: 4 }}>
                       <Ionicons
                         name="storefront-outline"

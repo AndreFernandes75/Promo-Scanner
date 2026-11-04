@@ -1,23 +1,26 @@
 import { Redirect } from "expo-router";
 import { useEffect, useState } from "react";
-import { removeToken } from "@/lib/storage/authService";
+import { getToken } from "@/lib/storage/authService";
 import { View, ActivityIndicator } from "react-native";
 import { COLORS } from "../styles/styles";
 
 export default function RootLayout() {
   const [loading, setLoading] = useState(true);
+  const [hasToken, setHasToken] = useState(false);
 
   useEffect(() => {
-    const clearAuthOnLaunch = async () => {
+    const checkAuthOnLaunch = async () => {
       try {
-        await removeToken();
+        const token = await getToken();
+        setHasToken(Boolean(token));
       } catch (e) {
-        console.error("Error clearing token on launch:", e);
+        console.error("Error checking token on launch:", e);
+        setHasToken(false);
       } finally {
         setLoading(false);
       }
     };
-    clearAuthOnLaunch();
+    checkAuthOnLaunch();
   }, []);
 
   if (loading) {
@@ -28,5 +31,5 @@ export default function RootLayout() {
     );
   }
 
-  return <Redirect href="/login" />;
+  return hasToken ? <Redirect href="/(drawer)/home" /> : <Redirect href="/login" />;
 }

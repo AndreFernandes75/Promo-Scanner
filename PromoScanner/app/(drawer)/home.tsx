@@ -220,8 +220,9 @@ export default function Home() {
           setWeeks(weeksData);
           if (weeksData.length > 0) {
             const saved = await getSelectedWeek();
+            const latestWeek = weeksData[weeksData.length - 1];
             let idx = weeksData.indexOf(saved || "");
-            if (idx === -1) {
+            if (idx === -1 || (saved && saved < latestWeek)) {
               idx = weeksData.length - 1;
               await saveSelectedWeek(weeksData[idx]);
             }
@@ -1022,14 +1023,9 @@ export default function Home() {
               style={[
                 GLOBAL_STYLES.button,
                 { alignSelf: "center", marginTop: 30, marginBottom: 30 },
-                sortedStoreProgress.length > 0 && { backgroundColor: COLORS.gray, opacity: 0.6 }
               ]}
               onPress={() => {
                 if (isHomeUpdating) {
-                  return;
-                }
-                if (sortedStoreProgress.length > 0) {
-                  Alert.alert("Aviso", "Tem uma recolha em curso. Conclua-a ou elimine-a antes de descarregar outra.");
                   return;
                 }
                 handleSyncAndNavigate();
