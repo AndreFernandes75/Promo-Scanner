@@ -8,12 +8,20 @@ const HAS_STARTED_KEY = 'has_started_collection_gps';
 let lastGpsLogTime = 0;
 let periodicIntervalId: any = null;
 
+const GPS_PERMISSION_ASKED_KEY = 'gps_permission_already_requested';
+
 export const requestGpsPermission = async (): Promise<boolean> => {
   try {
     const { status: existingStatus } = await Location.getForegroundPermissionsAsync();
     if (existingStatus === 'granted') {
       return true;
     }
+    // Only prompt the user ONCE ever upon installation / initial login
+    const alreadyAsked = await AsyncStorage.getItem(GPS_PERMISSION_ASKED_KEY);
+    if (alreadyAsked) {
+      return false;
+    }
+    await AsyncStorage.setItem(GPS_PERMISSION_ASKED_KEY, 'true');
     const { status } = await Location.requestForegroundPermissionsAsync();
     return status === 'granted';
   } catch (e) {
@@ -49,15 +57,9 @@ const getPositionWithFallback = async (): Promise<Location.LocationObject | null
 
 export const logGpsAction = async (actionType: string) => {
   try {
-    let hasPermission = false;
+    // Silent check ONLY: NEVER prompt during background action logging!
     const { status } = await Location.getForegroundPermissionsAsync();
-    if (status === 'granted') {
-      hasPermission = true;
-    } else {
-      hasPermission = await requestGpsPermission();
-    }
-
-    if (!hasPermission) {
+    if (status !== 'granted') {
       return;
     }
 

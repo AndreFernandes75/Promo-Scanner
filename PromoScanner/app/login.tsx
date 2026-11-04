@@ -10,7 +10,7 @@ import { RootStackParamList } from "../types/types";
 import { login } from "@/lib/services/authService";
 import { getToken, saveToken, saveCredentials } from "@/lib/storage/authService";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { logGpsAction } from "@/lib/services/gpsService";
+import { logGpsAction, requestGpsPermission } from "@/lib/services/gpsService";
 
 type LoginScreenNavigationProp = NavigationProp<RootStackParamList, "login">;
 
@@ -74,6 +74,7 @@ export default function Login() {
         await saveCredentials(username, password);
         await AsyncStorage.setItem("logged_in_username", username);
         try {
+          await requestGpsPermission();
           await logGpsAction("LOGIN");
         } catch (gpsErr) {
           console.log("GPS login error (ignored):", gpsErr);

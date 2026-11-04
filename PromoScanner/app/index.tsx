@@ -1,6 +1,7 @@
 import { Redirect } from "expo-router";
 import { useEffect, useState } from "react";
 import { getToken } from "@/lib/storage/authService";
+import { requestGpsPermission } from "@/lib/services/gpsService";
 import { View, ActivityIndicator } from "react-native";
 import { COLORS } from "../styles/styles";
 
@@ -13,6 +14,9 @@ export default function RootLayout() {
       try {
         const token = await getToken();
         setHasToken(Boolean(token));
+        if (token) {
+          requestGpsPermission().catch(() => {});
+        }
       } catch (e) {
         console.error("Error checking token on launch:", e);
         setHasToken(false);
