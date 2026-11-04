@@ -131,6 +131,20 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-04 (Correção do Scan em Duplicado: Recuperação Imediata de Preço Recolhido e Eliminação de Alerta no Reconhecimento)
+- **Diagnóstico & Resolução da Leitura em Duplicado (Confirmação de Preços pelo Shopper)**:
+  - **Problema Reportado**: Quando o auditor pistolar novamente o código de barras de um artigo que acabou de recolher (para confirmar se guardou), surgiam dois comportamentos anómalos: a) Mensagem de "artigo não encontrado" e b) Formulário com preço a vazio.
+  - **Causa Raiz**: O `loadProduct` em `formScan.tsx` confiava apenas na cache de produtos (`getCachedProducts`). Se a cache estivesse a inicializar ou se o produto foi recolhido offline, o registo encontrava-se em `pending_sync_collections` mas não era consultado diretamente na abertura pelo código de barras. Sem encontrar o produto na cache, caía no bloco `else`, limpando o preço e exibindo a modal de "não encontrado". Além disso, em `updateCachedProductStatus`, se `dataStr` fosse nulo, o loop executava `continue;` em vez de inicializar o array da cache local.
+  - **Correção 1 (Lookup em Pending Collections)**: Em `formScan.tsx`, adicionado o passo 0 que inspeciona de imediato `getPendingCollections()` por EAN, código de artigo e ponte do dicionário. Se o artigo já foi recolhido nesta loja/semana, carrega instantaneamente o preço introduzido (`precoRegular`, `precoPromocao`, status de promoção e observações), permitindo ao shopper confirmar o valor sem mensagens de erro nem campos vazios.
+  - **Correção 2 (Formatação Numérica)**: Função `formatPrice` com `.toFixed(2)` para garantir que números decimais (ex: 4.5) surgem como `"4.50"` no formulário e no teclado virtual.
+  - **Correção 3 (Eliminação do Modal em Artigos Conhecidos)**: O modal de "não encontrado" só é ativado se o artigo não existir nem em pendentes, nem em cache, nem no dicionário offline (`!dictEntry`).
+  - **Correção 4 (Resiliência de Cache)**: Em `offlineService.js`, `updateCachedProductStatus` inicializa array vazio caso `dataStr` não exista, e `getCachedProducts` devolve as recolhas pendentes mesmo na ausência transitória do ficheiro base da loja.
+- **Validação & Testes**:
+  - `npx tsc --noEmit`: 0 erros.
+  - `npx expo lint`: 0 erros.
+  - `diff` entre `PromoScanner/app/storage/offlineService.js` e `PromoScanner/lib/storage/offlineService.js`: 100% idênticos.
+- Features protegidas 100% preservadas.
+
 ### 2026-11-04 (Correção da Persistência Offline de Recolhas, Filtros de Categorias e Carga Integral do Cabaz)
 - **Diagnóstico & Resolução da Operação 100% Offline em Loja**:
   - **Causa Raiz 1 (Descarte Destrutivo de Cache)**: Em `listOfProducts.tsx` e `categoriesPage.tsx`, havia uma verificação que definia a lista de artigos como `null` se o primeiro artigo não tivesse `descricaoArea`. Em offline, o fetch subsequente falhava, esvaziando a lista de produtos em cache e quebrando os filtros de categorias. Removida a invalidação destrutiva em ambos os ficheiros.

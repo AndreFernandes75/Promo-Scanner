@@ -386,7 +386,13 @@ export const getCachedProducts = async (semana, insignia, loja, basketIdOverride
       }
     }
 
-    if (!data) return null;
+    if (!data) {
+      const pendingItems = await mergePendingWithProducts([], semana, insignia, loja, normalizedBasketId);
+      if (pendingItems && pendingItems.length > 0) {
+        return pendingItems.map(compactProduct);
+      }
+      return null;
+    }
 
     let products = JSON.parse(data);
     // Strict isolation for dedicated parafarmacia baskets (181..186)
@@ -470,9 +476,7 @@ const updateCachedProductStatus = async (id, recolhido, details) => {
 
     for (const key of targetKeys) {
       const dataStr = await AsyncStorage.getItem(key);
-      if (!dataStr) continue;
-
-      const products = JSON.parse(dataStr);
+      const products = dataStr ? JSON.parse(dataStr) : [];
       let updated = false;
 
       const newProducts = products.map(p => {

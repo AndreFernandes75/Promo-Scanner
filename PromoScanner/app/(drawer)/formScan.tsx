@@ -197,14 +197,44 @@ export default function FormScan() {
           dictEntry = await getOfflineArtigoByEan(ean);
         }
 
-        if (week && insignia && loja) {
+        // 0. Search in local pending collections first (if the shopper already recolheu this product in this store)
+        const targetEan = String(ean || "").trim();
+        const cleanTargetEan = targetEan.replace(/^0+/, "");
+        const dictCod = dictEntry?.codigoArtigo ? String(dictEntry.codigoArtigo).trim() : "";
+        const cleanDictCod = dictCod.replace(/^0+/, "");
+
+        try {
+          const pending = await getPendingCollections();
+          for (const item of Object.values(pending) as any[]) {
+            if (item && item.semana === week && item.insignia === insignia && item.loja === loja) {
+              const pId = item.id !== undefined && item.id !== null ? String(item.id).trim() : "";
+              const prodEan = String(item.ean || "").trim();
+              const cleanProdEan = prodEan.replace(/^0+/, "");
+              const prodCod = String(item.codigoArtigo || "").trim();
+              const cleanProdCod = prodCod.replace(/^0+/, "");
+
+              const matches =
+                (searchId && pId && pId === String(searchId)) ||
+                (isBarcodeScan && (
+                  (prodEan && (prodEan === targetEan || cleanProdEan === cleanTargetEan)) ||
+                  (prodCod && (prodCod === targetEan || cleanProdCod === cleanTargetEan)) ||
+                  (dictCod && (prodCod === dictCod || cleanProdCod === cleanDictCod))
+                ));
+
+              if (matches) {
+                foundProduct = item;
+                break;
+              }
+            }
+          }
+        } catch (e) {
+          console.warn("Error checking pending collections in formScan:", e);
+        }
+
+        // 1. Search in local offline cache if not in pending collections
+        if (!foundProduct && week && insignia && loja) {
           const cached = await getCachedProducts(week, insignia, loja, basketId);
           if (cached && Array.isArray(cached)) {
-            const targetEan = String(ean || "").trim();
-            const cleanTargetEan = targetEan.replace(/^0+/, "");
-            const dictCod = dictEntry?.codigoArtigo ? String(dictEntry.codigoArtigo).trim() : "";
-            const cleanDictCod = dictCod.replace(/^0+/, "");
-
             const matchesProduct = (p: any) => {
               if (searchId && String(p.id) === String(searchId)) {
                 return true;
@@ -313,8 +343,7 @@ export default function FormScan() {
         // 4. Offline fallback: populate from offline dictionary if network is unavailable
         if (!foundProduct && ean) {
           const offlineEntry = dictEntry || (await getOfflineArtigoByEan(ean));
-          const isDedicatedParaf = basketId && ["181", "182", "183", "184", "185", "186"].includes(String(basketId).trim());
-          if (offlineEntry && !isDedicatedParaf) {
+          if (offlineEntry) {
             foundProduct = {
               id: -(Date.now()),
               semana: week || "202645",
@@ -334,25 +363,24 @@ export default function FormScan() {
 
         if (foundProduct) {
           applyFoundProductToForm(foundProduct, ean ? String(ean) : "");
-          form.setPrecoPrateleira(
-            foundProduct.precoRegular ? String(foundProduct.precoRegular) : "",
-          );
-          form.setPrecoPromocao(
-            foundProduct.precoPromocao
-              ? String(foundProduct.precoPromocao)
-              : "",
-          );
-          setIsChecked(foundProduct.temPromocao || false);
-          setNaoEncontrado(foundProduct.naoEncontrado || false);
-          setSemEtiqueta(foundProduct.semEtiqueta || false);
-          setPesoVariavel(foundProduct.pesoVariavel || false);
+          const formatPrice = (val: any) => {
+            if (val === undefined || val === null || val === "") return "";
+            if (typeof val === "number") return val.toFixed(2);
+            return String(val);
+          };
+          form.setPrecoPrateleira(formatPrice(foundProduct.precoRegular));
+          form.setPrecoPromocao(formatPrice(foundProduct.precoPromocao));
+          setIsChecked(!!foundProduct.temPromocao);
+          setNaoEncontrado(!!foundProduct.naoEncontrado);
+          setSemEtiqueta(!!foundProduct.semEtiqueta);
+          setPesoVariavel(!!foundProduct.pesoVariavel);
           form.setObservacoes(foundProduct.observacoes || "");
         } else {
           form.setcodigoEan(ean ? String(ean) : "");
           form.setNomeProduto(dictEntry?.nome || "");
-          if (ean && fromScan === "true") {
+          if (ean && fromScan === "true" && !dictEntry) {
             setNotFoundEan(String(ean));
-            setNotFoundProductName(dictEntry?.nome || "");
+            setNotFoundProductName("");
             setShowNotFoundModal(true);
             setTimeout(() => {
                 notFoundInputRef.current?.focus();
