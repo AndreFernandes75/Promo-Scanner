@@ -148,6 +148,10 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
   - `npx tsc --noEmit`: 0 erros.
   - `npx expo lint`: 0 erros.
   - `diff` entre ficheiros espelho: 100% idênticos.
+- **EAS Build Concluído com Sucesso**:
+  - Perfil: `preview` (APK para Android).
+  - Build ID: `27f03f57-e661-4511-8cef-230cc02d17a7`.
+  - Link de Download: `https://expo.dev/accounts/oneperspectiveoflife/projects/PromoScanner/builds/27f03f57-e661-4511-8cef-230cc02d17a7`.
 - Features protegidas 100% preservadas.
 
 
