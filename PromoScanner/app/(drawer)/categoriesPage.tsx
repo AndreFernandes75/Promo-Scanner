@@ -113,11 +113,12 @@ export default function CategoriesPage() {
             setLoading(false);
           }
 
-          // 2. Fetch fresh list from server if not cached (or if cached lacks category hierarchy)
-          if (!cached || cached.length === 0 || !cached[0]?.descricaoArea) {
+          // 2. Fetch fresh list from server ONLY if not cached at all
+          if (!cached || cached.length === 0) {
             try {
               const res = await apiFetch(
                 `/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&numeroCabaz=${encodeURIComponent(basketId || "")}&size=3000`,
+                { timeout: 3000, retries: 1 }
               );
               if (res.ok) {
                 const data = await res.json();

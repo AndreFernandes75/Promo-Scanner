@@ -132,7 +132,6 @@ export default function ListOfProducts() {
       setSearchText("");
       startPeriodicCollectionTracking(5);
       const fetchProducts = async () => {
-        setIsContextUpdating(true);
         try {
           const [type, week, insignia, loja, category, catFilter, basketId] = await Promise.all([
             getSelectedCabazType(),
@@ -152,13 +151,14 @@ export default function ListOfProducts() {
 
           if (type === "livre") {
             // --- SHOPPING LIVRE MODE ---
-            // 1. Try to load local Shopping Livre collections
+            // 1. Load local Shopping Livre collections instantly
             let activeCollections = await getShoppingLivreLocally();
             setProducts(activeCollections);
+            setLoading(false);
             
-            // 2. Fetch fresh from server
+            // 2. Refresh from server in background if possible
             try {
-              const res = await apiFetch("/api/shopping-livre");
+              const res = await apiFetch("/api/shopping-livre", { timeout: 1500, retries: 1 });
               if (res.ok) {
                 const remoteCollections = await res.json();
                 activeCollections = mergeShoppingLivreCollections(
@@ -173,38 +173,27 @@ export default function ListOfProducts() {
                   "shopping_livre_collections",
                   JSON.stringify(activeCollections),
                 );
+                setProducts(activeCollections);
               }
             } catch (err) {
               console.log("Offline or error fetching Shopping Livre:", err);
             }
-            setProducts(activeCollections);
           } else {
             // --- CABAZ SEMANAL MODE ---
             // 1. Try to load from offline cache first with basketId
             let articles = await getCachedProducts(week, insignia, loja, basketId);
-            // 2. If not cached, or if online and cached list is missing category hierarchy, fetch from server
-            if (!articles || (articles.length > 0 && !articles[0]?.descricaoArea)) {
+            // 2. Fetch from server ONLY if local cache is completely empty
+            if (!articles || articles.length === 0) {
               try {
                 const res = await apiFetch(
                   `/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&numeroCabaz=${encodeURIComponent(basketId || "")}&size=3000`,
+                  { timeout: 3000, retries: 1 }
                 );
                 if (res?.ok) {
                   const data = await res.json();
                   const rawArticles = data.content || [];
                   articles = await mergePendingWithProducts(rawArticles, week, insignia, loja, basketId);
                   await cacheProducts(week, insignia, loja, articles, basketId);
-                  
-                  // Fetch Offline Dictionary
-                  try {
-                      const dictRes = await apiFetch(`/api/cabaz/offline-dictionary`);
-                      if (dictRes?.ok) {
-                          const dictData = await dictRes.json();
-                          await AsyncStorage.setItem("offlineDictionary", JSON.stringify(dictData));
-                          await saveOfflineDictionary(dictData);
-                      }
-                  } catch(e) {
-                      console.log("Could not fetch offline dictionary", e);
-                  }
                 }
               } catch (e) {
                 console.log("Offline mode: Server search unavailable", e);
@@ -1027,7 +1016,7 @@ export default function ListOfProducts() {
                 textAlign: "center",
               }}
             >
-              A atualizar lista...
+              A enviar recolha...
             </Text>
           </View>
         </View>

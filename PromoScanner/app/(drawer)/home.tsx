@@ -405,7 +405,6 @@ export default function Home() {
       };
 
       const loadData = async () => {
-        setIsHomeUpdating(true);
         try {
           // Load cached instantly first so the UI feels fast
           if (currentWeekIndex !== -1 && weeks.length > 0) {
@@ -433,11 +432,11 @@ export default function Home() {
             );
           }
 
-          // Sync first, then fetch fresh data
-          await runSilentSync();
-          await fetchStats();
-        } finally {
-          setIsHomeUpdating(false);
+          // Background sync and refresh without blocking the screen
+          runSilentSync().catch(e => console.log("Silent sync error:", e));
+          fetchStats().catch(e => console.log("Silent fetchStats error:", e));
+        } catch (e) {
+          console.log("Error loading cached home data:", e);
         }
       };
 
@@ -457,9 +456,15 @@ export default function Home() {
     }
   };
 
-  const fetchOfflineDictionary = async () => {
+  const fetchOfflineDictionary = async (force = false) => {
     try {
-      const dictRes = await apiFetch(`/api/cabaz/offline-dictionary`);
+      if (!force) {
+        const existing = await AsyncStorage.getItem("offlineDictionary");
+        if (existing) {
+          return; // Already present in cache, avoid re-downloading on every focus
+        }
+      }
+      const dictRes = await apiFetch(`/api/cabaz/offline-dictionary`, { timeout: 5000, retries: 1 });
       if (dictRes?.ok) {
         const dictData = await dictRes.json();
         await AsyncStorage.setItem("offlineDictionary", JSON.stringify(dictData));
@@ -519,7 +524,7 @@ export default function Home() {
     } catch (e) {
       console.error(e);
     }
-    await fetchOfflineDictionary();
+    await fetchOfflineDictionary(true);
     router.replace("/basketPage");
   };
 
