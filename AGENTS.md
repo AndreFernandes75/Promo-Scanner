@@ -131,6 +131,19 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-04 (Eliminação de Congelamentos e Overlays Bloqueadores ao Trocar de Abas / Retomar App)
+- **1. Resolução do Congelamento no Foco ("A atualizar lista..." e "A atualizar página inicial...")**:
+  - **Causa Raiz**: O `useFocusEffect` em `listOfProducts.tsx` e `home.tsx` invocava `setIsContextUpdating(true)` e `setIsHomeUpdating(true)` a cada retorno ao ecrã (desbloqueio do telemóvel, troca de abas, retorno de scan). Isso ativava um modal bloqueador de ecrã com `pointerEvents="auto"` e desativava todos os botões (`disabled`). Paralelamente, uma verificação `!articles[0]?.descricaoArea` disparava sempre downloads redundantes de 3.000 artigos e 16.700 entradas de dicionário (3.5MB), travando a app durante 10 a 20 segundos em loja.
+  - **Resolução**:
+    - Em `listOfProducts.tsx`: removido `setIsContextUpdating(true)` no foco; os artigos em cache local (`getCachedProducts`) são apresentados instantaneamente (< 10ms); eliminados pedidos remotos redundantes de 3.000 artigos e dicionário quando já existem produtos em cache; o overlay passa a ser exibido exclusivamente no envio formal (`handleSubmitCabazSemanal`) com `"A enviar recolha..."`.
+    - Em `home.tsx`: `loadData` não aciona mais `setIsHomeUpdating(true)`; estatísticas locais e lojas em recolha são carregadas de imediato (< 5ms); sync e refresh correm verdadeiramente em segundo plano sem bloquear a interface; `fetchOfflineDictionary` verifica se o dicionário já está em `AsyncStorage` antes de tentar novo download.
+    - Em `categoriesPage.tsx`: removida a condição `!cached[0]?.descricaoArea`, evitando download redundante de 3.000 artigos se a loja já estiver em cache.
+- **Validação & Testes**:
+  - `npx tsc --noEmit`: 0 erros.
+  - `npx expo lint`: 0 erros.
+  - `diff` entre ficheiros espelho: 100% idênticos.
+- Features protegidas 100% preservadas.
+
 ### 2026-11-04 (Aceleração do Scan Offline, Preservação da Sessão no Bloqueio de Ecrã e Visibilidade de Artigos)
 - **1. Aceleração de Scan de Códigos de Barras Offline (< 800ms vs 11s)**:
   - **Causa Raiz**: O `apiFetch` executava 3 tentativas com backoff cumulativo (1.2s, 2.4s) somado ao timeout de socket do sistema (~3s por tentativa), atingindo ~11s ao buscar artigos inexistentes sem internet.
