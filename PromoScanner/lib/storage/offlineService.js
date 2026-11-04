@@ -303,6 +303,14 @@ export const mergePendingWithProducts = async (products, semana, insignia, loja,
   }
 };
 
+let inMemoryStoreKey = null;
+let inMemoryStoreProducts = null;
+
+export const clearInMemoryProductsCache = () => {
+  inMemoryStoreKey = null;
+  inMemoryStoreProducts = null;
+};
+
 /**
  * @param {string} semana
  * @param {string} insignia
@@ -323,7 +331,10 @@ export const cacheProducts = async (semana, insignia, loja, products, basketIdOv
 
   const mergedProducts = await mergePendingWithProducts(safeProducts, semana, insignia, loja, normalizedBasketId);
   const key = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}#${normalizedBasketId}`;
-  const compacted = JSON.stringify(mergedProducts.map(compactProduct));
+  const compactedArray = mergedProducts.map(compactProduct);
+  inMemoryStoreKey = key;
+  inMemoryStoreProducts = compactedArray;
+  const compacted = JSON.stringify(compactedArray);
   try {
     await AsyncStorage.setItem(key, compacted);
   } catch (e) {
@@ -354,6 +365,12 @@ export const getCachedProducts = async (semana, insignia, loja, basketIdOverride
     const basketId = basketIdOverride !== null && basketIdOverride !== undefined ? basketIdOverride : await getSelectedBasketId();
     const normalizedBasketId = basketId === null || basketId === undefined ? "" : String(basketId).trim();
     const key = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}#${normalizedBasketId}`;
+
+    // Fast-path: return instantly from memory if available
+    if (inMemoryStoreKey === key && inMemoryStoreProducts && inMemoryStoreProducts.length > 0) {
+      return inMemoryStoreProducts;
+    }
+
     let data = await AsyncStorage.getItem(key);
 
     // If exact key is not found, try fallback matching across all keys for this store
@@ -410,6 +427,8 @@ export const getCachedProducts = async (semana, insignia, loja, basketIdOverride
 
     products = await mergePendingWithProducts(products, semana, insignia, loja, normalizedBasketId);
     const compactedProducts = products.map(compactProduct);
+    inMemoryStoreKey = key;
+    inMemoryStoreProducts = compactedProducts;
     return compactedProducts;
   } catch (e) {
     console.error("Error getting cached products:", e);
@@ -473,6 +492,32 @@ const updateCachedProductStatus = async (id, recolhido, details) => {
     }
 
     const cleanDetailsArtigo = details?.codigoArtigo ? String(details.codigoArtigo).trim().replace(/^0+/, "") : "";
+
+    // Update in-memory cache immediately if currently loaded
+    if (inMemoryStoreProducts && Array.isArray(inMemoryStoreProducts)) {
+      let foundInMem = false;
+      for (let i = 0; i < inMemoryStoreProducts.length; i++) {
+        const p = inMemoryStoreProducts[i];
+        const matchesId = id && (Number(p.id) === Number(id) || String(p.id) === String(id));
+        const cleanProdArtigo = p.codigoArtigo ? String(p.codigoArtigo).trim().replace(/^0+/, "") : "";
+        const matchesArtigo = cleanDetailsArtigo && cleanProdArtigo && cleanDetailsArtigo === cleanProdArtigo;
+        if (matchesId || matchesArtigo) {
+          inMemoryStoreProducts[i] = {
+            ...p,
+            ...details,
+            recolhido: recolhido
+          };
+          foundInMem = true;
+          break;
+        }
+      }
+      if (!foundInMem && details) {
+        inMemoryStoreProducts.unshift({
+          ...details,
+          recolhido: recolhido
+        });
+      }
+    }
 
     for (const key of targetKeys) {
       const dataStr = await AsyncStorage.getItem(key);
@@ -1001,6 +1046,10 @@ export const deleteStoreProgressAndCache = async (semana, insignia, loja, numero
     
     // 2. Remove cached products list
     await AsyncStorage.removeItem(productKey);
+    if (inMemoryStoreKey === productKey) {
+      inMemoryStoreKey = null;
+      inMemoryStoreProducts = null;
+    }
     
     // 3. Remove pending collections for this store
     const syncKey = await getPendingSyncKey();

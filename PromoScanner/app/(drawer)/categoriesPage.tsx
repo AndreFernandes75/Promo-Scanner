@@ -10,6 +10,7 @@ import {
   FlatList,
   ActivityIndicator,
   BackHandler,
+  Platform,
 } from "react-native";
 import {
   DrawerActions,
@@ -208,6 +209,81 @@ export default function CategoriesPage() {
     }
   };
 
+  // Memoize counts per level in a single O(N) pass over articles
+  const levelCounts = React.useMemo(() => {
+    const areaStats: Record<string, { total: number; collected: number }> = {};
+    const divisaoStats: Record<string, { total: number; collected: number }> = {};
+    const familiaStats: Record<string, { total: number; collected: number }> = {};
+    const categoriaStats: Record<string, { total: number; collected: number }> = {};
+
+    let currentLevelAllTotal = 0;
+    let currentLevelAllCollected = 0;
+
+    const selA = selectedArea ? norm(selectedArea) : null;
+    const selD = selectedDivisao ? norm(selectedDivisao) : null;
+    const selF = selectedFamilia ? norm(selectedFamilia) : null;
+
+    for (const p of articles) {
+      const a = norm(p.descricaoArea);
+      const d = norm(p.descricaoDivisao);
+      const f = norm(p.descricaoFamilia);
+      const c = norm(p.descricaoCategoria);
+      const isCollected = !!p.recolhido;
+
+      // Global level 1 (Areas)
+      if (a) {
+        if (!areaStats[a]) areaStats[a] = { total: 0, collected: 0 };
+        areaStats[a].total++;
+        if (isCollected) areaStats[a].collected++;
+      }
+
+      // If an area is selected, tally divisoes within this area
+      if (selA && a === selA) {
+        if (!selD) {
+          currentLevelAllTotal++;
+          if (isCollected) currentLevelAllCollected++;
+        }
+        if (d) {
+          if (!divisaoStats[d]) divisaoStats[d] = { total: 0, collected: 0 };
+          divisaoStats[d].total++;
+          if (isCollected) divisaoStats[d].collected++;
+        }
+
+        // If a divisao is selected, tally familias within this area & divisao
+        if (selD && d === selD) {
+          if (!selF) {
+            currentLevelAllTotal++;
+            if (isCollected) currentLevelAllCollected++;
+          }
+          if (f) {
+            if (!familiaStats[f]) familiaStats[f] = { total: 0, collected: 0 };
+            familiaStats[f].total++;
+            if (isCollected) familiaStats[f].collected++;
+          }
+
+          // If a familia is selected, tally categorias within this area & divisao & familia
+          if (selF && f === selF) {
+            currentLevelAllTotal++;
+            if (isCollected) currentLevelAllCollected++;
+            if (c) {
+              if (!categoriaStats[c]) categoriaStats[c] = { total: 0, collected: 0 };
+              categoriaStats[c].total++;
+              if (isCollected) categoriaStats[c].collected++;
+            }
+          }
+        }
+      }
+    }
+
+    return {
+      areaStats,
+      divisaoStats,
+      familiaStats,
+      categoriaStats,
+      allCurrent: { total: currentLevelAllTotal, collected: currentLevelAllCollected },
+    };
+  }, [articles, selectedArea, selectedDivisao, selectedFamilia]);
+
   const getHeaderTitle = () => {
     if (selectedFamilia) {
       return `CATEGORIAS (${selectedFamilia})`;
@@ -300,41 +376,13 @@ export default function CategoriesPage() {
         let listData: string[] = [];
 
         if (!selectedArea) {
-          // Nível 1: Descrição Área
-          listData = Array.from(
-            new Set(articles.map((p) => norm(p.descricaoArea)).filter(Boolean))
-          ).sort();
+          listData = Object.keys(levelCounts.areaStats).sort();
         } else if (!selectedDivisao) {
-          // Nível 2: Descrição Divisão (dentro da Área selecionada)
-          const areaArticles = articles.filter((p) => norm(p.descricaoArea) === norm(selectedArea));
-          const distinctDivisoes = Array.from(
-            new Set(areaArticles.map((p) => norm(p.descricaoDivisao)).filter(Boolean))
-          ).sort();
-
-          listData = ["__MOSTRAR_TODOS__", ...distinctDivisoes];
+          listData = ["__MOSTRAR_TODOS__", ...Object.keys(levelCounts.divisaoStats).sort()];
         } else if (!selectedFamilia) {
-          // Nível 3: Descrição Família (dentro da Divisão e Área selecionadas)
-          const divisaoArticles = articles.filter(
-            (p) => norm(p.descricaoArea) === norm(selectedArea) && norm(p.descricaoDivisao) === norm(selectedDivisao)
-          );
-          const distinctFamilias = Array.from(
-            new Set(divisaoArticles.map((p) => norm(p.descricaoFamilia)).filter(Boolean))
-          ).sort();
-
-          listData = ["__MOSTRAR_TODOS__", ...distinctFamilias];
+          listData = ["__MOSTRAR_TODOS__", ...Object.keys(levelCounts.familiaStats).sort()];
         } else {
-          // Nível 4: Descrição Categoria (dentro da Família, Divisão e Área selecionadas)
-          const familiaArticles = articles.filter(
-            (p) =>
-              norm(p.descricaoArea) === norm(selectedArea) &&
-              norm(p.descricaoDivisao) === norm(selectedDivisao) &&
-              norm(p.descricaoFamilia) === norm(selectedFamilia)
-          );
-          const distinctCategorias = Array.from(
-            new Set(familiaArticles.map((p) => norm(p.descricaoCategoria)).filter(Boolean))
-          ).sort();
-
-          listData = ["__MOSTRAR_TODOS__", ...distinctCategorias];
+          listData = ["__MOSTRAR_TODOS__", ...Object.keys(levelCounts.categoriaStats).sort()];
         }
 
         return (
@@ -343,20 +391,17 @@ export default function CategoriesPage() {
             keyExtractor={(item, index) => `${item}_${index}`}
             contentContainerStyle={{ padding: 16 }}
             style={{ flex: 1 }}
+            initialNumToRender={15}
+            maxToRenderPerBatch={10}
+            windowSize={7}
+            removeClippedSubviews={Platform.OS === "android"}
             renderItem={({ item }) => {
               if (item === "__MOSTRAR_TODOS__") {
                 let allLabel = "";
-                let catProducts: any[] = [];
                 let onSelectAll = async () => {};
 
                 if (selectedFamilia) {
                   allLabel = `Mostrar todos os artigos (${selectedFamilia})`;
-                  catProducts = articles.filter(
-                    (p) =>
-                      norm(p.descricaoArea) === norm(selectedArea) &&
-                      norm(p.descricaoDivisao) === norm(selectedDivisao) &&
-                      norm(p.descricaoFamilia) === norm(selectedFamilia)
-                  );
                   onSelectAll = async () => {
                     await saveSelectedCategoryFilter({
                       area: selectedArea,
@@ -368,11 +413,6 @@ export default function CategoriesPage() {
                   };
                 } else if (selectedDivisao) {
                   allLabel = `Mostrar todos os artigos (${selectedDivisao})`;
-                  catProducts = articles.filter(
-                    (p) =>
-                      norm(p.descricaoArea) === norm(selectedArea) &&
-                      norm(p.descricaoDivisao) === norm(selectedDivisao)
-                  );
                   onSelectAll = async () => {
                     await saveSelectedCategoryFilter({
                       area: selectedArea,
@@ -384,9 +424,6 @@ export default function CategoriesPage() {
                   };
                 } else if (selectedArea) {
                   allLabel = `Mostrar todos os artigos (${selectedArea})`;
-                  catProducts = articles.filter(
-                    (p) => norm(p.descricaoArea) === norm(selectedArea)
-                  );
                   onSelectAll = async () => {
                     await saveSelectedCategoryFilter({
                       area: selectedArea,
@@ -398,8 +435,8 @@ export default function CategoriesPage() {
                   };
                 }
 
-                const total = catProducts.length;
-                const collected = catProducts.filter((p) => p.recolhido).length;
+                const total = levelCounts.allCurrent.total;
+                const collected = levelCounts.allCurrent.collected;
                 const completed = total > 0 && collected === total;
 
                 return (
@@ -457,36 +494,16 @@ export default function CategoriesPage() {
               }
 
               // Card Normal (Área, Divisão, Família ou Categoria)
-              let catProducts: any[] = [];
-              if (!selectedArea) {
-                // Nível 1: Área
-                catProducts = articles.filter((p) => norm(p.descricaoArea) === norm(item));
-              } else if (!selectedDivisao) {
-                // Nível 2: Divisão (estritamente na Área selecionada)
-                catProducts = articles.filter(
-                  (p) => norm(p.descricaoArea) === norm(selectedArea) && norm(p.descricaoDivisao) === norm(item)
-                );
-              } else if (!selectedFamilia) {
-                // Nível 3: Família (estritamente na Área e Divisão selecionadas)
-                catProducts = articles.filter(
-                  (p) =>
-                    norm(p.descricaoArea) === norm(selectedArea) &&
-                    norm(p.descricaoDivisao) === norm(selectedDivisao) &&
-                    norm(p.descricaoFamilia) === norm(item)
-                );
-              } else {
-                // Nível 4: Categoria (estritamente na Área, Divisão e Família selecionadas)
-                catProducts = articles.filter(
-                  (p) =>
-                    norm(p.descricaoArea) === norm(selectedArea) &&
-                    norm(p.descricaoDivisao) === norm(selectedDivisao) &&
-                    norm(p.descricaoFamilia) === norm(selectedFamilia) &&
-                    norm(p.descricaoCategoria) === norm(item)
-                );
-              }
+              const stat = !selectedArea
+                ? levelCounts.areaStats[item]
+                : !selectedDivisao
+                ? levelCounts.divisaoStats[item]
+                : !selectedFamilia
+                ? levelCounts.familiaStats[item]
+                : levelCounts.categoriaStats[item];
 
-              const total = catProducts.length;
-              const collected = catProducts.filter((p) => p.recolhido).length;
+              const total = stat?.total || 0;
+              const collected = stat?.collected || 0;
               const completed = total > 0 && collected === total;
 
               return (

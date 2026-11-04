@@ -227,7 +227,7 @@ export default function ListOfProducts() {
               articles = [...articles].sort((a: any, b: any) => {
                 const descA = getDisplayName(a).toLowerCase();
                 const descB = getDisplayName(b).toLowerCase();
-                return descA.localeCompare(descB, "pt", { sensitivity: "base" });
+                return descA < descB ? -1 : descA > descB ? 1 : 0;
               });
 
               setProducts(articles);
@@ -406,7 +406,7 @@ export default function ListOfProducts() {
           articles = [...articles].sort((a: any, b: any) => {
             const descA = getDisplayName(a).toLowerCase();
             const descB = getDisplayName(b).toLowerCase();
-            return descA.localeCompare(descB, "pt", { sensitivity: "base" });
+            return descA < descB ? -1 : descA > descB ? 1 : 0;
           });
           setProducts(articles);
         }
@@ -794,10 +794,10 @@ export default function ListOfProducts() {
             style={{ flex: 1 }}
             refreshing={refreshing}
             onRefresh={handleRefresh}
-            initialNumToRender={15}
-            maxToRenderPerBatch={15}
-            windowSize={5}
-            removeClippedSubviews={false}
+            initialNumToRender={12}
+            maxToRenderPerBatch={10}
+            windowSize={7}
+            removeClippedSubviews={Platform.OS === "android"}
             renderItem={({ item }) => (
               <TouchableOpacity
                 style={[

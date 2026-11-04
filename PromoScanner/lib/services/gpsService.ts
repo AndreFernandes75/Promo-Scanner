@@ -168,6 +168,8 @@ export const syncGpsLogs = async () => {
     const res = await apiFetch("/api/cabaz/gps-logs", {
       method: "POST",
       body: JSON.stringify(logs),
+      timeout: 1200,
+      retries: 1,
     });
 
     if (res.ok) {

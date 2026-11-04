@@ -53,7 +53,7 @@ export const apiFetch = async (url, options = {}, retries = 3) => {
   }
 
   const maxAttempts = options.retries !== undefined ? options.retries : retries;
-  const timeoutMs = options.timeout !== undefined ? options.timeout : null;
+  const timeoutMs = options.timeout !== undefined ? options.timeout : 3500;
   let lastError = null;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {

@@ -529,7 +529,7 @@ export default function FormScan() {
           return;
         }
 
-        const res = await apiFetch(`/api/cabaz/ean/${encodeURIComponent(typedEan)}`);
+        const res = await apiFetch(`/api/cabaz/ean/${encodeURIComponent(typedEan)}`, { timeout: 800, retries: 1 });
         if (res?.ok) {
           const fetched = await res.json();
           applyFoundProductToForm(fetched, typedEan);
