@@ -131,7 +131,24 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
-### 2026-11-04 (Correção do Scan em Duplicado: Recuperação Imediata de Preço Recolhido e Eliminação de Alerta no Reconhecimento)
+### 2026-11-04 (Aceleração do Scan Offline, Preservação da Sessão no Bloqueio de Ecrã e Visibilidade de Artigos)
+- **1. Aceleração de Scan de Códigos de Barras Offline (< 800ms vs 11s)**:
+  - **Causa Raiz**: O `apiFetch` executava 3 tentativas com backoff cumulativo (1.2s, 2.4s) somado ao timeout de socket do sistema (~3s por tentativa), atingindo ~11s ao buscar artigos inexistentes sem internet.
+  - **Resolução**: Suporte a `options.timeout` com `AbortController` em `api.js` (`lib/` e `app/`). No `formScan.tsx`, pesquisas de scan passam `{ timeout: 800, retries: 1 }`. Caso a primeira tentativa falhe por ausência de rede, `networkUnavailable = true` previne a segunda chamada remota, caindo instantaneamente (< 800ms) para o dicionário offline e modal de confirmação.
+- **2. Preservação de Sessão no Bloqueio de Ecrã Android**:
+  - **Causa Raiz**: `PromoScanner/app/index.tsx` invocava `removeToken()` incondicionalmente no arranque, apagando o token JWT sempre que o Android suspendia a app ou o utilizador bloqueava o ecrã.
+  - **Resolução**: `index.tsx` agora verifica `await getToken()` e redireciona diretamente para `/(drawer)/home` se existir token válido, cumprindo estritamente a Regra Protegida nº 2 (validade 30 dias).
+- **3. Visibilidade e Ordenação dos Artigos em "Por Recolher"**:
+  - **Causa Raiz**: Artigos sem `descricaoArtigo` pré-preenchida (ex.: perecíveis e fornecedor) ordenavam-se para o topo (`"" < "a"`) e renderizavam vazios no cartão.
+  - **Resolução**: Implementado `getDisplayName` (`descricaoArtigo || descricaoArtigoConcorrente || 'Artigo #' + codigoArtigo || 'EAN ' + ean`), exibição de subtítulo de código e EAN em cada cartão, inclusão de EAN na pesquisa e `removeClippedSubviews={false}` na `FlatList`.
+- **4. Desbloqueio Operacional do Botão DESCARREGAR e Seleção de Cabazes**:
+  - Eliminado o bloqueio estático de `hasActiveStoreProgress()` que impedia o shopper de carregar em `DESCARREGAR` ou trocar de cabaz enquanto houvesse recolhas em aberto.
+  - `home.tsx` seleciona automaticamente a semana mais recente (`202645`) se o valor guardado no dispositivo for inferior à última semana disponibilizada pelo servidor.
+- **Validação & Testes**:
+  - `npx tsc --noEmit`: 0 erros.
+  - `npx expo lint`: 0 erros.
+  - `diff` entre `api.js` (app e lib) e `offlineService.js` (app e lib): 100% idênticos.
+- Features protegidas 100% preservadas.
 - **Diagnóstico & Resolução da Leitura em Duplicado (Confirmação de Preços pelo Shopper)**:
   - **Problema Reportado**: Quando o auditor pistolar novamente o código de barras de um artigo que acabou de recolher (para confirmar se guardou), surgiam dois comportamentos anómalos: a) Mensagem de "artigo não encontrado" e b) Formulário com preço a vazio.
   - **Causa Raiz**: O `loadProduct` em `formScan.tsx` confiava apenas na cache de produtos (`getCachedProducts`). Se a cache estivesse a inicializar ou se o produto foi recolhido offline, o registo encontrava-se em `pending_sync_collections` mas não era consultado diretamente na abertura pelo código de barras. Sem encontrar o produto na cache, caía no bloco `else`, limpando o preço e exibindo a modal de "não encontrado". Além disso, em `updateCachedProductStatus`, se `dataStr` fosse nulo, o loop executava `continue;` em vez de inicializar o array da cache local.
