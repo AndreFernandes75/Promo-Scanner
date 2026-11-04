@@ -135,7 +135,7 @@ export default function HomeScreen() {
     try {
       const url = `${apiBaseUrl}/api/cabaz/search?semana=${week}&insignia=${encodeURIComponent(
         chosenInsignia
-      )}&loja=${encodeURIComponent(chosenStore)}&page=0&size=2000`;
+      )}&loja=${encodeURIComponent(chosenStore)}&page=0&size=3000`;
       
       const res = await fetch(url);
       if (res.ok) {

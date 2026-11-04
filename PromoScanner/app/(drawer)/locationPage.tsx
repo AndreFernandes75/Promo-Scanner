@@ -130,7 +130,7 @@ export default function LocationPage() {
       try {
         let articles = await getCachedProducts(week, insignia, loja, basketId || "");
         if (!articles) {
-          const res = await apiFetch(`/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&numeroCabaz=${encodeURIComponent(basketId || "")}&size=2000`);
+          const res = await apiFetch(`/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&numeroCabaz=${encodeURIComponent(basketId || "")}&size=3000`);
           if (res?.ok) {
             const data = await res.json();
             const rawArticles = data.content || [];

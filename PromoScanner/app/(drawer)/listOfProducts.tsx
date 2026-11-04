@@ -171,12 +171,11 @@ export default function ListOfProducts() {
             // --- CABAZ SEMANAL MODE ---
             // 1. Try to load from offline cache first with basketId
             let articles = await getCachedProducts(week, insignia, loja, basketId);
-            if (articles && articles.length > 0 && !articles[0].descricaoArea) { articles = null; }
-            // 2. If not cached, try to fetch from server
-            if (!articles) {
+            // 2. If not cached, or if online and cached list is missing category hierarchy, fetch from server
+            if (!articles || (articles.length > 0 && !articles[0]?.descricaoArea)) {
               try {
                 const res = await apiFetch(
-                  `/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&numeroCabaz=${encodeURIComponent(basketId || "")}&size=2000`,
+                  `/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&numeroCabaz=${encodeURIComponent(basketId || "")}&size=3000`,
                 );
                 if (res?.ok) {
                   const data = await res.json();
@@ -362,7 +361,7 @@ export default function ListOfProducts() {
         const catFilter = await getSelectedCategoryFilter();
         const basketId = await getSelectedBasketId();
         const res = await apiFetch(
-          `/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&numeroCabaz=${encodeURIComponent(basketId || "")}&size=2000`,
+          `/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&numeroCabaz=${encodeURIComponent(basketId || "")}&size=3000`,
         );
         if (res.ok) {
           const data = await res.json();

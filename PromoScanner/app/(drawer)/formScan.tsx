@@ -310,6 +310,28 @@ export default function FormScan() {
           }
         }
 
+        // 4. Offline fallback: populate from offline dictionary if network is unavailable
+        if (!foundProduct && ean) {
+          const offlineEntry = dictEntry || (await getOfflineArtigoByEan(ean));
+          const isDedicatedParaf = basketId && ["181", "182", "183", "184", "185", "186"].includes(String(basketId).trim());
+          if (offlineEntry && !isDedicatedParaf) {
+            foundProduct = {
+              id: -(Date.now()),
+              semana: week || "202645",
+              insignia: insignia || "",
+              loja: loja || "",
+              codigoArtigo: offlineEntry.codigoArtigo,
+              descricaoArtigo: offlineEntry.nome || `Artigo ${offlineEntry.codigoArtigo}`,
+              descricaoArtigoConcorrente: offlineEntry.nome || "",
+              quantidadeLiquida: offlineEntry.conteudo || "",
+              ean: String(ean).trim(),
+              tipoMarca: "PROPRIA",
+              umv: "UN",
+              numeroCabaz: basketId || "230",
+            };
+          }
+        }
+
         if (foundProduct) {
           applyFoundProductToForm(foundProduct, ean ? String(ean) : "");
           form.setPrecoPrateleira(
@@ -536,7 +558,7 @@ export default function FormScan() {
 
     if (naoEncontrado) {
       updatedProduct = {
-        ...product,
+        ...(product || {}),
         recolhido: true,
         dataRecolha: new Date().toISOString(),
         naoEncontrado: true,
@@ -544,16 +566,16 @@ export default function FormScan() {
         precoPromocao: null,
         temPromocao: false,
         observacoes: form.observacoes,
-        semana: week || product.semana,
-        insignia: insignia || product.insignia,
-        loja: loja || product.loja,
-        numeroCabaz: basketId || product.numeroCabaz,
+        semana: week || product?.semana || "202645",
+        insignia: insignia || product?.insignia || "",
+        loja: loja || product?.loja || "",
+        numeroCabaz: basketId || product?.numeroCabaz || "230",
       };
       confirmMsg =
         "O artigo será marcado como NÃO ENCONTRADO e removido da lista.";
     } else if (semEtiqueta) {
       updatedProduct = {
-        ...product,
+        ...(product || {}),
         recolhido: true,
         dataRecolha: new Date().toISOString(),
         semEtiqueta: true,
@@ -562,15 +584,15 @@ export default function FormScan() {
         precoPromocao: null,
         temPromocao: false,
         observacoes: form.observacoes,
-        tipoMarca: form.tipoMarca || product.tipoMarca,
-        conteudoLiquido: form.conteudoLiquido || product.quantidadeLiquida,
-        umv: form.umv || product.umv,
+        tipoMarca: form.tipoMarca || product?.tipoMarca || "PROPRIA",
+        conteudoLiquido: form.conteudoLiquido || product?.quantidadeLiquida || "",
+        umv: form.umv || product?.umv || "UN",
         pesoVariavel: pesoVariavel,
-        cabazSemanalId: product.id,
-        semana: week || product.semana,
-        insignia: insignia || product.insignia,
-        loja: loja || product.loja,
-        numeroCabaz: basketId || product.numeroCabaz,
+        cabazSemanalId: product?.id,
+        semana: week || product?.semana || "202645",
+        insignia: insignia || product?.insignia || "",
+        loja: loja || product?.loja || "",
+        numeroCabaz: basketId || product?.numeroCabaz || "230",
       };
       confirmMsg = "O artigo será marcado como SEM ETIQUETA.";
     } else {
@@ -744,25 +766,25 @@ export default function FormScan() {
       }
 
       updatedProduct = {
-        ...product,
+        ...(product || {}),
         ean: form.codigoEan,
         precoRegular: regPrice > 0 ? regPrice : null,
         precoPromocao: isPromoActive && promoPrice > 0 ? promoPrice : null,
         temPromocao: isPromoActive,
-        tipoMarca: form.tipoMarca,
-        conteudoLiquido: form.conteudoLiquido,
-        umv: form.umv,
-        observacoes: form.observacoes,
+        tipoMarca: form.tipoMarca || product?.tipoMarca || "PROPRIA",
+        conteudoLiquido: form.conteudoLiquido || product?.conteudoLiquido || product?.quantidadeLiquida || "",
+        umv: form.umv || product?.umv || "UN",
+        observacoes: form.observacoes || "",
         pesoVariavel: pesoVariavel,
-        cabazSemanalId: (product.numeroCabaz && basketId && String(product.numeroCabaz) !== String(basketId)) ? undefined : product.id,
+        cabazSemanalId: (product?.numeroCabaz && basketId && String(product.numeroCabaz) !== String(basketId) && ["181", "182", "183", "184", "185", "186"].includes(String(basketId))) ? undefined : product?.id,
         recolhido: true,
         dataRecolha: new Date().toISOString(),
         naoEncontrado: false,
         semEtiqueta: false,
-        semana: week || product.semana,
-        insignia: insignia || product.insignia,
-        loja: loja || product.loja,
-        numeroCabaz: basketId || product.numeroCabaz,
+        semana: week || product?.semana || "202645",
+        insignia: insignia || product?.insignia || "",
+        loja: loja || product?.loja || "",
+        numeroCabaz: basketId || product?.numeroCabaz || "230",
       };
 
       const priceMsg = isPromoActive
@@ -773,9 +795,9 @@ export default function FormScan() {
 
     const saveAction = async () => {
       // Calculate changes for weekly progress stats cache
-      const wasCollected = !!product.recolhido;
+      const wasCollected = !!product?.recolhido;
       const isCollected = true; // since it is being saved as collected/naoEncontrado
-      await updateWeeklyStatsCache(product.semana, wasCollected, isCollected);
+      await updateWeeklyStatsCache(updatedProduct.semana, wasCollected, isCollected);
 
       // Save locally offline
       await saveCollectionLocally(updatedProduct);

@@ -218,12 +218,54 @@ export const mergePendingWithProducts = async (products, semana, insignia, loja,
   if (!products || !Array.isArray(products)) return products || [];
   try {
     const pending = await getPendingCollections();
-    return products.map(p => {
-      const key = [semana, insignia, loja, basketId || "", getProductIdentity(p)]
+    const seenIdentities = new Set();
+
+    // Index pending items for this store
+    const storePending = [];
+    const pendingMap = new Map();
+
+    for (const [key, item] of Object.entries(pending)) {
+      if (item && item.semana === semana && item.insignia === insignia && item.loja === loja) {
+        storePending.push(item);
+        const ident = getProductIdentity(item);
+        if (ident) pendingMap.set(ident, item);
+        if (item.codigoArtigo) {
+          const codStr = String(item.codigoArtigo).trim();
+          pendingMap.set(codStr, item);
+          const cleanCod = codStr.replace(/^0+/, "");
+          if (cleanCod) pendingMap.set(cleanCod, item);
+        }
+        if (item.id !== undefined && item.id !== null) {
+          pendingMap.set(String(item.id).trim(), item);
+        }
+      }
+    }
+
+    const merged = products.map(p => {
+      const pId = p.id !== undefined && p.id !== null ? String(p.id).trim() : "";
+      const pCod = p.codigoArtigo ? String(p.codigoArtigo).trim() : "";
+      const cleanCod = pCod.replace(/^0+/, "");
+      const ident = getProductIdentity(p);
+
+      // 1. Exact composite key
+      const compositeKey = [semana, insignia, loja, basketId || "", ident]
         .map(v => String(v ?? "").trim())
         .join("|");
-      const pendingItem = pending[key];
+      let pendingItem = pending[compositeKey];
+
+      // 2. Identity / Code map lookup
+      if (!pendingItem) {
+        pendingItem =
+          (ident ? pendingMap.get(ident) : null) ||
+          (pCod ? pendingMap.get(pCod) : null) ||
+          (cleanCod ? pendingMap.get(cleanCod) : null) ||
+          (pId ? pendingMap.get(pId) : null);
+      }
+
       if (pendingItem) {
+        if (ident) seenIdentities.add(ident);
+        if (pCod) seenIdentities.add(pCod);
+        if (pId) seenIdentities.add(pId);
         return {
           ...p,
           ...pendingItem,
@@ -232,6 +274,29 @@ export const mergePendingWithProducts = async (products, semana, insignia, loja,
       }
       return p;
     });
+
+    // Also include any pending items for this store that were added offline and weren't in the base products list
+    for (const pendingItem of storePending) {
+      const pId = pendingItem.id !== undefined && pendingItem.id !== null ? String(pendingItem.id).trim() : "";
+      const pCod = pendingItem.codigoArtigo ? String(pendingItem.codigoArtigo).trim() : "";
+      const ident = getProductIdentity(pendingItem);
+
+      if (
+        (!ident || !seenIdentities.has(ident)) &&
+        (!pCod || !seenIdentities.has(pCod)) &&
+        (!pId || !seenIdentities.has(pId))
+      ) {
+        if (ident) seenIdentities.add(ident);
+        if (pCod) seenIdentities.add(pCod);
+        if (pId) seenIdentities.add(pId);
+        merged.unshift({
+          ...pendingItem,
+          recolhido: true
+        });
+      }
+    }
+
+    return merged;
   } catch (e) {
     console.error("Error merging pending with products:", e);
     return products;
@@ -291,31 +356,52 @@ export const getCachedProducts = async (semana, insignia, loja, basketIdOverride
     const key = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}#${normalizedBasketId}`;
     let data = await AsyncStorage.getItem(key);
 
-    // If exact key is not found, try fallback matching only for equivalent empty/null basketId formats
+    // If exact key is not found, try fallback matching across all keys for this store
     if (!data) {
-      const isEmptyBasket = normalizedBasketId === "" || normalizedBasketId === "null" || normalizedBasketId === "undefined";
+      const baseStorePrefix = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}`;
+      const allKeys = await AsyncStorage.getAllKeys();
       
-      if (isEmptyBasket) {
-        const altKeyPrefix = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}#`;
-        const allKeys = await AsyncStorage.getAllKeys();
-        const matchingKey = allKeys.find((k) => {
-          if (!k.startsWith(altKeyPrefix)) return false;
-          const suffix = k.substring(altKeyPrefix.length);
-          return suffix === "" || suffix === "null" || suffix === "undefined";
-        });
-        if (matchingKey) {
-          data = await AsyncStorage.getItem(matchingKey);
-        }
+      let matchingKey = null;
+      if (normalizedBasketId === "" || normalizedBasketId === "null" || normalizedBasketId === "undefined" || normalizedBasketId === "230") {
+        // Fallback for general/central basket (try #230, #, #null, #undefined, or legacy key without #)
+        matchingKey = allKeys.find(k =>
+          k === `${baseStorePrefix}#230` ||
+          k === `${baseStorePrefix}#` ||
+          k === `${baseStorePrefix}#null` ||
+          k === `${baseStorePrefix}#undefined` ||
+          k === baseStorePrefix
+        );
+      } else {
+        // Specific basket (e.g. 181..186)
+        matchingKey = allKeys.find(k => k === `${baseStorePrefix}#${normalizedBasketId}`);
+      }
+
+      // If still not found, check any key for this store
+      if (!matchingKey) {
+        matchingKey = allKeys.find(k => k.startsWith(baseStorePrefix));
+      }
+
+      if (matchingKey) {
+        data = await AsyncStorage.getItem(matchingKey);
       }
     }
 
     if (!data) return null;
 
     let products = JSON.parse(data);
-    // Strict isolation: if a specific basketId was requested, never return products from a different basket
-    if (normalizedBasketId !== "" && normalizedBasketId !== "null" && normalizedBasketId !== "undefined") {
-      products = products.filter(p => !p.numeroCabaz || String(p.numeroCabaz).trim() === normalizedBasketId);
+    // Strict isolation for dedicated parafarmacia baskets (181..186)
+    if (normalizedBasketId && ["181", "182", "183", "184", "185", "186"].includes(normalizedBasketId)) {
+      const hasBasketItems = products.some(p => p.numeroCabaz && String(p.numeroCabaz).trim() === normalizedBasketId);
+      if (hasBasketItems) {
+        products = products.filter(p => !p.numeroCabaz || String(p.numeroCabaz).trim() === normalizedBasketId);
+      }
+    } else if (normalizedBasketId === "230") {
+      const has230 = products.some(p => p.numeroCabaz && String(p.numeroCabaz).trim() === "230");
+      if (has230) {
+        products = products.filter(p => !p.numeroCabaz || String(p.numeroCabaz).trim() === "230" || String(p.numeroCabaz).trim() === "");
+      }
     }
+
     products = await mergePendingWithProducts(products, semana, insignia, loja, normalizedBasketId);
     const compactedProducts = products.map(compactProduct);
     return compactedProducts;
@@ -336,7 +422,7 @@ export const preCacheActiveStores = async (weekStr, storeList) => {
       if (!cached) {
         try {
           const res = await apiFetch(
-            `/api/cabaz/search?semana=${encodeURIComponent(weekStr)}&insignia=${encodeURIComponent(store.insignia)}&loja=${encodeURIComponent(store.loja)}&numeroCabaz=${encodeURIComponent(basketId)}&size=2000`
+            `/api/cabaz/search?semana=${encodeURIComponent(weekStr)}&insignia=${encodeURIComponent(store.insignia)}&loja=${encodeURIComponent(store.loja)}&numeroCabaz=${encodeURIComponent(basketId)}&size=3000`
           );
           if (res?.ok) {
             const data = await res.json();
@@ -360,8 +446,6 @@ export const preCacheActiveStores = async (weekStr, storeList) => {
 const updateCachedProductStatus = async (id, recolhido, details) => {
   try {
     const username = await getUsername();
-    const basketId = details?.numeroCabaz !== undefined && details?.numeroCabaz !== null ? String(details.numeroCabaz).trim() : await getSelectedBasketId();
-    const normalizedBasketId = basketId === null || basketId === undefined ? "" : String(basketId).trim();
     const semana = details?.semana || await getSelectedWeek();
     const insignia = details?.insignia || await getSelectedInsignia();
     const loja = details?.loja || await getSelectedLoja();
@@ -371,12 +455,25 @@ const updateCachedProductStatus = async (id, recolhido, details) => {
       return;
     }
 
-    const key = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}#${normalizedBasketId}`;
-    const dataStr = await AsyncStorage.getItem(key);
-    if (dataStr) {
+    const basePrefix = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}`;
+    const allKeys = await AsyncStorage.getAllKeys();
+    const targetKeys = allKeys.filter(k => k === basePrefix || k.startsWith(`${basePrefix}#`));
+
+    // If no existing key, default to normalized key
+    if (targetKeys.length === 0) {
+      const basketId = details?.numeroCabaz !== undefined && details?.numeroCabaz !== null ? String(details.numeroCabaz).trim() : await getSelectedBasketId();
+      const normalizedBasketId = basketId === null || basketId === undefined ? "" : String(basketId).trim();
+      targetKeys.push(`${basePrefix}#${normalizedBasketId}`);
+    }
+
+    const cleanDetailsArtigo = details?.codigoArtigo ? String(details.codigoArtigo).trim().replace(/^0+/, "") : "";
+
+    for (const key of targetKeys) {
+      const dataStr = await AsyncStorage.getItem(key);
+      if (!dataStr) continue;
+
       const products = JSON.parse(dataStr);
       let updated = false;
-      const cleanDetailsArtigo = details?.codigoArtigo ? String(details.codigoArtigo).trim().replace(/^0+/, "") : "";
 
       const newProducts = products.map(p => {
         const matchesId = id && (Number(p.id) === Number(id) || String(p.id) === String(id));
@@ -397,14 +494,11 @@ const updateCachedProductStatus = async (id, recolhido, details) => {
       if (updated) {
         await AsyncStorage.setItem(key, JSON.stringify(newProducts));
       } else if (details) {
-        const prodBasket = details.numeroCabaz !== undefined && details.numeroCabaz !== null ? String(details.numeroCabaz).trim() : "";
-        if (!prodBasket || !normalizedBasketId || prodBasket === normalizedBasketId) {
-          newProducts.push({
-            ...details,
-            recolhido: recolhido
-          });
-          await AsyncStorage.setItem(key, JSON.stringify(newProducts));
-        }
+        newProducts.push({
+          ...details,
+          recolhido: recolhido
+        });
+        await AsyncStorage.setItem(key, JSON.stringify(newProducts));
       }
     }
   } catch (e) {

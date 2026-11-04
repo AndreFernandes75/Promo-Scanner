@@ -131,7 +131,19 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
-_Atualizar no fim de cada sessão (mais recente em cima)._
+### 2026-11-04 (Correção da Persistência Offline de Recolhas, Filtros de Categorias e Carga Integral do Cabaz)
+- **Diagnóstico & Resolução da Operação 100% Offline em Loja**:
+  - **Causa Raiz 1 (Descarte Destrutivo de Cache)**: Em `listOfProducts.tsx` e `categoriesPage.tsx`, havia uma verificação que definia a lista de artigos como `null` se o primeiro artigo não tivesse `descricaoArea`. Em offline, o fetch subsequente falhava, esvaziando a lista de produtos em cache e quebrando os filtros de categorias. Removida a invalidação destrutiva em ambos os ficheiros.
+  - **Causa Raiz 2 (Chaves de Cache e Cruzamento de Cabazes)**: No lookup de cache (`getCachedProducts`), a chave restrita `#${normalizedBasketId}` impedia encontrar artigos quando o shopper entrava com `basketId = ""` vs `#230`. Adicionado mecanismo resiliente de busca fallback por prefixo de loja, mantendo isolamento estrito exclusivamente para cabazes dedicados de Parafarmácia (181..186).
+  - **Causa Raiz 3 (Merge de Recolhas Pendentes)**: `mergePendingWithProducts` agora suporta indexação flexível por identidade composta, `codigoArtigo` (com ou sem zeros à esquerda) e `id`. Inclui ainda a injeção imediata de artigos recolhidos offline que não constavam da listagem inicial.
+  - **Causa Raiz 4 (Atualização Imediata em Cache)**: `updateCachedProductStatus` atualiza todas as chaves de cache da loja selecionada, garantindo que o artigo recolhido fica imediatamente marcado a verde com os valores introduzidos mesmo sem rede.
+  - **Causa Raiz 5 (Fallback ao Dicionário Offline no Scan)**: Reativado o passo de fallback ao dicionário offline em `formScan.tsx` para cabazes gerais/centrais, garantindo que o shopper consegue registar recolha mesmo que o artigo não estivesse pré-carregado na lista da loja. Protegido `handleSave` com verificações seguras de propriedades do produto.
+  - **Causa Raiz 6 (Truncatura de Artigos com size=2000)**: Aumentado `size=2000` para `size=3000` em `listOfProducts.tsx`, `categoriesPage.tsx`, `locationPage.tsx` e `index.tsx`, garantindo que todos os 2.122 / 2.348 artigos da semana são integralmente descarregados para o dispositivo.
+- **Validação & Testes**:
+  - `npx tsc --noEmit`: 0 erros.
+  - `npx expo lint`: 0 erros.
+  - `diff` entre `PromoScanner/app/storage/offlineService.js` e `PromoScanner/lib/storage/offlineService.js`: 100% idênticos.
+- Features protegidas 100% preservadas.
 
 ### 2026-11-03 (Isolamento Estrito de Cabazes e Aceleração do Scan de Parafarmácia)
 - **Diagnóstico e Correção de Cruzamento de Cabazes (Cards Indevidos na Home)**:

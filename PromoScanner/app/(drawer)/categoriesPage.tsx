@@ -102,26 +102,30 @@ export default function CategoriesPage() {
 
           // 1. Try to load from local cache first with explicit basketId
           let cached = await getCachedProducts(week, insignia, loja, basketId);
-          if (cached && cached.length > 0 && !cached[0].descricaoArea) { cached = null; }
-          if (cached) {
-            if (basketId) {
-              cached = cached.filter((p: any) => !p.numeroCabaz || String(p.numeroCabaz).trim() === String(basketId).trim());
+          if (cached && cached.length > 0) {
+            let filteredCached = cached;
+            if (basketId && ["181", "182", "183", "184", "185", "186"].includes(String(basketId).trim())) {
+              filteredCached = cached.filter((p: any) => !p.numeroCabaz || String(p.numeroCabaz).trim() === String(basketId).trim());
+            } else if (basketId === "230") {
+              filteredCached = cached.filter((p: any) => !p.numeroCabaz || String(p.numeroCabaz).trim() === "230" || String(p.numeroCabaz).trim() === "");
             }
-            setArticles(cached);
+            setArticles(filteredCached);
             setLoading(false);
           }
 
-          // 2. Fetch fresh list from server if not cached
-          if (!cached || cached.length === 0) {
+          // 2. Fetch fresh list from server if not cached (or if cached lacks category hierarchy)
+          if (!cached || cached.length === 0 || !cached[0]?.descricaoArea) {
             try {
               const res = await apiFetch(
-                `/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&numeroCabaz=${encodeURIComponent(basketId || "")}&size=2000`,
+                `/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&numeroCabaz=${encodeURIComponent(basketId || "")}&size=3000`,
               );
               if (res.ok) {
                 const data = await res.json();
                 let freshArticles = data.content || [];
-                if (basketId) {
+                if (basketId && ["181", "182", "183", "184", "185", "186"].includes(String(basketId).trim())) {
                   freshArticles = freshArticles.filter((p: any) => !p.numeroCabaz || String(p.numeroCabaz).trim() === String(basketId).trim());
+                } else if (basketId === "230") {
+                  freshArticles = freshArticles.filter((p: any) => !p.numeroCabaz || String(p.numeroCabaz).trim() === "230" || String(p.numeroCabaz).trim() === "");
                 }
                 await cacheProducts(week, insignia, loja, freshArticles, basketId);
                 setArticles(freshArticles);
