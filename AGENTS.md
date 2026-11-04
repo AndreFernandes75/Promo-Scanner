@@ -152,6 +152,11 @@ _Atualizar no fim de cada sessão (mais recente em cima)._
     - `GET /api/cabaz/ean/8434902?semana=202645&numeroCabaz=182` (Fenistil): 200 OK no cabaz 182.
     - `GET /api/cabaz/ean/6842088?semana=202645&numeroCabaz=182` (ISDIN): 404 Not Found (rejeitado corretamente para cabaz 182).
     - `GET /api/cabaz/ean/6842088?semana=202645&numeroCabaz=184` (ISDIN): 200 OK no cabaz 184.
+- **EAS Build Concluído com Sucesso**:
+  - Perfil: `preview` (APK para Android).
+  - Build ID: `b74d45f1-13ca-4a04-9dce-a02c6ff3d6a4`.
+  - Link de Download: `https://expo.dev/accounts/oneperspectiveoflife/projects/PromoScanner/builds/b74d45f1-13ca-4a04-9dce-a02c6ff3d6a4`.
+  - Inclui as otimizações de scan ultra-rápido (< 1ms cache O(1)), isolamento estrito de cabazes e sem cards espúrios.
 - Features protegidas 100% preservadas.
 
 ### 2026-11-03 (Ajuste do Cabaz da Semana 202645 — Inclusão Exclusiva de Parafarmácia)
