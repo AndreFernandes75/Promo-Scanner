@@ -131,6 +131,21 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-05 (Resolução do Timeout "Aborted" em Submissões Volumosas de Recolhas)
+- **1. Diagnóstico do Erro "Aborted" no Envio de Lista**:
+  - **Situação**: A shopper (Cláudia) tentou submeter uma lista volumosa (**779 artigos recolhidos no Mercadona Alverca**) e o telemóvel exibiu: *"Não foi possível submeter: Aborted. Os artigos continuam guardados neste telemóvel."*
+  - **Verificação na BD de Produção**: Inspecionado diretamente o PostgreSQL (`pingodoce`) e logs de Spring Boot: **todos os 779 artigos foram 100% gravados com sucesso no servidor** (776 com preços regular e promo, 3 sem etiqueta, sem nenhuma perda de dados).
+  - **Causa Raiz**: O servidor demorou ~18 segundos a processar o lote de 779 artigos e conversões. No telemóvel, o `apiFetch` tinha um timeout padrão agressivo de 3.500ms (3.5s). Aos 3.5s o `AbortController` do telemóvel cancelou a espera pela resposta (`AbortError: Aborted`), fazendo a app presumir erro de rede e manter os artigos salvaguardados localmente.
+  - **Resolução**:
+    - Em `offlineService.js` (`syncStorePendingCollections`, `syncPendingCollections`, `syncPendingShoppingLivre`): adicionado explicitamente `timeout: 120000` (120 segundos / 2 minutos) com `retries: 1`, permitindo que grandes lotes de até 2.000 artigos aguardem com folga a confirmação HTTP 200 do servidor.
+    - Em `api.js`: timeout padrão aumentado de 3.500ms para 20.000ms (20 segundos) para chamadas gerais não-especificadas.
+    - Ficheiros espelho `lib/` e `app/` mantidos 100% idênticos (`fc.exe` com zero diferenças).
+- **Validação & Testes**:
+  - `npx tsc --noEmit`: 0 erros.
+  - `diff` entre ficheiros espelho: 100% idênticos.
+  - Base de dados: 779 artigos confirmados e íntegros.
+- Features protegidas 100% preservadas.
+
 ### 2026-11-04 (Aceleração Instantânea das Transições entre Ecrãs Offline e Lookups O(1))
 - **1. Eliminação da Lentidão e Bloqueios entre Ecrãs Offline ("sem dados")**:
   - **Causa Raiz 1 (Leitura e Parsing Repetido de 2.1 MB de JSON)**: A cada mudança de ecrã (lista de produtos, leitor de scan, estrutura mercadológica, botão recuar), `getCachedProducts` lia 2.1 MB de dados do SQLite (`AsyncStorage.getItem`) e executava `JSON.parse` de 2.122 artigos em loop, travando a thread JS durante várias centenas de milissegundos.
