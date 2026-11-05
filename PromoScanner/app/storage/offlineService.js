@@ -194,6 +194,8 @@ export const syncPendingCollections = async () => {
     const response = await apiFetch("/api/cabaz/bulk", {
       method: "POST",
       body: JSON.stringify(items),
+      timeout: 120000,
+      retries: 1,
     });
     
     if (response.ok) {
@@ -758,6 +760,8 @@ export const syncPendingShoppingLivre = async () => {
     const response = await apiFetch("/api/shopping-livre/bulk", {
       method: "POST",
       body: JSON.stringify(items),
+      timeout: 120000,
+      retries: 1,
     });
 
     if (response.ok) {
@@ -909,6 +913,8 @@ export const syncStorePendingCollections = async (semana, insignia, loja, numero
     const response = await apiFetch("/api/cabaz/bulk", {
       method: "POST",
       body: JSON.stringify(listToSync),
+      timeout: 120000,
+      retries: 1,
     });
 
     if (response.ok) {
