@@ -144,6 +144,10 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
   - `npx tsc --noEmit`: 0 erros.
   - `diff` entre ficheiros espelho: 100% idênticos.
   - Base de dados: 779 artigos confirmados e íntegros.
+- **EAS Build Concluído com Sucesso**:
+  - Perfil: `preview` (APK direto para Android).
+  - Build ID: `6b94fd46-9a03-4f8f-a848-ccc9d35afd61`.
+  - Link de Download: `https://expo.dev/accounts/oneperspectiveoflife/projects/PromoScanner/builds/6b94fd46-9a03-4f8f-a848-ccc9d35afd61`.
 - Features protegidas 100% preservadas.
 
 ### 2026-11-04 (Aceleração Instantânea das Transições entre Ecrãs Offline e Lookups O(1))
