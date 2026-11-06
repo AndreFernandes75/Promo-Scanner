@@ -102,17 +102,23 @@ const compactExistingProductCaches = async () => {
 
 const recoverStorageFromFull = async () => {
   try {
-    await compactExistingProductCaches();
-  } catch {
-    // Legacy full-size lists can leave SQLite without enough temporary pages
-    // even to rewrite a smaller value. Drop only re-downloadable product
-    // lists; authentication, selections, progress and pending queues remain.
-    const productKeys = (await AsyncStorage.getAllKeys()).filter((key) =>
-      key.startsWith(CACHED_PRODUCTS_PREFIX),
+    // 1. Immediately drop redundant unindexed dictionary if present (~1.8 MB)
+    await AsyncStorage.removeItem("offlineDictionary");
+
+    // 2. Remove caches of OTHER weeks to free space without affecting current store
+    const currentWeek = await getSelectedWeek();
+    const allKeys = await AsyncStorage.getAllKeys();
+    const obsoleteKeys = allKeys.filter(
+      (key) =>
+        (key.startsWith(CACHED_PRODUCTS_PREFIX) || key.startsWith(STORE_PROGRESS_PREFIX)) &&
+        currentWeek &&
+        !key.includes(currentWeek),
     );
-    if (productKeys.length > 0) {
-      await AsyncStorage.multiRemove(productKeys);
+    if (obsoleteKeys.length > 0) {
+      await AsyncStorage.multiRemove(obsoleteKeys);
     }
+  } catch (e) {
+    console.warn("Storage recovery warning:", e);
   }
 };
 
@@ -522,34 +528,38 @@ const updateCachedProductStatus = async (id, recolhido, details) => {
     }
 
     for (const key of targetKeys) {
-      const dataStr = await AsyncStorage.getItem(key);
-      const products = dataStr ? JSON.parse(dataStr) : [];
-      let updated = false;
+      try {
+        const dataStr = await AsyncStorage.getItem(key);
+        const products = dataStr ? JSON.parse(dataStr) : [];
+        let updated = false;
 
-      const newProducts = products.map(p => {
-        const matchesId = id && (Number(p.id) === Number(id) || String(p.id) === String(id));
-        const cleanProdArtigo = p.codigoArtigo ? String(p.codigoArtigo).trim().replace(/^0+/, "") : "";
-        const matchesArtigo = cleanDetailsArtigo && cleanProdArtigo && cleanDetailsArtigo === cleanProdArtigo;
+        const newProducts = products.map(p => {
+          const matchesId = id && (Number(p.id) === Number(id) || String(p.id) === String(id));
+          const cleanProdArtigo = p.codigoArtigo ? String(p.codigoArtigo).trim().replace(/^0+/, "") : "";
+          const matchesArtigo = cleanDetailsArtigo && cleanProdArtigo && cleanDetailsArtigo === cleanProdArtigo;
 
-        if (matchesId || matchesArtigo) {
-          updated = true;
-          return {
-            ...p,
+          if (matchesId || matchesArtigo) {
+            updated = true;
+            return {
+              ...p,
+              ...details,
+              recolhido: recolhido
+            };
+          }
+          return p;
+        });
+
+        if (updated) {
+          await AsyncStorage.setItem(key, JSON.stringify(newProducts));
+        } else if (details) {
+          newProducts.push({
             ...details,
             recolhido: recolhido
-          };
+          });
+          await AsyncStorage.setItem(key, JSON.stringify(newProducts));
         }
-        return p;
-      });
-
-      if (updated) {
-        await AsyncStorage.setItem(key, JSON.stringify(newProducts));
-      } else if (details) {
-        newProducts.push({
-          ...details,
-          recolhido: recolhido
-        });
-        await AsyncStorage.setItem(key, JSON.stringify(newProducts));
+      } catch (keyErr) {
+        console.warn("Non-critical disk cache update warning for key:", key, keyErr);
       }
     }
   } catch (e) {
@@ -1104,8 +1114,17 @@ export const preloadOfflineDictionary = async () => {
   if (!dictLoadPromise) {
     dictLoadPromise = (async () => {
       try {
-        const str = await AsyncStorage.getItem(OFFLINE_EAN_DICT_KEY);
-        if (str) {
+        let str = await AsyncStorage.getItem(OFFLINE_EAN_DICT_KEY);
+        if (!str) {
+          // Fallback: check if legacy "offlineDictionary" exists and migrate it automatically
+          const rawDict = await AsyncStorage.getItem("offlineDictionary");
+          if (rawDict) {
+            const list = JSON.parse(rawDict);
+            await saveOfflineDictionary(list);
+            await AsyncStorage.removeItem("offlineDictionary");
+            return inMemoryEanDictMap;
+          }
+        } else {
           inMemoryEanDictMap = JSON.parse(str);
         }
       } catch (e) {
@@ -1144,6 +1163,8 @@ export const saveOfflineDictionary = async (dictList) => {
     }
     inMemoryEanDictMap = map;
     await AsyncStorage.setItem(OFFLINE_EAN_DICT_KEY, JSON.stringify(map));
+    // Reclaim storage by dropping the unindexed raw array (~1.8 MB)
+    await AsyncStorage.removeItem("offlineDictionary");
     console.log(`Saved offline EAN dictionary with ${Object.keys(map).length} barcode mappings.`);
   } catch (e) {
     console.warn("Error saving offline EAN dictionary map:", e);

@@ -39,6 +39,7 @@ import {
   updateWeeklyStatsCacheForNew,
   savePendingCollections,
   removePendingCollection,
+  getOfflineArtigoByEan,
 } from "@/lib/storage/offlineService";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { recordArticleCollectionGps } from "@/lib/services/gpsService";
@@ -100,7 +101,20 @@ export default function NewProduct() {
     const timer = setTimeout(async () => {
       try {
         setIsAutoLookupLoading(true);
-        const res = await apiFetch(`/api/cabaz/ean/${encodeURIComponent(normalizedEan)}`);
+        // 1. Check offline dictionary first (instant O(1))
+        const offlineEntry = await getOfflineArtigoByEan(normalizedEan);
+        if (offlineEntry) {
+          form.setNomeProduto(offlineEntry.nome || "");
+          form.setTipoMarca("PROPRIA");
+          form.setConteudoLiquido(offlineEntry.conteudo || "");
+          form.setUmv("UN");
+          setIsFoundInDb(true);
+          setIsAutoLookupLoading(false);
+          return;
+        }
+
+        // 2. Fallback to API if online
+        const res = await apiFetch(`/api/cabaz/ean/${encodeURIComponent(normalizedEan)}`, { timeout: 1000, retries: 1 });
         if (res.ok) {
           const existing = await res.json();
           form.setNomeProduto(existing.descricaoArtigo || "");

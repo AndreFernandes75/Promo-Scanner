@@ -15,10 +15,11 @@ import { hasActiveStoreProgress, saveOfflineDictionary } from "@/lib/storage/off
 
   const fetchOfflineDictionary = async () => {
     try {
-      const dictRes = await apiFetch(`/api/cabaz/offline-dictionary`);
+      const existing = await AsyncStorage.getItem("offline_ean_dict_map");
+      if (existing) return;
+      const dictRes = await apiFetch(`/api/cabaz/offline-dictionary`, { timeout: 15000, retries: 1 });
       if (dictRes?.ok) {
         const dictData = await dictRes.json();
-        await AsyncStorage.setItem("offlineDictionary", JSON.stringify(dictData));
         await saveOfflineDictionary(dictData);
       }
     } catch(e) {

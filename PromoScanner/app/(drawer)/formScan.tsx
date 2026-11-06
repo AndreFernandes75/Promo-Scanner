@@ -578,19 +578,42 @@ export default function FormScan() {
   }, [form.precoPromocao]);
 
   const handleSubmit = async (bypassHeuristic: any = false, forcedReg: string | null = null, forcedPromo: string | null = null) => {
-    if (!product) return;
-
     const week = await getSelectedWeek();
     const insignia = await getSelectedInsignia();
     const loja = await getSelectedLoja();
     const basketId = await getSelectedBasketId();
+
+    let targetProduct = product;
+    if (!targetProduct) {
+      const fallbackEan = (form.codigoEan || (ean ? String(ean) : "")).trim();
+      if (!fallbackEan && !form.nomeProduto) {
+        Alert.alert("Atenção", "Nenhum artigo selecionado para guardar.");
+        return;
+      }
+      targetProduct = {
+        id: -Date.now(),
+        semana: week || "202645",
+        insignia: insignia || "",
+        loja: loja || "",
+        ean: fallbackEan,
+        codigoArtigo: fallbackEan,
+        descricaoArtigo: form.nomeProduto || (fallbackEan ? `Artigo ${fallbackEan}` : "Artigo"),
+        descricaoArtigoConcorrente: form.nomeProduto || "",
+        quantidadeLiquida: form.conteudoLiquido || "",
+        tipoMarca: form.tipoMarca || "PROPRIA",
+        umv: form.umv || "UN",
+        numeroCabaz: basketId || "230",
+        recolhido: false,
+      };
+      setProduct(targetProduct);
+    }
 
     let updatedProduct: any;
     let confirmMsg = "";
 
     if (naoEncontrado) {
       updatedProduct = {
-        ...(product || {}),
+        ...(targetProduct || {}),
         recolhido: true,
         dataRecolha: new Date().toISOString(),
         naoEncontrado: true,
@@ -598,16 +621,16 @@ export default function FormScan() {
         precoPromocao: null,
         temPromocao: false,
         observacoes: form.observacoes,
-        semana: week || product?.semana || "202645",
-        insignia: insignia || product?.insignia || "",
-        loja: loja || product?.loja || "",
-        numeroCabaz: basketId || product?.numeroCabaz || "230",
+        semana: week || targetProduct?.semana || "202645",
+        insignia: insignia || targetProduct?.insignia || "",
+        loja: loja || targetProduct?.loja || "",
+        numeroCabaz: basketId || targetProduct?.numeroCabaz || "230",
       };
       confirmMsg =
         "O artigo será marcado como NÃO ENCONTRADO e removido da lista.";
     } else if (semEtiqueta) {
       updatedProduct = {
-        ...(product || {}),
+        ...(targetProduct || {}),
         recolhido: true,
         dataRecolha: new Date().toISOString(),
         semEtiqueta: true,
@@ -616,15 +639,15 @@ export default function FormScan() {
         precoPromocao: null,
         temPromocao: false,
         observacoes: form.observacoes,
-        tipoMarca: form.tipoMarca || product?.tipoMarca || "PROPRIA",
-        conteudoLiquido: form.conteudoLiquido || product?.quantidadeLiquida || "",
-        umv: form.umv || product?.umv || "UN",
+        tipoMarca: form.tipoMarca || targetProduct?.tipoMarca || "PROPRIA",
+        conteudoLiquido: form.conteudoLiquido || targetProduct?.quantidadeLiquida || "",
+        umv: form.umv || targetProduct?.umv || "UN",
         pesoVariavel: pesoVariavel,
-        cabazSemanalId: product?.id,
-        semana: week || product?.semana || "202645",
-        insignia: insignia || product?.insignia || "",
-        loja: loja || product?.loja || "",
-        numeroCabaz: basketId || product?.numeroCabaz || "230",
+        cabazSemanalId: targetProduct?.id,
+        semana: week || targetProduct?.semana || "202645",
+        insignia: insignia || targetProduct?.insignia || "",
+        loja: loja || targetProduct?.loja || "",
+        numeroCabaz: basketId || targetProduct?.numeroCabaz || "230",
       };
       confirmMsg = "O artigo será marcado como SEM ETIQUETA.";
     } else {
@@ -636,9 +659,9 @@ export default function FormScan() {
         let blockPromo = false;
 
         const precoRegNum = parseFloat(rawReg.replace(",", "."));
-        if (!isNaN(precoRegNum) && product.historicoReg) {
+        if (!isNaN(precoRegNum) && targetProduct.historicoReg) {
             try {
-                let hStr = product.historicoReg;
+                let hStr = targetProduct.historicoReg;
                 const histReg = typeof hStr === "string" ? JSON.parse(hStr) : hStr;
                 if (Array.isArray(histReg) && histReg.length > 0 && !histReg.includes(precoRegNum)) {
                     blockReg = true;
@@ -647,9 +670,9 @@ export default function FormScan() {
         }
         
         const precoPromoNum = parseFloat(rawPromo.replace(",", "."));
-        if (isChecked && !isNaN(precoPromoNum) && product.historicoPromo) {
+        if (isChecked && !isNaN(precoPromoNum) && targetProduct.historicoPromo) {
             try {
-                let hStr = product.historicoPromo;
+                let hStr = targetProduct.historicoPromo;
                 const histPromo = typeof hStr === "string" ? JSON.parse(hStr) : hStr;
                 if (Array.isArray(histPromo) && histPromo.length > 0 && !histPromo.includes(precoPromoNum)) {
                     blockPromo = true;
@@ -798,25 +821,25 @@ export default function FormScan() {
       }
 
       updatedProduct = {
-        ...(product || {}),
-        ean: form.codigoEan,
+        ...(targetProduct || {}),
+        ean: form.codigoEan || targetProduct?.ean || "",
         precoRegular: regPrice > 0 ? regPrice : null,
         precoPromocao: isPromoActive && promoPrice > 0 ? promoPrice : null,
         temPromocao: isPromoActive,
-        tipoMarca: form.tipoMarca || product?.tipoMarca || "PROPRIA",
-        conteudoLiquido: form.conteudoLiquido || product?.conteudoLiquido || product?.quantidadeLiquida || "",
-        umv: form.umv || product?.umv || "UN",
+        tipoMarca: form.tipoMarca || targetProduct?.tipoMarca || "PROPRIA",
+        conteudoLiquido: form.conteudoLiquido || targetProduct?.conteudoLiquido || targetProduct?.quantidadeLiquida || "",
+        umv: form.umv || targetProduct?.umv || "UN",
         observacoes: form.observacoes || "",
         pesoVariavel: pesoVariavel,
-        cabazSemanalId: (product?.numeroCabaz && basketId && String(product.numeroCabaz) !== String(basketId) && ["181", "182", "183", "184", "185", "186"].includes(String(basketId))) ? undefined : product?.id,
+        cabazSemanalId: (targetProduct?.numeroCabaz && basketId && String(targetProduct.numeroCabaz) !== String(basketId) && ["181", "182", "183", "184", "185", "186"].includes(String(basketId))) ? undefined : targetProduct?.id,
         recolhido: true,
         dataRecolha: new Date().toISOString(),
         naoEncontrado: false,
         semEtiqueta: false,
-        semana: week || product?.semana || "202645",
-        insignia: insignia || product?.insignia || "",
-        loja: loja || product?.loja || "",
-        numeroCabaz: basketId || product?.numeroCabaz || "230",
+        semana: week || targetProduct?.semana || "202645",
+        insignia: insignia || targetProduct?.insignia || "",
+        loja: loja || targetProduct?.loja || "",
+        numeroCabaz: basketId || targetProduct?.numeroCabaz || "230",
       };
 
       const priceMsg = isPromoActive
@@ -827,7 +850,7 @@ export default function FormScan() {
 
     const saveAction = async () => {
       // Calculate changes for weekly progress stats cache
-      const wasCollected = !!product?.recolhido;
+      const wasCollected = !!targetProduct?.recolhido;
       const isCollected = true; // since it is being saved as collected/naoEncontrado
       await updateWeeklyStatsCache(updatedProduct.semana, wasCollected, isCollected);
 

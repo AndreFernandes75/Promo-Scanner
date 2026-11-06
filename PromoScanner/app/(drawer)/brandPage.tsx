@@ -9,6 +9,7 @@ import { apiFetch } from "@/lib/services/api";
 import { getSelectedWeek, saveSelectedInsignia } from "@/lib/storage/selectionService";
 import { getStoreLogo } from "@/utils/storeLogos";
 import { hasActiveStoreProgress } from "@/lib/storage/offlineService";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export default function BrandPage() {
   const navigation = useNavigation();
@@ -26,9 +27,29 @@ export default function BrandPage() {
           return;
         }
 
-        const res = await apiFetch(`/api/cabaz/lojas-insignias?semana=${encodeURIComponent(week)}`);
-        if (res.ok) {
-          const data: { insignia: string; loja: string }[] = await res.json();
+        let data: { insignia: string; loja: string }[] = [];
+        try {
+          const res = await apiFetch(`/api/cabaz/lojas-insignias?semana=${encodeURIComponent(week)}`, { timeout: 3000, retries: 1 });
+          if (res.ok) {
+            data = await res.json();
+            if (Array.isArray(data) && data.length > 0) {
+              await AsyncStorage.setItem(`cached_lojas_insignias_${week}`, JSON.stringify(data));
+            }
+          }
+        } catch (e) {
+          console.warn("Offline: failed to fetch lojas-insignias", e);
+        }
+
+        if (!data || data.length === 0) {
+          try {
+            const cachedStr = await AsyncStorage.getItem(`cached_lojas_insignias_${week}`);
+            if (cachedStr) {
+              data = JSON.parse(cachedStr);
+            }
+          } catch (e) {}
+        }
+
+        if (data && data.length > 0) {
           // Extract unique insignia names by using a Map (case-insensitive) and then sort them alphabetically
           const map = new Map<string, string>();
           data.forEach(item => {

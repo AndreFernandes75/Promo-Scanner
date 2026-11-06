@@ -23,6 +23,7 @@ import { getCachedProducts, cacheProducts, mergePendingWithProducts, saveOffline
 
 import { getSelectedWeek, getSelectedInsignia, saveSelectedLoja, getSelectedCabazType, getSelectedBasketId, removeHiddenSubmittedStore, getUsername } from "@/lib/storage/selectionService";
 import { hasActiveStoreProgress } from "@/lib/storage/offlineService";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export default function LocationPage() {
   const navigation = useNavigation();
@@ -47,9 +48,29 @@ export default function LocationPage() {
         const week = await getSelectedWeek();
         const insignia = await getSelectedInsignia();
         if (week) {
-          const res = await apiFetch(`/api/cabaz/lojas-insignias?semana=${encodeURIComponent(week)}`);
-          if (res.ok) {
-            const data: any[] = await res.json();
+          let data: any[] = [];
+          try {
+            const res = await apiFetch(`/api/cabaz/lojas-insignias?semana=${encodeURIComponent(week)}`, { timeout: 3000, retries: 1 });
+            if (res.ok) {
+              data = await res.json();
+              if (Array.isArray(data) && data.length > 0) {
+                await AsyncStorage.setItem(`cached_lojas_insignias_${week}`, JSON.stringify(data));
+              }
+            }
+          } catch (e) {
+            console.warn("Offline: failed to fetch lojas-insignias", e);
+          }
+
+          if (!data || data.length === 0) {
+            try {
+              const cachedStr = await AsyncStorage.getItem(`cached_lojas_insignias_${week}`);
+              if (cachedStr) {
+                data = JSON.parse(cachedStr);
+              }
+            } catch (e) {}
+          }
+
+          if (data && data.length > 0) {
             const filtered = data
               .filter(item => item.insignia === insignia)
               .map(item => item.loja);
@@ -127,10 +148,13 @@ export default function LocationPage() {
           }
         }
         try {
-          const dictRes = await apiFetch("/api/cabaz/offline-dictionary");
-          if (dictRes?.ok) {
-            const dictData = await dictRes.json();
-            await saveOfflineDictionary(dictData);
+          const hasDict = await AsyncStorage.getItem("offline_ean_dict_map");
+          if (!hasDict) {
+            const dictRes = await apiFetch("/api/cabaz/offline-dictionary", { timeout: 15000, retries: 1 });
+            if (dictRes?.ok) {
+              const dictData = await dictRes.json();
+              await saveOfflineDictionary(dictData);
+            }
           }
         } catch (e) {
           console.log("Could not fetch offline dictionary in locationPage", e);

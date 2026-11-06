@@ -372,11 +372,13 @@ export default function ListOfProducts() {
           
           // Fetch Offline Dictionary
           try {
-              const dictRes = await apiFetch(`/api/cabaz/offline-dictionary`);
-              if (dictRes?.ok) {
-                  const dictData = await dictRes.json();
-                  await AsyncStorage.setItem("offlineDictionary", JSON.stringify(dictData));
-                  await saveOfflineDictionary(dictData);
+              const hasDict = await AsyncStorage.getItem("offline_ean_dict_map");
+              if (!hasDict) {
+                const dictRes = await apiFetch(`/api/cabaz/offline-dictionary`, { timeout: 15000, retries: 1 });
+                if (dictRes?.ok) {
+                    const dictData = await dictRes.json();
+                    await saveOfflineDictionary(dictData);
+                }
               }
           } catch(e) {
               console.log("Could not fetch offline dictionary", e);

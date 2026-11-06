@@ -211,29 +211,47 @@ export default function Home() {
       const u = await userInfo();
       if (u) setUser(u);
 
-      // Load weeks from backend
+      // Load weeks from backend with offline cache fallback
+      let weeksData: string[] = [];
       try {
-        const res = await apiFetch("/api/cabaz/semanas");
         setLoading(true);
+        const res = await apiFetch("/api/cabaz/semanas", { timeout: 3000, retries: 1 });
         if (res.ok) {
-          const weeksData: string[] = await res.json();
-          setWeeks(weeksData);
-          if (weeksData.length > 0) {
-            const saved = await getSelectedWeek();
-            const latestWeek = weeksData[weeksData.length - 1];
-            let idx = weeksData.indexOf(saved || "");
-            if (idx === -1 || (saved && saved < latestWeek)) {
-              idx = weeksData.length - 1;
-              await saveSelectedWeek(weeksData[idx]);
-            }
-            setCurrentWeekIndex(idx);
+          weeksData = await res.json();
+          if (Array.isArray(weeksData) && weeksData.length > 0) {
+            await AsyncStorage.setItem("cached_cabaz_semanas", JSON.stringify(weeksData));
           }
         }
       } catch (e) {
-        console.error("Error loading weeks:", e);
+        console.warn("Offline: failed to fetch remote weeks", e);
       } finally {
         setLoading(false);
       }
+
+      if (!weeksData || weeksData.length === 0) {
+        try {
+          const cachedWeeksStr = await AsyncStorage.getItem("cached_cabaz_semanas");
+          if (cachedWeeksStr) {
+            weeksData = JSON.parse(cachedWeeksStr);
+          }
+        } catch (e) {}
+      }
+
+      if (!weeksData || weeksData.length === 0) {
+        const saved = await getSelectedWeek();
+        weeksData = saved ? [saved] : ["202645"];
+      }
+
+      setWeeks(weeksData);
+      const saved = await getSelectedWeek();
+      const latestWeek = weeksData[weeksData.length - 1];
+      let idx = weeksData.indexOf(saved || "");
+      if (idx === -1 || (saved && saved < latestWeek)) {
+        idx = weeksData.length - 1;
+        await saveSelectedWeek(weeksData[idx]);
+      }
+      setCurrentWeekIndex(idx);
+      setActiveWeek(weeksData[idx]);
     };
     initData();
   }, []);
@@ -459,15 +477,14 @@ export default function Home() {
   const fetchOfflineDictionary = async (force = false) => {
     try {
       if (!force) {
-        const existing = await AsyncStorage.getItem("offlineDictionary");
+        const existing = await AsyncStorage.getItem("offline_ean_dict_map");
         if (existing) {
-          return; // Already present in cache, avoid re-downloading on every focus
+          return; // Already present in indexed map, avoid re-downloading
         }
       }
-      const dictRes = await apiFetch(`/api/cabaz/offline-dictionary`, { timeout: 5000, retries: 1 });
+      const dictRes = await apiFetch(`/api/cabaz/offline-dictionary`, { timeout: 15000, retries: 1 });
       if (dictRes?.ok) {
         const dictData = await dictRes.json();
-        await AsyncStorage.setItem("offlineDictionary", JSON.stringify(dictData));
         await saveOfflineDictionary(dictData);
         console.log("Offline dictionary updated. Items:", dictData.length);
       }
@@ -530,8 +547,10 @@ export default function Home() {
 
   const handleStoreProgressPress = async (item: StoreProgress) => {
     if (isHomeUpdating) return;
-    if (item.semana !== activeWeek) return;
-    await saveSelectedWeek(item.semana);
+    const itemWeek = item.semana || activeWeek || "202645";
+    await saveSelectedWeek(itemWeek);
+    await saveActiveWeek(itemWeek);
+    setActiveWeek(itemWeek);
     await saveSelectedInsignia(item.insignia);
     await saveSelectedLoja(item.loja);
     await saveSelectedCabazType("semanal");
