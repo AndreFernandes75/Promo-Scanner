@@ -156,6 +156,10 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
   - `npx tsc --noEmit`: 0 erros.
   - `npx expo lint`: 0 erros (apenas warnings não-bloqueantes de regras herdadas).
   - `fc.exe` entre espelhos `lib/storage/offlineService.js` e `app/storage/offlineService.js`: 100% idênticos (0 diferenças).
+- **EAS Build Concluído / Em Progresso**:
+  - Perfil: `preview` (APK direto para Android).
+  - Build ID: `060519dd-b6f1-42df-a7c7-5966a9279938`.
+  - Link de Acompanhamento / Download: `https://expo.dev/accounts/oneperspectiveoflife/projects/PromoScanner/builds/060519dd-b6f1-42df-a7c7-5966a9279938`.
 - Features protegidas 100% preservadas.
 
 ### 2026-11-05 (Resolução do Timeout "Aborted" em Submissões Volumosas de Recolhas)
