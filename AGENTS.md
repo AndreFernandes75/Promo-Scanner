@@ -131,6 +131,33 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-06 (Eliminação do Limite SQLite, Prevenção de Perda de Cache e Gravação 100% Offline)
+- **1. Diagnóstico do Problema de Gravação de Preços em Modo Offline**:
+  - **Situação**: A auditora (Cláudia) recolheu artigos no Lidl Alverca hoje mas não conseguia gravar preços em modo offline, tendo de ativar dados móveis.
+  - **Causa Raiz 1 (Limite de 6MB do SQLite AsyncStorage no Android)**: O `@react-native-async-storage/async-storage` no Android impõe um limite nativo de apenas 6 MB (`ReactDatabaseSupplier.java`). A soma do dicionário bruto JSON (1.84 MB), mapa indexado (2.18 MB), artigos da loja (1.25 MB) e pendentes (1.0 MB) ultrapassava 6.27 MB, provocando `SQLITE_FULL`.
+  - **Causa Raiz 2 (Purga Destrutiva da Cache de Artigos)**: Em `recoverStorageFromFull()`, ao ocorrer `SQLITE_FULL`, executava-se `AsyncStorage.multiRemove(productKeys)`, apagando todos os artigos da loja descarregada. Em offline sem rede, a lista ficava a zero e o scan devolvia sempre "Artigo Não Encontrado".
+  - **Causa Raiz 3 (Guarda Silenciosa de `product` em `formScan.tsx`)**: No `handleSubmit`, a instrução `if (!product) return;` abortava sem feedback se o artigo não estivesse na memória local (ex: artigo não mapeado no dicionário).
+  - **Causa Raiz 4 (Dependência de Rede na Home)**: `home.tsx` não tinha cache de semanas; em offline `weeks` ficava `[]`, `activeWeek` ficava `undefined`, e `handleStoreProgressPress` abortava na condição `item.semana !== activeWeek`.
+- **2. Resoluções Implementadas**:
+  - **Aumento do SQLite para 150 MB**:
+    - Criado plugin Expo `PromoScanner/plugins/withAsyncStorageLimit.js` registado em `app.json` que injeta `AsyncStorage_db_size_in_MB=150` no `gradle.properties` durante o prebuild do EAS e local.
+  - **Recuperação Não-Destrutiva de Cache (`recoverStorageFromFull`)**:
+    - `offlineService.js` nunca apaga a loja ativa. Purga apenas o array redundante legado `"offlineDictionary"` e semanas antigas se necessário.
+    - `updateCachedProductStatus` protegido com `try/catch` para nunca interromper a gravação de recolhas.
+  - **Fallback Garantido em `handleSubmit` de `formScan.tsx`**:
+    - Caso `product` seja nulo no momento da gravação, é criado instantaneamente um `targetProduct` com os dados do formulário e EAN. O botão GUARDAR grava SEMPRE na lista de pendentes em offline.
+  - **Cache Resiliente de Semanas, Insígnias e Lojas**:
+    - `home.tsx` armazena `cached_cabaz_semanas` e carrega-as offline; `handleStoreProgressPress` define a semana ativa com base no cartão clicado, permitindo retomar qualquer recolha sem internet.
+    - `brandPage.tsx` e `locationPage.tsx` armazenam e usam `cached_lojas_insignias_${week}` em offline.
+    - `newProduct.tsx` consulta primeiro o mapa do dicionário offline $O(1)$ antes de qualquer chamada remota.
+  - **Eliminação de Duplicação de Memória**:
+    - Dicionário offline passa a usar exclusivamente o mapa indexado `offline_ean_dict_map` (poupança de ~2 MB de JSON duplicado).
+- **Validação & Testes**:
+  - `npx tsc --noEmit`: 0 erros.
+  - `npx expo lint`: 0 erros (apenas warnings não-bloqueantes de regras herdadas).
+  - `fc.exe` entre espelhos `lib/storage/offlineService.js` e `app/storage/offlineService.js`: 100% idênticos (0 diferenças).
+- Features protegidas 100% preservadas.
+
 ### 2026-11-05 (Resolução do Timeout "Aborted" em Submissões Volumosas de Recolhas)
 - **1. Diagnóstico do Erro "Aborted" no Envio de Lista**:
   - **Situação**: A shopper (Cláudia) tentou submeter uma lista volumosa (**779 artigos recolhidos no Mercadona Alverca**) e o telemóvel exibiu: *"Não foi possível submeter: Aborted. Os artigos continuam guardados neste telemóvel."*
