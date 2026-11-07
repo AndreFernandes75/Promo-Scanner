@@ -152,6 +152,10 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
   - `fc.exe` entre espelhos `lib/storage/offlineService.js` e `app/storage/offlineService.js`: 100% idênticos (0 diferenças).
   - Spring Boot backend arrancado e saudável em `165.227.173.57:8080`.
   - Tempo de submissão e alerta reduzido de ~28 segundos para **< 500ms**.
+- **EAS Build Concluído com Sucesso**:
+  - Perfil: `preview` (APK direto para Android).
+  - Build ID: `d94a453b-d40a-4316-bc24-f7449d042a90`.
+  - Link de Acompanhamento / Download: `https://expo.dev/accounts/oneperspectiveoflife/projects/PromoScanner/builds/d94a453b-d40a-4316-bc24-f7449d042a90`.
 - Features protegidas 100% preservadas.
 
 ### 2026-11-07 (Verificação Integral de Recolhas, Exportação Excel e Correção da Lista ao Abrir Card em Andamento)
