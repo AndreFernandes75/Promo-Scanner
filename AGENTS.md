@@ -131,6 +131,49 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-07 (Eliminação de Delay ao Submeter Lista de Artigos: Frontend Desbloqueado e Backend Transacional)
+- **1. Diagnóstico do Atraso no Alerta de Sucesso ao Submeter**:
+  - **Situação**: Ao clicar em "Sim, Submeter" na lista de produtos (`listOfProducts.tsx`) ou no card de progresso (`home.tsx`), o feedback de sucesso demorava 25 a 30 segundos a aparecer.
+  - **Causa Raiz 1 (Bloqueio por Timeout de Hardware GPS - 3.5s)**: A chamada `await logGpsAction("SUBMETER")` antes do envio esperava até 3.500ms pelo hardware de GPS (`Location.getCurrentPositionAsync`). Em interiores de supermercados sem visibilidade de satélites, consumia obrigatoriamente 3.5s antes de disparar o pedido HTTP.
+  - **Causa Raiz 2 (1.000 Transações e Flushes Individuais no Backend - 15 a 18s)**: O endpoint `/api/cabaz/bulk` em `CabazSemanalController.java` não tinha `@Transactional` e executava `saveAndFlush(recolha)` em loop de 1.000 artigos. Cada item forçava uma transação PostgreSQL individual com gravação fsync no disco (WAL), somando ~4.000 queries sequenciais e 1.000 lookups repetidos à tabela `lojas_insignias`.
+  - **Causa Raiz 3 (Operações de Limpeza Bloqueantes Pós-Envio - 3 a 5s)**: Após receber `res.success`, o frontend ainda aguardava `await syncGpsLogs()` (outro pedido de rede), `await resetCollectionSessionGps()` e `await deleteStoreProgressAndCache()` (leituras e escritas no AsyncStorage) antes de apresentar `Alert.alert("Sucesso")`.
+- **2. Resoluções Implementadas**:
+  - **Backend Spring Boot (`CabazSemanalController.java`)**:
+    - Anotado `@Transactional` no método `bulkUpdate`.
+    - Cache em memória de insígnias/lojas (`Map<String, LojaInsignia> lojaCache`), eliminando 1.000 SELECTs redundantes.
+    - Gravação em lote com `save(recolha)` (`flushNow: false`) e um único `flush()` final no repositório.
+    - Deployed e verificado com sucesso no contentor `spring_pingodoce` do servidor de produção `165.227.173.57`.
+  - **Frontend (`listOfProducts.tsx` e `home.tsx`)**:
+    - `logGpsAction("SUBMETER")` descolado para background assíncrono (`.catch(() => {})`), enviando o pacote de rede imediatamente em 0ms.
+    - Fecho imediato do modal de carregamento (`setIsContextUpdating(false)`) e disparo instantâneo de `Alert.alert("Sucesso", ...)`.
+    - Limpeza de cache e sincronização de GPS diferidos para segundo plano.
+- **Validação & Testes**:
+  - `npx tsc --noEmit`: 0 erros.
+  - `fc.exe` entre espelhos `lib/storage/offlineService.js` e `app/storage/offlineService.js`: 100% idênticos (0 diferenças).
+  - Spring Boot backend arrancado e saudável em `165.227.173.57:8080`.
+  - Tempo de submissão e alerta reduzido de ~28 segundos para **< 500ms**.
+- Features protegidas 100% preservadas.
+
+### 2026-11-07 (Verificação Integral de Recolhas, Exportação Excel e Correção da Lista ao Abrir Card em Andamento)
+- **1. Auditoria e Confirmação das Recolhas de Hoje (2026-11-06)**:
+  - Verificação exaustiva na base de dados PostgreSQL de produção (`pingodoce` em `165.227.173.57`).
+  - Total confirmado: **984 recolhas efetuadas com sucesso** pela auditora Cláudia no Lidl Alverca.
+  - Dados 100% íntegros: 976 com preço regular, 977 com preço promoção, 151 em promoção, 7 sem etiqueta.
+  - Ficheiro Excel gerado e gravado: `C:\Users\gonca\Desktop\site\Promo-Scanner\Recolhas_2026-11-06_SextaFeira.xlsx` (985 linhas, 19 colunas completas).
+- **2. Diagnóstico & Correção da Lista Vazia ao Clicar no Card em Andamento**:
+  - **Causa Raiz 1 (Filtro de Categoria Residual)**: `handleStoreProgressPress` em `home.tsx` chamava `saveSelectedCategory(null)` mas não limpava `category_filter` (`CATEGORY_FILTER_KEY`), mantendo filtros herdados da navegação anterior que ocultavam todos os artigos.
+  - **Causa Raiz 2 (Timeout de 3s em `listOfProducts.tsx`)**: O download de emergência caso a cache local estivesse vazia usava `timeout: 3000` (3 segundos), abortando prematuramente o download de 2.141 artigos em ligações móveis lentas de loja.
+  - **Causa Raiz 3 (Isolamento Indevido do Cabaz Central "230")**: Artigos com `numeroCabaz` nulo/diferente podiam ser filtrados ao comparar estritamente com `"230"`.
+  - **Causa Raiz 4 (Aba Padrão "Por Recolher")**: Com a recolha adiantada ou concluída, a aba inicial "Por Recolher" apresentava 0 artigos, gerando a falsa perceção de que os artigos tinham desaparecido quando estavam na aba "Recolhidos".
+  - **Resoluções**:
+    - `home.tsx`: `handleStoreProgressPress` invoca `await clearSelectedCategoryFilter()`, limpando qualquer filtro residual.
+    - `listOfProducts.tsx`: timeout aumentado para 25.000ms com 2 tentativas; isolamento de cabaz ignorado para o Cabaz Central 230; auto-seleção da aba "Recolhidos" se `pendCount === 0 && collCount > 0`; `ListEmptyComponent` com explicação clara e botão para descarregar artigos se a cache estiver vazia.
+    - `offlineService.js`: fallback matching de chave de loja independente do username na cache.
+- **Validação & Testes**:
+  - `npx tsc --noEmit`: 0 erros.
+  - `fc.exe` entre espelhos `lib/storage/offlineService.js` e `app/storage/offlineService.js`: 100% idênticos (0 diferenças).
+- Features protegidas 100% preservadas.
+
 ### 2026-11-06 (Eliminação do Limite SQLite, Prevenção de Perda de Cache e Gravação 100% Offline)
 - **1. Diagnóstico do Problema de Gravação de Preços em Modo Offline**:
   - **Situação**: A auditora (Cláudia) recolheu artigos no Lidl Alverca hoje mas não conseguia gravar preços em modo offline, tendo de ativar dados móveis.

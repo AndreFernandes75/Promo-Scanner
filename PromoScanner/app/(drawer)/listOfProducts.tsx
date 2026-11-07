@@ -187,7 +187,7 @@ export default function ListOfProducts() {
               try {
                 const res = await apiFetch(
                   `/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&numeroCabaz=${encodeURIComponent(basketId || "")}&size=3000`,
-                  { timeout: 3000, retries: 1 }
+                  { timeout: 25000, retries: 2 }
                 );
                 if (res?.ok) {
                   const data = await res.json();
@@ -200,8 +200,8 @@ export default function ListOfProducts() {
               }
             }
             if (articles) {
-              // Ensure articles belong strictly to selected basket
-              if (basketId) {
+              // Ensure articles belong strictly to selected basket (avoid isolating general Cabaz 230)
+              if (basketId && basketId !== "230") {
                 articles = articles.filter((item: any) => !item.numeroCabaz || String(item.numeroCabaz).trim() === String(basketId).trim());
               }
 
@@ -230,7 +230,16 @@ export default function ListOfProducts() {
                 return descA < descB ? -1 : descA > descB ? 1 : 0;
               });
 
+              // If all articles in the basket are already collected, automatically switch to "collected" tab
+              const pendCount = articles.filter((item: any) => !item.recolhido).length;
+              const collCount = articles.filter((item: any) => item.recolhido).length;
+              if (pendCount === 0 && collCount > 0) {
+                setActiveTab("collected");
+              }
+
               setProducts(articles);
+            } else {
+              setProducts([]);
             }
           }
         } catch (e) {
@@ -265,14 +274,14 @@ export default function ListOfProducts() {
     const completeAction = async () => {
       setLoading(true);
       try {
-        await logGpsAction("SUBMETER");
+        logGpsAction("SUBMETER").catch(() => {});
         await clearShoppingLivreLocally();
         const res = await apiFetch("/api/shopping-livre/completar", {
           method: "POST",
         });
         if (res.ok) {
-          await syncGpsLogs();
-          await resetCollectionSessionGps();
+          syncGpsLogs().catch(() => {});
+          resetCollectionSessionGps().catch(() => {});
           const data = await res.json();
           const finalCount = data.count || count;
           if (Platform.OS === "web") {
@@ -443,16 +452,32 @@ export default function ListOfProducts() {
           onPress: async () => {
             setIsContextUpdating(true);
             try {
-              await logGpsAction("SUBMETER");
+              // 1. Record GPS action in background without delaying network submission
+              logGpsAction("SUBMETER").catch(() => {});
+
+              // 2. Perform submission
               const res = await syncStorePendingCollections(week, insignia, loja, (basketId ?? null) as any);
               if (res.success) {
-                await syncGpsLogs();
-                await resetCollectionSessionGps();
-                const username = (await AsyncStorage.getItem("logged_in_username")) || "default";
-                const storeKey = `${week}|${insignia}|${loja}|${basketId || ""}`;
-                await addHiddenSubmittedStore(username, week, storeKey);
-                await deleteStoreProgressAndCache(week, insignia, loja, basketId as any);
+                // 3. Immediately dismiss the spinner overlay
+                setIsContextUpdating(false);
 
+                // 4. Background tasks: GPS sync & session reset
+                syncGpsLogs().catch(() => {});
+                resetCollectionSessionGps().catch(() => {});
+
+                // 5. Background store hiding & cache cleanup
+                (async () => {
+                  try {
+                    const username = (await AsyncStorage.getItem("logged_in_username")) || "default";
+                    const storeKey = `${week}|${insignia}|${loja}|${basketId || ""}`;
+                    await addHiddenSubmittedStore(username, week, storeKey);
+                    await deleteStoreProgressAndCache(week, insignia, loja, basketId as any);
+                  } catch (cleanupErr) {
+                    console.log("Background cleanup error:", cleanupErr);
+                  }
+                })();
+
+                // 6. Present the success alert immediately with zero delay
                 Alert.alert(
                   "Sucesso",
                   `Lista enviada com sucesso!\n\nForam submetidos ${res.count ?? collectedItems} artigos com êxito.`,
@@ -467,12 +492,14 @@ export default function ListOfProducts() {
                   { cancelable: false }
                 );
               } else {
+                setIsContextUpdating(false);
                 Alert.alert(
                   "Erro de Envio",
                   `Não foi possível submeter: ${res.error || "Erro de rede"}.\n\nOs artigos continuam guardados neste telemóvel.`
                 );
               }
             } catch (err: any) {
+              setIsContextUpdating(false);
               Alert.alert(
                 "Erro de Envio",
                 `${err?.message || "Erro ao submeter a recolha."}\n\nOs artigos continuam guardados neste telemóvel.`
@@ -800,6 +827,32 @@ export default function ListOfProducts() {
             maxToRenderPerBatch={10}
             windowSize={7}
             removeClippedSubviews={Platform.OS === "android"}
+            ListEmptyComponent={
+              <View style={{ padding: 40, alignItems: "center", justifyContent: "center" }}>
+                <Ionicons name="file-tray-outline" size={48} color={COLORS.gray} style={{ marginBottom: 12 }} />
+                <Text style={{ fontSize: 16, fontWeight: "600", color: COLORS.gray, textAlign: "center", marginBottom: 8 }}>
+                  {searchText
+                    ? "Nenhum artigo encontrado para a pesquisa."
+                    : activeTab === "pending" && collectedItems > 0
+                    ? `Todos os artigos (${collectedItems}) desta lista já foram recolhidos!\nConsulte a aba 'Recolhidos'.`
+                    : "Sem artigos carregados para esta loja."}
+                </Text>
+                {products.length === 0 && (
+                  <TouchableOpacity
+                    style={{
+                      marginTop: 15,
+                      paddingVertical: 10,
+                      paddingHorizontal: 20,
+                      backgroundColor: COLORS.primary,
+                      borderRadius: 8,
+                    }}
+                    onPress={handleRefresh}
+                  >
+                    <Text style={{ color: COLORS.white, fontWeight: "bold" }}>Descarregar Artigos da Loja</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            }
             renderItem={({ item }) => (
               <TouchableOpacity
                 style={[

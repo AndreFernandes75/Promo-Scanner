@@ -405,6 +405,10 @@ export const getCachedProducts = async (semana, insignia, loja, basketIdOverride
       if (!matchingKey) {
         matchingKey = allKeys.find(k => k.startsWith(baseStorePrefix));
       }
+      // If still not found, match any key containing this store signature
+      if (!matchingKey) {
+        matchingKey = allKeys.find(k => k.startsWith(CACHED_PRODUCTS_PREFIX) && k.includes(`_${semana}_${insignia}_${loja}`));
+      }
 
       if (matchingKey) {
         data = await AsyncStorage.getItem(matchingKey);

@@ -18,6 +18,7 @@ import com.promoscanner.dto.CabazSemanalDTO;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -288,6 +289,10 @@ public class CabazSemanalController {
     }
 
     private CabazRecolha saveOrUpdateRecolhaAtomic(User user, String semana, Long lojaInsigniaId, Long cabazSemanalId, CabazSemanalDTO item, CabazSemanal master) {
+        return saveOrUpdateRecolhaInternal(user, semana, lojaInsigniaId, cabazSemanalId, item, master, true);
+    }
+
+    private CabazRecolha saveOrUpdateRecolhaInternal(User user, String semana, Long lojaInsigniaId, Long cabazSemanalId, CabazSemanalDTO item, CabazSemanal master, boolean flushNow) {
         try {
             Optional<CabazRecolha> existingOpt = cabazRecolhaRepository.findByUserAndSemanaAndLojaInsigniaIdAndCabazSemanalId(
                     user, semana, lojaInsigniaId, cabazSemanalId);
@@ -344,7 +349,7 @@ public class CabazSemanalController {
                 recolha.setDiaRecolha(days[dow % 7]);
             }
 
-            return cabazRecolhaRepository.saveAndFlush(recolha);
+            return flushNow ? cabazRecolhaRepository.saveAndFlush(recolha) : cabazRecolhaRepository.save(recolha);
         } catch (org.springframework.dao.DataIntegrityViolationException ex) {
             Optional<CabazRecolha> retryOpt = cabazRecolhaRepository.findByUserAndSemanaAndLojaInsigniaIdAndCabazSemanalId(
                     user, semana, lojaInsigniaId, cabazSemanalId);
@@ -361,19 +366,21 @@ public class CabazSemanalController {
                     recolha.setPrecoPromoConvertido(recolha.getPrecoConvertido());
                 }
                 recolha.setRecolhido(true);
-                return cabazRecolhaRepository.save(recolha);
+                return flushNow ? cabazRecolhaRepository.saveAndFlush(recolha) : cabazRecolhaRepository.save(recolha);
             }
             throw ex;
         }
     }
 
     // POST bulk update
+    @Transactional
     @PostMapping("/bulk")
     public ResponseEntity<List<CabazSemanalDTO>> bulkUpdate(@RequestBody List<CabazSemanalDTO> updates, Principal principal) {
         String username = principal.getName();
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
+        Map<String, LojaInsignia> lojaCache = new HashMap<>();
         List<CabazSemanalDTO> result = new ArrayList<>();
         for (CabazSemanalDTO item : updates) {
             CabazSemanal master = null;
@@ -477,15 +484,20 @@ public class CabazSemanalController {
             }
 
             if (master != null) {
-                LojaInsignia lojaInsignia = lojaInsigniaRepository.findByInsigniaAndLoja(item.getInsignia(), item.getLoja())
+                String lInsignia = item.getInsignia() != null ? item.getInsignia().trim() : "Pingo Doce";
+                String lLoja = item.getLoja() != null ? item.getLoja().trim() : "Geral";
+                String lojaKey = lInsignia.toLowerCase() + "|" + lLoja.toLowerCase();
+                LojaInsignia lojaInsignia = lojaCache.computeIfAbsent(lojaKey, k ->
+                    lojaInsigniaRepository.findByInsigniaAndLoja(lInsignia, lLoja)
                         .orElseGet(() -> {
                             LojaInsignia li = new LojaInsignia();
-                            li.setInsignia(item.getInsignia() != null ? item.getInsignia() : "Pingo Doce");
-                            li.setLoja(item.getLoja() != null ? item.getLoja() : "Geral");
+                            li.setInsignia(lInsignia);
+                            li.setLoja(lLoja);
                             return lojaInsigniaRepository.save(li);
-                        });
+                        })
+                );
 
-                CabazRecolha recolha = saveOrUpdateRecolhaAtomic(user, master.getSemana(), lojaInsignia.getId(), master.getId(), item, master);
+                CabazRecolha recolha = saveOrUpdateRecolhaInternal(user, master.getSemana(), lojaInsignia.getId(), master.getId(), item, master, false);
 
                 item.setId(master.getId());
                 item.setCodigoArtigo(master.getCodigoArtigo());
@@ -498,6 +510,7 @@ public class CabazSemanalController {
                 result.add(item);
             }
         }
+        cabazRecolhaRepository.flush();
         return ResponseEntity.ok(result);
     }
 

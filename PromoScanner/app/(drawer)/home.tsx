@@ -34,6 +34,7 @@ import {
   saveActiveWeek,
   saveSelectedBasketId,
   saveSelectedBasketName,
+  clearSelectedCategoryFilter,
 } from "@/lib/storage/selectionService";
 import {
   syncPendingCollections,
@@ -556,6 +557,7 @@ export default function Home() {
     await saveSelectedCabazType("semanal");
     await saveSelectedBasketId(item.numeroCabaz || "");
     await saveSelectedBasketName(item.descricaoCabaz || "CABAZ SEMANAL");
+    await clearSelectedCategoryFilter();
     await saveSelectedCategory(null);
     await fetchOfflineDictionary();
     router.replace("/(drawer)/listOfProducts");
@@ -573,30 +575,13 @@ export default function Home() {
           style: "default",
           onPress: async () => {
             try {
-              await logGpsAction("SUBMETER");
+              // 1. Record GPS in background without delaying submission
+              logGpsAction("SUBMETER").catch(() => {});
+
+              // 2. Perform submission
               const res = await syncStorePendingCollections(item.semana, item.insignia, item.loja, (item.numeroCabaz ?? null) as any);
               if (res.success) {
-                await syncGpsLogs();
-                await resetCollectionSessionGps();
-                const username = (await AsyncStorage.getItem("logged_in_username")) || "default";
-                const weekStr = item.semana;
-                const storeKey = buildStoreKey(item);
-                const nextHiddenKeys = await addHiddenSubmittedStore(
-                  username,
-                  weekStr,
-                  storeKey,
-                );
-                setHiddenSubmittedStoreKeys(nextHiddenKeys);
-
-                // Clear local cache for this submitted store/basket
-                await deleteStoreProgressAndCache(
-                  item.semana,
-                  item.insignia,
-                  item.loja,
-                  (item.numeroCabaz ?? null) as any,
-                );
-
-                // Remove immediately from UI after successful submit.
+                // 3. Remove immediately from UI after successful submit
                 setStoreProgress((prev) =>
                   prev.filter(
                     (p) =>
@@ -609,6 +594,31 @@ export default function Home() {
                   ),
                 );
 
+                // 4. Background tasks: GPS sync & session reset
+                syncGpsLogs().catch(() => {});
+                resetCollectionSessionGps().catch(() => {});
+
+                // 5. Hide submitted store & background cache cleanup
+                const username = (await AsyncStorage.getItem("logged_in_username")) || "default";
+                const weekStr = item.semana;
+                const storeKey = buildStoreKey(item);
+                const nextHiddenKeys = await addHiddenSubmittedStore(
+                  username,
+                  weekStr,
+                  storeKey,
+                );
+                setHiddenSubmittedStoreKeys(nextHiddenKeys);
+
+                deleteStoreProgressAndCache(
+                  item.semana,
+                  item.insignia,
+                  item.loja,
+                  (item.numeroCabaz ?? null) as any,
+                ).catch((cleanupErr) => {
+                  console.log("Background cleanup error in home:", cleanupErr);
+                });
+
+                // 6. Show success alert with zero delay!
                 Alert.alert(
                   "Sucesso",
                   `Lista enviada com sucesso!\n\nForam submetidos ${res.count ?? item.recolhidos} artigos com êxito.`
