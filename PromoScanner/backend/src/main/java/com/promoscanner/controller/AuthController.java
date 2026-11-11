@@ -174,9 +174,46 @@ public class AuthController {
 
     @GetMapping(value = "/gps-logs-json", produces = "application/json")
     public ResponseEntity<java.util.List<Map<String, Object>>> getGpsLogsJson() {
-        String sql = "SELECT id, username, action_type, latitude, longitude, accuracy, to_char(COALESCE(recorded_at, created_at), 'DD/MM/YYYY HH24:MI:SS') as data_hora FROM shoppers_gps_logs ORDER BY COALESCE(recorded_at, created_at) DESC, id DESC LIMIT 500";
+        String sql = "SELECT id, username, action_type, latitude, longitude, accuracy, " +
+                     "to_char(COALESCE(recorded_at, created_at), 'DD/MM/YYYY HH24:MI:SS') as data_hora, " +
+                     "to_char(COALESCE(recorded_at, created_at), 'YYYY-MM-DD') as dia_iso " +
+                     "FROM shoppers_gps_logs ORDER BY COALESCE(recorded_at, created_at) DESC, id DESC LIMIT 1000";
         java.util.List<Map<String, Object>> logs = jdbcTemplate.queryForList(sql);
         return ResponseEntity.ok(logs);
+    }
+
+    @PostMapping(value = "/gps-logs", produces = "application/json")
+    public ResponseEntity<Map<String, Object>> receiveGpsLogs(@RequestBody java.util.List<Map<String, Object>> logs, Principal principal) {
+        String authUsername = (principal != null && principal.getName() != null) ? principal.getName() : null;
+        int count = 0;
+        if (logs != null) {
+            for (Map<String, Object> log : logs) {
+                try {
+                    String username = authUsername;
+                    if (username == null || username.trim().isEmpty() || "desconhecido".equalsIgnoreCase(username)) {
+                        username = (String) log.get("username");
+                    }
+                    if (username == null || username.trim().isEmpty()) {
+                        username = "desconhecido";
+                    }
+                    String actionType = (String) log.get("action_type");
+                    Double lat = ((Number) log.get("latitude")).doubleValue();
+                    Double lng = ((Number) log.get("longitude")).doubleValue();
+                    Double acc = log.get("accuracy") != null ? ((Number) log.get("accuracy")).doubleValue() : null;
+                    String recordedAtStr = (String) log.get("recorded_at");
+                    
+                    String sql = "INSERT INTO shoppers_gps_logs (username, action_type, latitude, longitude, accuracy, recorded_at) VALUES (?, ?, ?, ?, ?, ?::timestamp)";
+                    jdbcTemplate.update(sql, username, actionType, lat, lng, acc, recordedAtStr);
+                    count++;
+                } catch (Exception e) {
+                    System.err.println("Error inserting GPS log in AuthController: " + e.getMessage());
+                }
+            }
+        }
+        Map<String, Object> response = new java.util.HashMap<>();
+        response.put("success", true);
+        response.put("count", count);
+        return ResponseEntity.ok(response);
     }
 
     @GetMapping(value = {"/geoportal", "/gps-dashboard"}, produces = "text/html;charset=UTF-8")

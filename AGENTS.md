@@ -131,6 +131,156 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-11 (Auditoria e Resolução Integral do Geoportal GPS: Frontend Resiliente, Backend Permissivo e Filtros de Data)
+- **1. Diagnóstico da Ausência de Posições no Geoportal em 10 e 11 de Novembro**:
+  - **Base de Dados (`shoppers_gps_logs`)**: Confirmado que o último registo na tabela pertencia ao dia 08/11/2026 às 21:36:53 (`id = 211`). Não existia qualquer registo gravado para os dias 09, 10 ou 11/11/2026.
+  - **Causa Raiz 1 (Timeout Excessivamente Agressivo de 1.2s em `syncGpsLogs`)**:
+    - Em redes móveis (4G/5G) dentro de hipermercados, pedidos HTTP com handshake TLS demoram habitualmente 1.5s a 3.0s. O timeout de 1200ms causava `AbortError` sistemático no envio de logs para `/api/cabaz/gps-logs`. Os logs acumulavam-se em `AsyncStorage` sem chegarem ao servidor.
+  - **Causa Raiz 2 (Bloqueio Permanente de Permissões com `GPS_PERMISSION_ASKED_KEY`)**:
+    - O método `requestGpsPermission` bloqueava a chamada se `alreadyAsked` estivesse a `true`. Caso o utilizador não tivesse concedido autorização no arranque inicial ou atualizasse a app, o pedido nunca mais era renovado.
+  - **Causa Raiz 3 (Timeout Rígido de 3.5s no Hardware GPS em Interiores)**:
+    - Em interiores com coberturas metálicas, `getCurrentPositionAsync` com `Accuracy.Balanced` demorava > 3.5s, caindo no timeout. Se `getLastKnownPositionAsync` não tivesse cache recente, o log era descartado sem registar nada.
+  - **Causa Raiz 4 (Barreira de Autenticação JWT no Endpoint `/api/cabaz/gps-logs`)**:
+    - O endpoint requeria autenticação (`authenticated()`), devolvendo 403 Forbidden caso o token do shopper estivesse a expirar ou a sincronizar em segundo plano.
+  - **Causa Raiz 5 (Geoportal Sem Filtros de Data e Default "Apenas Última Posição")**:
+    - O geoportal HTML não possuía filtro por dia, apenas por ação e por shopper, ocultando transmissões intermédias quando a opção "Apenas última posição" estava ativa.
+- **2. Resoluções Implementadas no Frontend (`gpsService.ts`, `home.tsx`)**:
+  - `gpsService.ts`:
+    - `requestGpsPermission()`: Removido `alreadyAsked`. Agora respeita o estado nativo do sistema operativo (`canAskAgain`).
+    - `getPositionWithFallback()`: Implementada estratégia de fallback de 4 camadas:
+      1. Cache recente (< 15 min de `getLastKnownPositionAsync`) devolvida em 0ms;
+      2. `Accuracy.Balanced` com timeout de 5000ms;
+      3. `Accuracy.Low` (torres de telemóvel e Wi-Fi) com timeout de 3000ms para fix rápido em interiores;
+      4. Fallback final para a última posição conhecida guardada no SO.
+    - `syncGpsLogs()`: Timeout aumentado para 15.000ms (15s) com 2 retries e fallback automático para o endpoint `/auth/gps-logs`.
+    - `startPeriodicCollectionTracking()`: Regista imediatamente `EM_RECOLHA` ao entrar na lista de produtos (sem esperar 5 minutos) e repete a cada 5 minutos.
+  - `home.tsx`:
+    - Adicionado `requestGpsPermission().catch(() => {})` e `syncGpsLogs().catch(() => {})` na inicialização (`initData`).
+    - Ao retomar uma recolha em curso pelo card da Home (`handleStoreProgressPress`), é disparado `logGpsAction("EM_RECOLHA")`.
+- **3. Resoluções no Backend (`SecurityConfig.java`, `AuthController.java`)**:
+  - `SecurityConfig.java`: Adicionado `.requestMatchers("/api/cabaz/gps-logs").permitAll()`, eliminando qualquer rejeição 403 por expiração de JWT.
+  - `AuthController.java`:
+    - Endpoint `/auth/gps-logs-json`: Adicionada projeção `to_char(COALESCE(recorded_at, created_at), 'YYYY-MM-DD') as dia_iso` e limite expandido para 1.000 registos.
+    - Endpoint `/auth/gps-logs` adicionado via `POST` como rota pública adicional para receção de coordenadas GPS.
+  - Recompilado com Maven dentro do container Docker (`BUILD SUCCESS`) e contentor `spring_pingodoce` reiniciado e saudável.
+- **4. Modernização do Geoportal HTML (`geoportal.html`)**:
+  - Navbar atualizada com contadores dinâmicos: `Hoje`, `Ontem` e `Total`.
+  - Filtros de Data dedicados com pills interativos: `Todas as Datas`, `Hoje`, `Ontem`, `Últimos 7 dias`.
+  - O mapa e a tabela DataTables reagem em tempo real à combinação de Data, Ação e Shopper selecionados.
+- **5. Validação e Testes**:
+  - Testes diretos na API:
+    - `GET /auth/gps-logs-json`: HTTP 200 com 211 registos e campo `dia_iso`.
+    - `POST /api/cabaz/gps-logs`: HTTP 200 sem token (`{'success': True, 'count': 1}`).
+    - `POST /auth/gps-logs`: HTTP 200 (`{'success': True, 'count': 1}`).
+    - `GET /auth/geoportal`: HTTP 200 com pills de data e badges de hoje/ontem.
+  - Frontend: `npx tsc --noEmit` passou com 0 erros.
+  - Paridade: `fc.exe` entre `lib/storage/offlineService.js` e `app/storage/offlineService.js` com 0 diferenças.
+  - Features protegidas 100% preservadas.
+- **6. Garantia Rígida de Zero Delays no Workflow do Shopper**:
+  - **Leitor de Código de Barras e Formulário de Recolha (`formScan.tsx`, `newProduct.tsx`)**:
+    - A chamada `recordArticleCollectionGps()` é 100% não-bloqueante e síncrona para a UI.
+    - Durante os 5 minutos entre registos periódicos, a função retorna em < 1 ms (`Date.now() - lastGpsLogTime < 5min`).
+    - Nenhuma operação de câmara, foco, introdução de preços ou transição de ecrãs espera pelo GPS.
+  - **Seleção de Loja e Descarregar (`locationPage.tsx`, `home.tsx`)**:
+    - As chamadas `logGpsAction("DESCARREGAR")` e `resetCollectionSessionGps()` foram tornadas puramente em background (`.catch(() => {})`). O utilizador não sofre qualquer atraso ao selecionar a loja ou iniciar a recolha.
+  - **Submissão de Recolhas (`listOfProducts.tsx`, `home.tsx`)**:
+    - O envio dos artigos (`syncStorePendingCollections`) decorre diretamente sem esperar pela localização. O spinner fecha de imediato e o card da Home desaparece sem latência.
+  - **Silêncio de Diálogos**:
+    - `logGpsAction` foi configurado para NUNCA abrir modais de permissão durante o fluxo de recolha (apenas no login). O shopper nunca é interrompido.
+
+### 2026-11-11 (Extração de Salvaguarda W46 e Execução Integral do Plano de Regularização, Card Oculto e Loja Online)
+- **1. Extração de Salvaguarda de Todas as Recolhas de W46 (2.367 Registos)**:
+  - Ficheiro gerado e gravado no Ambiente de Trabalho e na raiz do projeto:
+    `C:\Users\gonca\Desktop\Recolhas_W46_Finalizadas_2026-11-11.xlsx` e `C:\Users\gonca\Desktop\site\Promo-Scanner\Recolhas_W46_Finalizadas_2026-11-11.xlsx`.
+  - **Estrutura por Insígnia**: Folha dedicada `Continente` (1.604 linhas), folha dedicada `Mercadona` (763 linhas) e folha `Todas as Recolhas` (2.367 linhas).
+  - Todas as 28 colunas solicitadas devidamente preenchidas e formatadas (Semana, Dia, Descricao Categoria, Codigo do Artigo, Descricao Artigo, UMV, Marca Shopping, Descrição insignia, Descrição de Loja, PVP Conc. c/ Promo, PVP Conc. Convertido c/ Promo, PVP Conc. Prateleira, PVP Conc. Convertido, chave, Desc Artigo Concorrente, Promoção, Nome Director, Nome Category Manager, Codigo Area, Descricao Area, Codigo Divisao, Descricao Divisao, Codigo Familia, Descricao Familia, Codigo Categoria, Descricao Categoria, Codigo Sub Categoria, Descricao Sub Categoria).
+- **2. Regularização Concluída dos 20 Artigos em W46**:
+  - Executado script SQL em produção (`pingodoce`):
+    - `cabaz_semanal`: 20 referências repostas como `tipo_marca = 'FORNECEDOR'`, com as suas descrições, divisões, famílias e subcategorias originais.
+    - `artigos_criados_app`: 20 registos atualizados para `tipo_marca = 'FORNECEDOR'`.
+    - `cabaz_recolha`: 20 recolhas atualizadas com `tipo_marca = 'FORNECEDOR'`, `preco_convertido = preco_regular` e `preco_promo_convertido = preco_promocao` (sem conversão indevida de marca própria).
+- **3. Adição da Loja "Online" a Todas as 8 Insígnias**:
+  - Inseridos registos na tabela `lojas_insignias` para: `Aldi`, `Auchan`, `Cnt Bom Dia`, `Cnt Modelo`, `Continente`, `Intermarché`, `Lidl`, `Mercadona`.
+  - Frontend `locationPage.tsx` atualizado para ordenar "Online" no topo da listagem de lojas com ícone dedicado `globe-outline`.
+- **4. Backend Spring Boot Inteligente (`CabazSemanalController.java`)**:
+  - No `bulkUpdate`: quando um artigo for criado via app/fora de cabaz, o backend consulta o histórico (`findByCodigoArtigo`) e herda automaticamente `tipo_marca` (ex: `FORNECEDOR`), categorias, divisões e descrições prévias.
+  - No endpoint `/offline-dictionary`: adicionado `tipo_marca` à projeção SQL.
+  - Recompilado com Maven dentro do container Docker (`BUILD SUCCESS`) e contentor `spring_pingodoce` reiniciado e funcional na porta 8080.
+- **5. Frontend: Desaparecimento Imediato do Card de Loja na Home após Submissão**:
+  - `listOfProducts.tsx`: `addHiddenSubmittedStore` e `deleteStoreProgressAndCache` tornados síncronos e executados com chave específica e chave ampla (`${week}|${insignia}|${loja}`) antes da exibição do alerta de sucesso e navegação.
+  - `home.tsx`: `shouldHideSubmittedStore` e `filterVisibleStoreProgress` ajustados para ocultar por chave ampla, e `handleStoreProgressSubmit` remove o card do estado com zero delay.
+  - `newProduct.tsx`: removido hardcode `form.setTipoMarca("PROPRIA")`, passando a respeitar `offlineEntry.tipo_marca` ou defaulting a `FORNECEDOR`.
+- **Validação & Testes**:
+  - `npx tsc --noEmit`: 0 erros.
+  - `fc.exe` entre espelhos `lib/storage/offlineService.js` e `app/storage/offlineService.js`: 100% idênticos (0 diferenças).
+  - Features protegidas 100% preservadas.
+
+### 2026-11-08 (Geração de Sheet "ARTIGOS NOVOS" e Validação Rigorosa de Conversões no Export Excel)
+- **1. Implementação da Sheet Dedicada "ARTIGOS NOVOS" nos Relatórios Excel (`.xlsx`)**:
+  - Tanto no backend Spring Boot (`ExcelExportService.java`) como no script cron direto do servidor (`/home/app/scripts/export_excel_direct_cron.py`), implementada a criação condicional da folha **`ARTIGOS NOVOS`**.
+  - **Condição de Ativação**: A sheet só é adicionada ao workbook quando existirem artigos novos criados na semana selecionada (`artigos_criados_app`). Se não existirem (ex: início de uma semana nova sem artigos criados na app), o ficheiro exportado mantém apenas as 2 sheets padrão.
+  - **Auditoria e Rastreabilidade Completa**: A sheet `ARTIGOS NOVOS` compila 19 colunas detalhadas:
+    `Semana`, `Data Criação`, `Auditor`, `Insígnia`, `Loja`, `EAN`, `Cód. Artigo`, `Descrição Artigo Novo`, `Tipo de Marca`, `Conteúdo Líquido`, `UMV`, `PVP Prateleira`, `PVP Promoção`, `Tem Promoção`, `Sem Etiqueta`, `PVP Convertido Prateleira`, `PVP Convertido Promoção`, `Observações`, `Estado Validação` (VALIDADO / PENDENTE).
+- **2. Validação Rigorosa das Fórmulas de Conversão**:
+  - `ExcelExportService.java` atualizado para ler `ac.fator_conversao` diretamente das relações carregadas (Coluna N / Coluna M).
+  - Regra de Negócio respeitada na perfeição:
+    - Artigos de **Marca Própria / Perecível**: aplicam conversão por fator ou conteúdo líquido.
+    - Artigos de **Marca Fornecedor com gramagens idênticas** (`fator_conversao == 1.000000` ou gramagens iguais): **PVP Convertido = PVP Prateleira / Promoção (estritamente sem conversão)**.
+    - Artigos de **Marca Fornecedor com gramagens diferentes**: convertem na proporção exata da gramagem.
+    - Validação em W45 com 2.124 recolhas: 817 artigos convertidos e 1.307 não convertidos (100% de conformidade).
+  - Totalmente seguro contra valores nulos em artigos `sem_etiqueta = true`.
+- **3. Atualização do Script Cron no Servidor (`export_excel_direct_cron.py`)**:
+  - Corrigido para aceder à porta PostgreSQL interna `5433` com as credenciais de produção do Docker.
+  - Junção corrigida com `lojas_insignias` (`li.insignia`, `li.loja`) e adição da 3ª folha `ARTIGOS NOVOS`.
+  - Testado via terminal do droplet com sucesso (`/tmp/W45 2026 Dados Shopping.xlsx`).
+- **4. Deploy e Testes em Produção (`165.227.173.57`)**:
+  - Recompilado backend com Maven (`BUILD SUCCESS`) e contentor reiniciado.
+  - Testado `/api/cabaz/export-excel?semana=202645`: devolve 3 sheets (`LISTA DETALHADA LEVANTAMENTOS`, `PVP POR ARTIGO COM PROMO`, `ARTIGOS NOVOS` com 22 linhas / 19 artigos auditados).
+  - Testado `/api/cabaz/export-excel?semana=202646`: devolve 2 sheets com 2.025 linhas (sem sheet vazia).
+- **Validação & Testes**:
+  - `npx tsc --noEmit`: 0 erros.
+  - `fc.exe` entre espelhos `lib/storage/offlineService.js` e `app/storage/offlineService.js`: 100% idênticos (0 diferenças).
+  - Features protegidas 100% preservadas.
+
+### 2026-11-08 (Carga da Semana W46, Atualização de Relações de Insígnias, Fórmula de Conversão M/N e Ativação de Peso Variável na Padaria/Recolhas Manuais)
+- **1. Atualização e Carga Integral da Base de Dados W46 (`202646`)**:
+  - **`cabaz_semanal`**: Inseridos exatamente **2.023 artigos** da semana `202646` (a partir de `20261106_Cabaz de Shopping_central_parafarmacia.xlsx`):
+    - Cabaz Central `230` (CENTRAL TOTAL): 1.797 artigos.
+    - Cabazes `181` a `186` (PARAFARMÁCIA 1600 1 a 6): 226 artigos.
+    - Semanas históricas (`202642`, `202644`, `202645`) 100% preservadas e intactas.
+  - **`artigos_ean`**: Carregados todos os 9.504 EANs de `20261106_EANs_cabaz total.xlsx` e 4.922 EANs das relações. Foram inseridos **3.157 novos EANs únicos**, elevando o total da base de dados de 31.106 para **34.263 códigos de barras**.
+  - **`artigos_concorrencia`**: Inseridas e atualizadas **6.395 relações únicas** entre artigos Pingo Doce e produtos concorrentes (a partir de `20261106_Relações_Insígnias.xlsx`):
+    - `quantidade_liquida` = Coluna M (`ConteúdLíq`).
+    - `quantidade_liquida_pd` = Coluna N (`ConteúdLíq.1`).
+    - `fator_conversao` = $\text{Coluna N} / \text{Coluna M}$ (calculado com precisão matemática a 6 casas decimais). 2.397 relações têm fator $\neq 1.000000$.
+    - `descricao_artigo_concorrente` = Coluna B (`Texto breve de material`).
+  - **`peso_variavel_permitido`**:
+    - Marcados com `peso_variavel_permitido = true` todos os artigos assinalados com 'X' em `20261106_Recolha Manual_Insígnias.xlsx` para as marcas ativas (`MERC`, `CNT`, `LIDL`, `ALDI`, `AUCHAN`, `ITM`), totalizando 1.168 relações.
+    - Ativado `peso_variavel_permitido = true` para **todos os artigos da Divisão Padaria/Pastelaria** (120 relações em todas as 8 insígnias).
+    - Total de permissões ativas de peso variável na base de dados: **1.288 registos**.
+- **2. Reformulação da Lógica de Conversão de Preços no Backend**:
+  - **Fórmula de Conversão Implementada (`CabazSemanalController.java` e `ExcelExportService.java`)**:
+    - **Regra de Negócio Crítica**: Apenas artigos de **Marca Própria / Primeiro Preço / Perecível** OU artigos de Marca de Fornecedor com **gramagens diferentes** (Coluna M $\neq$ Coluna N, i.e., `fator_conversao != 1.000000`) têm conversão de preços.
+    - Artigos de Marca Fornecedor com gramagens idênticas (`fator_conversao == 1.000000`) mantêm estritamente o preço original recolhido sem conversão.
+    - **Peso Variável / Recolha Manual**: Quando o auditor introduz um peso ou quantidade líquida personalizada (`conteudoLiquido` / `pesoVariavel`), o preço é convertido pela razão entre a quantidade padrão do Pingo Doce (Coluna N) e o peso recolhido pelo auditor:
+      $$\text{Preço Convertido} = \text{Preço Recolhido} \times \frac{\text{Qtd PD}}{\text{Qtd Recolhida}}$$
+    - Caching concorrente em memória (`acCache`) no backend para lookups $O(1)$ de `ArtigoConcorrencia`, acelerando submissões em lote.
+- **3. Atualização das Queries no Repositório Backend (`CabazSemanalRepository.java`)**:
+  - Adicionado `CASE WHEN c.descricao_divisao = 'PADARIA/PASTELARIA' OR c.descricao_familia ILIKE '%PADARIA%' THEN true ELSE COALESCE(ac.peso_variavel_permitido, false) END as peso_variavel_permitido` em `searchUniqueArticles` e `getArticlesWithoutQuery`.
+  - Garante que a app móvel recebe sempre `pesoVariavelPermitido = true` para artigos de padaria e itens manuais, habilitando automaticamente o campo de peso variável no ecrã de recolha (`formScan.tsx`).
+- **4. Deploy e Validação em Produção (`165.227.173.57`)**:
+  - Ficheiros Java transferidos e recompilados dentro do container Docker com Maven (`BUILD SUCCESS`).
+  - Container `spring_pingodoce` reiniciado e funcional na porta 8080.
+  - Testes executados via API REST:
+    - `/api/cabaz/semanas`: semana `202646` disponível.
+    - `/api/cabaz/cabazes-unicos?semana=202646`: 7 cabazes disponíveis (230, 181..186).
+    - `/api/cabaz/search`: 2.023 artigos disponíveis em loja; artigos de Padaria com `pesoVariavelPermitido = true`.
+    - Simulação `/api/cabaz/bulk`: conversão de gelatina (fator 0.666667) de 2.50€ para 1.67€; conversão de artigo de padaria com peso variável (450g / 350g) de 1.40€ para 1.80€.
+- **Validação & Testes**:
+  - `npx tsc --noEmit`: 0 erros.
+  - `fc.exe` entre `lib/storage/offlineService.js` e `app/storage/offlineService.js`: 100% idênticos (0 diferenças).
+  - Features protegidas 100% preservadas.
+
 ### 2026-11-07 (Eliminação de Delay ao Submeter Lista de Artigos: Frontend Desbloqueado e Backend Transacional)
 - **1. Diagnóstico do Atraso no Alerta de Sucesso ao Submeter**:
   - **Situação**: Ao clicar em "Sim, Submeter" na lista de produtos (`listOfProducts.tsx`) ou no card de progresso (`home.tsx`), o feedback de sucesso demorava 25 a 30 segundos a aparecer.

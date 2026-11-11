@@ -465,17 +465,18 @@ export default function ListOfProducts() {
                 syncGpsLogs().catch(() => {});
                 resetCollectionSessionGps().catch(() => {});
 
-                // 5. Background store hiding & cache cleanup
-                (async () => {
-                  try {
-                    const username = (await AsyncStorage.getItem("logged_in_username")) || "default";
-                    const storeKey = `${week}|${insignia}|${loja}|${basketId || ""}`;
-                    await addHiddenSubmittedStore(username, week, storeKey);
-                    await deleteStoreProgressAndCache(week, insignia, loja, basketId as any);
-                  } catch (cleanupErr) {
-                    console.log("Background cleanup error:", cleanupErr);
-                  }
-                })();
+                // 5. Store hiding & cache cleanup
+                try {
+                  const username = (await AsyncStorage.getItem("logged_in_username")) || "default";
+                  const storeKey = `${week}|${insignia}|${loja}|${basketId || ""}`;
+                  const broadStoreKey = `${week}|${insignia}|${loja}`;
+                  await addHiddenSubmittedStore(username, week, storeKey);
+                  await addHiddenSubmittedStore(username, week, broadStoreKey);
+                  await deleteStoreProgressAndCache(week, insignia, loja, basketId as any);
+                  await deleteStoreProgressAndCache(week, insignia, loja, null);
+                } catch (cleanupErr) {
+                  console.log("Cleanup error:", cleanupErr);
+                }
 
                 // 6. Present the success alert immediately with zero delay
                 Alert.alert(

@@ -12,16 +12,13 @@ const GPS_PERMISSION_ASKED_KEY = 'gps_permission_already_requested';
 
 export const requestGpsPermission = async (): Promise<boolean> => {
   try {
-    const { status: existingStatus } = await Location.getForegroundPermissionsAsync();
+    const { status: existingStatus, canAskAgain } = await Location.getForegroundPermissionsAsync();
     if (existingStatus === 'granted') {
       return true;
     }
-    // Only prompt the user ONCE ever upon installation / initial login
-    const alreadyAsked = await AsyncStorage.getItem(GPS_PERMISSION_ASKED_KEY);
-    if (alreadyAsked) {
+    if (!canAskAgain) {
       return false;
     }
-    await AsyncStorage.setItem(GPS_PERMISSION_ASKED_KEY, 'true');
     const { status } = await Location.requestForegroundPermissionsAsync();
     return status === 'granted';
   } catch (e) {
@@ -31,36 +28,63 @@ export const requestGpsPermission = async (): Promise<boolean> => {
 };
 
 const getPositionWithFallback = async (): Promise<Location.LocationObject | null> => {
+  // 1. Fast cache: if we have a recent last known position (< 15 min), return immediately
+  try {
+    const lastKnown = await Location.getLastKnownPositionAsync();
+    if (lastKnown && lastKnown.timestamp && Date.now() - lastKnown.timestamp < 15 * 60 * 1000) {
+      return lastKnown;
+    }
+  } catch (_e) {}
+
+  // 2. Try Balanced accuracy (up to 5s)
   try {
     const positionPromise = Location.getCurrentPositionAsync({
       accuracy: Location.Accuracy.Balanced,
     });
     const timeoutPromise = new Promise<null>((resolve) =>
-      setTimeout(() => resolve(null), 3500)
+      setTimeout(() => resolve(null), 5000)
     );
-
     const position = await Promise.race([positionPromise, timeoutPromise]);
     if (position) {
       return position;
     }
   } catch (e) {
-    console.log("getCurrentPositionAsync failed, trying last known position:", e);
+    console.log("Balanced accuracy position failed:", e);
   }
 
+  // 3. Indoor fallback: Low accuracy (uses cell tower/Wi-Fi, up to 3s)
+  try {
+    const lowAccuracyPromise = Location.getCurrentPositionAsync({
+      accuracy: Location.Accuracy.Low,
+    });
+    const timeoutPromise = new Promise<null>((resolve) =>
+      setTimeout(() => resolve(null), 3000)
+    );
+    const lowPos = await Promise.race([lowAccuracyPromise, timeoutPromise]);
+    if (lowPos) {
+      return lowPos;
+    }
+  } catch (_e) {}
+
+  // 4. Final fallback: whatever last known position is stored on device
   try {
     return await Location.getLastKnownPositionAsync();
   } catch (e) {
-    console.log("getLastKnownPositionAsync failed:", e);
+    console.log("getLastKnownPositionAsync fallback failed:", e);
     return null;
   }
 };
 
 export const logGpsAction = async (actionType: string) => {
   try {
-    // Silent check ONLY: NEVER prompt during background action logging!
-    const { status } = await Location.getForegroundPermissionsAsync();
+    let { status } = await Location.getForegroundPermissionsAsync();
     if (status !== 'granted') {
-      return;
+      if (actionType === 'LOGIN') {
+        const granted = await requestGpsPermission();
+        if (!granted) return;
+      } else {
+        return;
+      }
     }
 
     const location = await getPositionWithFallback();
@@ -86,7 +110,7 @@ export const logGpsAction = async (actionType: string) => {
 
     lastGpsLogTime = Date.now();
 
-    // Non-blocking background sync attempt if network happens to be active
+    // Non-blocking background sync attempt
     syncGpsLogs().catch((err) => console.log("Background sync ignored:", err));
   } catch (e) {
     console.log("Error capturing GPS action:", e);
@@ -121,11 +145,15 @@ export const recordArticleCollectionGps = async () => {
 /**
  * Inicia temporizador periódico discreto a cada 5 minutos em segundo plano
  * enquanto o shopper está na lista de produtos a recolher.
+ * Regista também a primeira posição de imediato em background.
  */
 export const startPeriodicCollectionTracking = (intervalMinutes: number = 5) => {
   if (periodicIntervalId) {
     return;
   }
+  // Immediate snapshot when entering the collection list
+  logGpsAction("EM_RECOLHA").catch(() => {});
+
   const intervalMs = intervalMinutes * 60 * 1000;
   periodicIntervalId = setInterval(() => {
     const now = Date.now();
@@ -165,19 +193,30 @@ export const syncGpsLogs = async () => {
     const logs = JSON.parse(existingLogsStr);
     if (!Array.isArray(logs) || logs.length === 0) return { success: true, count: 0 };
 
-    const res = await apiFetch("/api/cabaz/gps-logs", {
-      method: "POST",
-      body: JSON.stringify(logs),
-      timeout: 1200,
-      retries: 1,
-    });
+    let res: any;
+    try {
+      res = await apiFetch("/api/cabaz/gps-logs", {
+        method: "POST",
+        body: JSON.stringify(logs),
+        timeout: 15000,
+        retries: 2,
+      });
+    } catch (_firstErr) {
+      // Fallback endpoint in case /api/cabaz is unavailable
+      res = await apiFetch("/auth/gps-logs", {
+        method: "POST",
+        body: JSON.stringify(logs),
+        timeout: 15000,
+        retries: 1,
+      });
+    }
 
-    if (res.ok) {
+    if (res && res.ok) {
       await AsyncStorage.removeItem(GPS_LOGS_KEY);
       const data = await res.json().catch(() => ({ count: logs.length }));
       return { success: true, count: data.count || logs.length };
     } else {
-      return { success: false, error: `Server returned HTTP ${res.status}` };
+      return { success: false, error: `Server returned HTTP ${res?.status || "error"}` };
     }
   } catch (e: any) {
     console.log("Error syncing GPS logs:", e);

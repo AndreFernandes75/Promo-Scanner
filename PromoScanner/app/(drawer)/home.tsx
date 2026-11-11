@@ -20,7 +20,7 @@ import {
 import { VictoryBar, VictoryChart, VictoryAxis } from "victory-native";
 import { router } from "expo-router";
 import { apiFetch } from "@/lib/services/api";
-import { syncGpsLogs, logGpsAction, resetCollectionSessionGps } from "@/lib/services/gpsService";
+import { syncGpsLogs, logGpsAction, resetCollectionSessionGps, requestGpsPermission } from "@/lib/services/gpsService";
 
 import { userInfo } from "@/lib/services/userInfoService";
 import {
@@ -138,7 +138,8 @@ export default function Home() {
     hiddenKeys: string[],
   ) => {
     const key = buildStoreKey(item);
-    return !!key && hiddenKeys.includes(key);
+    const broadKey = item?.semana && item?.insignia && item?.loja ? `${item.semana}|${item.insignia}|${item.loja}` : null;
+    return (!!key && hiddenKeys.includes(key)) || (!!broadKey && hiddenKeys.includes(broadKey));
   };
 
   const hiddenStoresStorageKey = (username: string, weekStr: string) =>
@@ -194,11 +195,15 @@ export default function Home() {
 
       return items.filter((item) => {
         const key = buildStoreKey(item);
-        if (!key) return true;
+        const broadKey = item?.semana && item?.insignia && item?.loja ? `${item.semana}|${item.insignia}|${item.loja}` : null;
+        if (!key && !broadKey) return true;
         // If the store has fresh pending data, it must be visible even if it
         // was previously hidden after a submit.
-        if (pendingKeys.has(key)) return true;
-        return !hiddenKeys.includes(key);
+        if (key && pendingKeys.has(key)) return true;
+        if (broadKey && Array.from(pendingKeys).some(pk => pk.startsWith(broadKey))) return true;
+        
+        const isHidden = (key && hiddenKeys.includes(key)) || (broadKey && hiddenKeys.includes(broadKey));
+        return !isHidden;
       });
     } catch {
       return items.filter((item) => !shouldHideSubmittedStore(item, hiddenKeys));
@@ -210,7 +215,9 @@ export default function Home() {
     const initData = async () => {
       // Load user info
       const u = await userInfo();
-      if (u) setUser(u);
+      // Check GPS permission & sync any pending offline GPS logs in background
+      requestGpsPermission().catch(() => {});
+      syncGpsLogs().catch(() => {});
 
       // Load weeks from backend with offline cache fallback
       let weeksData: string[] = [];
@@ -504,8 +511,8 @@ export default function Home() {
     }
 
     try {
-      await logGpsAction("DESCARREGAR");
-      await syncGpsLogs();
+      logGpsAction("DESCARREGAR").catch(() => {});
+      syncGpsLogs().catch(() => {});
       const res = await syncPendingCollections();
       const resLivre = await syncPendingShoppingLivre();
 
@@ -559,6 +566,7 @@ export default function Home() {
     await saveSelectedBasketName(item.descricaoCabaz || "CABAZ SEMANAL");
     await clearSelectedCategoryFilter();
     await saveSelectedCategory(null);
+    logGpsAction("EM_RECOLHA").catch(() => {});
     await fetchOfflineDictionary();
     router.replace("/(drawer)/listOfProducts");
   };
@@ -602,12 +610,24 @@ export default function Home() {
                 const username = (await AsyncStorage.getItem("logged_in_username")) || "default";
                 const weekStr = item.semana;
                 const storeKey = buildStoreKey(item);
+                const broadStoreKey = `${item.semana}|${item.insignia}|${item.loja}`;
+                await addHiddenSubmittedStore(username, weekStr, storeKey);
                 const nextHiddenKeys = await addHiddenSubmittedStore(
                   username,
                   weekStr,
-                  storeKey,
+                  broadStoreKey,
                 );
                 setHiddenSubmittedStoreKeys(nextHiddenKeys);
+                setStoreProgress((prev) =>
+                  prev.filter(
+                    (p) =>
+                      !(
+                        p.semana === item.semana &&
+                        p.insignia === item.insignia &&
+                        p.loja === item.loja
+                      ),
+                  ),
+                );
 
                 deleteStoreProgressAndCache(
                   item.semana,

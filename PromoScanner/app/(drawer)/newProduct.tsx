@@ -105,7 +105,8 @@ export default function NewProduct() {
         const offlineEntry = await getOfflineArtigoByEan(normalizedEan);
         if (offlineEntry) {
           form.setNomeProduto(offlineEntry.nome || "");
-          form.setTipoMarca("PROPRIA");
+          const brandType = String(offlineEntry.tipoMarca || offlineEntry.tipo_marca || "").toUpperCase().includes("PROPRIA") ? "PROPRIA" : "FORNECEDOR";
+          form.setTipoMarca(brandType);
           form.setConteudoLiquido(offlineEntry.conteudo || "");
           form.setUmv("UN");
           setIsFoundInDb(true);

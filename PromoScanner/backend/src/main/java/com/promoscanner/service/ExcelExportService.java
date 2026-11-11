@@ -12,6 +12,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 @Service
@@ -21,17 +24,23 @@ public class ExcelExportService {
     private EntityManager entityManager;
 
     public ByteArrayInputStream generateExcelReport(String semana) throws IOException {
+        Integer semanaNum = parseSemanaToInteger(semana);
+        String cleanSemana = semanaNum != null ? String.valueOf(semanaNum) : semana;
+
         try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
 
             // Sheet 1: LISTA DETALHADA LEVANTAMENTOS
             Sheet sheet1 = workbook.createSheet("LISTA DETALHADA LEVANTAMENTOS");
             createSheet1Headers(sheet1);
-            populateSheet1Data(sheet1, semana);
+            populateSheet1Data(sheet1, semana, cleanSemana);
 
             // Sheet 2: PVP POR ARTIGO COM PROMO
             Sheet sheet2 = workbook.createSheet("PVP POR ARTIGO COM PROMO");
             createSheet2Headers(sheet2);
-            populateSheet2Data(sheet2, semana);
+            populateSheet2Data(sheet2, semana, cleanSemana);
+
+            // Sheet 3: ARTIGOS NOVOS (se existirem artigos criados na semana)
+            populateSheetArtigosNovosIfAny(workbook, semana, cleanSemana);
 
             workbook.write(out);
             return new ByteArrayInputStream(out.toByteArray());
@@ -58,7 +67,7 @@ public class ExcelExportService {
     }
 
     @SuppressWarnings("unchecked")
-    private void populateSheet1Data(Sheet sheet, String semana) {
+    private void populateSheet1Data(Sheet sheet, String semana, String cleanSemana) {
         String sql = "SELECT " +
             "    c.semana, " +
             "    r.dia_recolha, " +
@@ -86,19 +95,21 @@ public class ExcelExportService {
             "    c.descricao_categoria as desc_cat_detail, " +
             "    c.codigo_sub_categoria, " +
             "    c.descricao_sub_categoria, " +
-            "    c.quantidade_liquida as qtd_pd, " +
+            "    COALESCE(NULLIF(ac.quantidade_liquida_pd, ''), NULLIF(c.quantidade_liquida, '')) as qtd_pd, " +
             "    COALESCE(NULLIF(r.conteudo_liquido, ''), NULLIF(ac.quantidade_liquida, '')) as qtd_conc, " +
             "    r.preco_convertido, " +
-            "    r.preco_promo_convertido " +
+            "    r.preco_promo_convertido, " +
+            "    ac.fator_conversao " +
             "FROM cabaz_recolha r " +
             "JOIN cabaz_semanal c ON r.cabaz_semanal_id = c.id " +
             "JOIN lojas_insignias li ON r.loja_insignia_id = li.id " +
-            "LEFT JOIN artigos_concorrencia ac ON c.codigo_artigo = ac.codigo_artigo AND ac.insignia = li.insignia " +
-            "WHERE c.semana = :semana AND r.recolhido = true " +
+            "LEFT JOIN artigos_concorrencia ac ON c.codigo_artigo = ac.codigo_artigo AND LOWER(TRIM(ac.insignia)) = LOWER(TRIM(li.insignia)) " +
+            "WHERE (c.semana = :semana OR c.semana = :cleanSemana) AND r.recolhido = true " +
             "ORDER BY c.descricao_categoria, c.codigo_artigo, li.insignia, li.loja";
 
         Query query = entityManager.createNativeQuery(sql);
         query.setParameter("semana", semana);
+        query.setParameter("cleanSemana", cleanSemana);
         List<Object[]> rows = query.getResultList();
 
         int rowIndex = 3; // Start data at Row 4 (0-indexed 3)
@@ -146,14 +157,22 @@ public class ExcelExportService {
 
             Double precoConvertidoDb = rowData.length > 28 && rowData[28] != null ? ((Number) rowData[28]).doubleValue() : null;
             Double precoPromoConvertidoDb = rowData.length > 29 && rowData[29] != null ? ((Number) rowData[29]).doubleValue() : null;
+            BigDecimal fatorConversao = null;
+            if (rowData.length > 30 && rowData[30] != null) {
+                if (rowData[30] instanceof BigDecimal) {
+                    fatorConversao = (BigDecimal) rowData[30];
+                } else {
+                    fatorConversao = BigDecimal.valueOf(((Number) rowData[30]).doubleValue());
+                }
+            }
 
             // Calculate competitor prices (M & O)
             Double pvpConcPrateleira = precoRegular;
             Double pvpConcPromo = (temPromocao && precoPromocao != null) ? precoPromocao : precoRegular;
 
             // Calculate converted prices (N & P) relative to liquid quantities
-            Double pvpConcConvPromo = precoPromoConvertidoDb != null ? precoPromoConvertidoDb : calculateConvertedPrice(pvpConcPromo, qtdPd, qtdConc, descArtigo, descArtigoConc);
-            Double pvpConcConvPrateleira = precoConvertidoDb != null ? precoConvertidoDb : calculateConvertedPrice(pvpConcPrateleira, qtdPd, qtdConc, descArtigo, descArtigoConc);
+            Double pvpConcConvPromo = precoPromoConvertidoDb != null ? precoPromoConvertidoDb : calculateConvertedPrice(pvpConcPromo, fatorConversao, qtdPd, qtdConc, descArtigo, descArtigoConc, tipoMarca);
+            Double pvpConcConvPrateleira = precoConvertidoDb != null ? precoConvertidoDb : calculateConvertedPrice(pvpConcPrateleira, fatorConversao, qtdPd, qtdConc, descArtigo, descArtigoConc, tipoMarca);
 
             // Fill cells (Columns B to AD -> Indexes 1 to 29)
             if (semanaNum != null) row.createCell(1).setCellValue(semanaNum);
@@ -217,7 +236,7 @@ public class ExcelExportService {
     }
 
     @SuppressWarnings("unchecked")
-    private void populateSheet2Data(Sheet sheet, String semana) {
+    private void populateSheet2Data(Sheet sheet, String semana, String cleanSemana) {
         String sql = "SELECT DISTINCT " +
             "    c.nome_category_manager, " +
             "    c.codigo_area, " +
@@ -231,11 +250,12 @@ public class ExcelExportService {
             "    c.descricao_artigo, " +
             "    c.umv " +
             "FROM cabaz_semanal c " +
-            "WHERE c.semana = :semana " +
+            "WHERE (c.semana = :semana OR c.semana = :cleanSemana) " +
             "ORDER BY c.codigo_artigo";
 
         Query query = entityManager.createNativeQuery(sql);
         query.setParameter("semana", semana);
+        query.setParameter("cleanSemana", cleanSemana);
         List<Object[]> rows = query.getResultList();
 
         int rowIndex = 3; // Start data at Row 4 (0-indexed 3)
@@ -276,6 +296,152 @@ public class ExcelExportService {
         }
     }
 
+    @SuppressWarnings("unchecked")
+    private void populateSheetArtigosNovosIfAny(Workbook workbook, String semana, String cleanSemana) {
+        String sql = "SELECT " +
+            "    COALESCE(a.semana, c.semana) as semana, " +
+            "    COALESCE(a.data_criacao, r.data_recolha) as data_criacao, " +
+            "    COALESCE(a.username, u.username, 'N/A') as username, " +
+            "    COALESCE(a.insignia, li.insignia) as insignia, " +
+            "    COALESCE(a.loja, li.loja) as loja, " +
+            "    COALESCE(a.ean, c.codigo_artigo) as ean, " +
+            "    COALESCE(a.codigo_artigo, c.codigo_artigo) as codigo_artigo, " +
+            "    COALESCE(a.descricao_artigo, c.descricao_artigo) as descricao_artigo, " +
+            "    COALESCE(NULLIF(a.tipo_marca, ''), NULLIF(r.tipo_marca, ''), NULLIF(c.tipo_marca, '')) as tipo_marca, " +
+            "    COALESCE(NULLIF(a.conteudo_liquido, ''), NULLIF(r.conteudo_liquido, ''), NULLIF(c.quantidade_liquida, '')) as conteudo_liquido, " +
+            "    COALESCE(NULLIF(a.umv, ''), NULLIF(r.umv, ''), NULLIF(c.umv, '')) as umv, " +
+            "    COALESCE(a.preco_regular, r.preco_regular) as preco_regular, " +
+            "    COALESCE(a.preco_promocao, r.preco_promocao) as preco_promocao, " +
+            "    COALESCE(a.tem_promocao, r.tem_promocao, false) as tem_promocao, " +
+            "    COALESCE(a.sem_etiqueta, r.sem_etiqueta, false) as sem_etiqueta, " +
+            "    r.preco_convertido, " +
+            "    r.preco_promo_convertido, " +
+            "    r.observacoes, " +
+            "    CASE WHEN a.validado = true THEN 'VALIDADO' ELSE 'PENDENTE' END as status_validacao " +
+            "FROM artigos_criados_app a " +
+            "LEFT JOIN cabaz_semanal c ON (c.semana = a.semana AND c.codigo_artigo = a.codigo_artigo) " +
+            "LEFT JOIN lojas_insignias li ON (LOWER(TRIM(li.insignia)) = LOWER(TRIM(a.insignia)) AND LOWER(TRIM(li.loja)) = LOWER(TRIM(a.loja))) " +
+            "LEFT JOIN cabaz_recolha r ON (r.cabaz_semanal_id = c.id AND r.loja_insignia_id = li.id) " +
+            "LEFT JOIN users u ON u.id = a.user_id " +
+            "WHERE a.semana = :semana OR a.semana = :cleanSemana " +
+            "ORDER BY a.data_criacao DESC NULLS LAST, a.id DESC";
+
+        Query query = entityManager.createNativeQuery(sql);
+        query.setParameter("semana", semana);
+        query.setParameter("cleanSemana", cleanSemana);
+        List<Object[]> rows = query.getResultList();
+
+        if (rows == null || rows.isEmpty()) {
+            return;
+        }
+
+        Sheet sheet = workbook.createSheet("ARTIGOS NOVOS");
+        createSheetNovosHeaders(sheet);
+        populateSheetNovosData(sheet, rows);
+    }
+
+    private void createSheetNovosHeaders(Sheet sheet) {
+        Row row = sheet.createRow(1); // Row 2 (0-indexed 1)
+        String[] headers = {
+            "", "Semana", "Data Criação", "Auditor", "Insígnia", "Loja",
+            "EAN", "Cód. Artigo", "Descrição Artigo Novo", "Tipo de Marca",
+            "Conteúdo Líquido", "UMV", "PVP Prateleira", "PVP Promoção",
+            "Tem Promoção", "Sem Etiqueta", "PVP Convertido Prateleira",
+            "PVP Convertido Promoção", "Observações", "Estado Validação"
+        };
+
+        for (int i = 1; i < headers.length; i++) {
+            Cell cell = row.createCell(i);
+            cell.setCellValue(headers[i]);
+        }
+    }
+
+    private void populateSheetNovosData(Sheet sheet, List<Object[]> rows) {
+        int rowIndex = 3; // Start data at Row 4 (0-indexed 3)
+        DateTimeFormatter dtf = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+        for (Object[] rowData : rows) {
+            Row row = sheet.createRow(rowIndex++);
+
+            String sem = rowData[0] != null ? rowData[0].toString() : "";
+            String dataCriacaoStr = "";
+            if (rowData[1] != null) {
+                if (rowData[1] instanceof Timestamp) {
+                    dataCriacaoStr = ((Timestamp) rowData[1]).toLocalDateTime().format(dtf);
+                } else if (rowData[1] instanceof LocalDateTime) {
+                    dataCriacaoStr = ((LocalDateTime) rowData[1]).format(dtf);
+                } else {
+                    dataCriacaoStr = rowData[1].toString();
+                }
+            }
+
+            String username = rowData[2] != null ? rowData[2].toString() : "";
+            String insignia = rowData[3] != null ? rowData[3].toString() : "";
+            String loja = rowData[4] != null ? rowData[4].toString() : "";
+            String ean = rowData[5] != null ? rowData[5].toString() : "";
+            String codArtigo = rowData[6] != null ? rowData[6].toString() : "";
+            String descArtigo = rowData[7] != null ? rowData[7].toString() : "";
+            String tipoMarca = rowData[8] != null ? rowData[8].toString() : "";
+            String conteudoLiquido = rowData[9] != null ? rowData[9].toString() : "";
+            String umv = rowData[10] != null ? rowData[10].toString() : "";
+
+            Double precoRegular = rowData[11] != null ? Double.valueOf(((Number) rowData[11]).doubleValue()) : null;
+            Double precoPromocao = rowData[12] != null ? Double.valueOf(((Number) rowData[12]).doubleValue()) : null;
+            Boolean temPromocao = rowData[13] != null && (Boolean) rowData[13];
+            Boolean semEtiqueta = rowData[14] != null && (Boolean) rowData[14];
+
+            Double precoConvertido = rowData[15] != null ? Double.valueOf(((Number) rowData[15]).doubleValue()) : precoRegular;
+            Double precoPromoConvertido;
+            if (rowData[16] != null) {
+                precoPromoConvertido = Double.valueOf(((Number) rowData[16]).doubleValue());
+            } else if (Boolean.TRUE.equals(temPromocao) && precoPromocao != null) {
+                precoPromoConvertido = precoPromocao;
+            } else {
+                precoPromoConvertido = precoConvertido;
+            }
+
+            String observacoes = rowData[17] != null ? rowData[17].toString() : "";
+            String statusValidacao = rowData[18] != null ? rowData[18].toString() : "PENDENTE";
+
+            Integer semInt = parseSemanaToInteger(sem);
+            if (semInt != null) {
+                row.createCell(1).setCellValue(semInt);
+            } else {
+                row.createCell(1).setCellValue(sem);
+            }
+
+            if (!dataCriacaoStr.isEmpty()) row.createCell(2).setCellValue(dataCriacaoStr);
+            if (!username.isEmpty()) row.createCell(3).setCellValue(username);
+            if (!insignia.isEmpty()) row.createCell(4).setCellValue(insignia);
+            if (!loja.isEmpty()) row.createCell(5).setCellValue(loja);
+            if (!ean.isEmpty()) row.createCell(6).setCellValue(ean);
+
+            if (!codArtigo.isEmpty()) {
+                try {
+                    row.createCell(7).setCellValue(Long.parseLong(codArtigo.trim()));
+                } catch (Exception e) {
+                    row.createCell(7).setCellValue(codArtigo);
+                }
+            }
+
+            if (!descArtigo.isEmpty()) row.createCell(8).setCellValue(descArtigo);
+            if (!tipoMarca.isEmpty()) row.createCell(9).setCellValue(tipoMarca);
+            if (!conteudoLiquido.isEmpty()) row.createCell(10).setCellValue(conteudoLiquido);
+            if (!umv.isEmpty()) row.createCell(11).setCellValue(umv);
+
+            if (precoRegular != null) row.createCell(12).setCellValue(roundPrice(precoRegular));
+            if (precoPromocao != null) row.createCell(13).setCellValue(roundPrice(precoPromocao));
+            row.createCell(14).setCellValue(Boolean.TRUE.equals(temPromocao) ? "SIM" : "NÃO");
+            row.createCell(15).setCellValue(Boolean.TRUE.equals(semEtiqueta) ? "SIM" : "NÃO");
+
+            if (precoConvertido != null) row.createCell(16).setCellValue(roundPrice(precoConvertido));
+            if (precoPromoConvertido != null) row.createCell(17).setCellValue(roundPrice(precoPromoConvertido));
+
+            if (!observacoes.isEmpty()) row.createCell(18).setCellValue(observacoes);
+            row.createCell(19).setCellValue(statusValidacao);
+        }
+    }
+
     private Integer parseSemanaToInteger(String semana) {
         if (semana == null || semana.isEmpty()) return null;
         try {
@@ -295,9 +461,39 @@ public class ExcelExportService {
         }
     }
 
-    private Double calculateConvertedPrice(Double price, String qtdPdStr, String qtdConcStr, String descArtigo, String descArtigoConc) {
+    private Double calculateConvertedPrice(Double price, String qtdPdStr, String qtdConcStr, String descArtigo, String descArtigoConc, String tipoMarca) {
+        return calculateConvertedPrice(price, null, qtdPdStr, qtdConcStr, descArtigo, descArtigoConc, tipoMarca);
+    }
+
+    private Double calculateConvertedPrice(Double price, BigDecimal fatorConversao, String qtdPdStr, String qtdConcStr, String descArtigo, String descArtigoConc, String tipoMarca) {
         if (price == null || price <= 0) return price;
 
+        boolean isMarcaPropria = true;
+        if (tipoMarca != null) {
+            String tmUpper = tipoMarca.toUpperCase();
+            if (tmUpper.contains("FORNECEDOR") || tmUpper.contains("FABRICANTE")) {
+                isMarcaPropria = false;
+            }
+        }
+
+        // 1. If fator_conversao is present from artigos_concorrencia
+        if (fatorConversao != null) {
+            boolean isSameGrammage = Math.abs(fatorConversao.doubleValue() - 1.0) < 0.000001;
+            if (!isMarcaPropria && isSameGrammage) {
+                // Marca Fornecedor with same grammage -> MUST NOT CONVERT!
+                return price;
+            }
+            if (fatorConversao.compareTo(BigDecimal.ZERO) > 0) {
+                if (isMarcaPropria || !isSameGrammage) {
+                    return BigDecimal.valueOf(price)
+                            .multiply(fatorConversao)
+                            .setScale(2, RoundingMode.HALF_UP)
+                            .doubleValue();
+                }
+            }
+        }
+
+        // 2. Fallback: Parse quantities from strings
         boolean isFralda = false;
         if (descArtigo != null) {
             String upper = descArtigo.toUpperCase();
@@ -323,38 +519,43 @@ public class ExcelExportService {
             double vPd = pdQty.value;
             double vConc = concQty.value;
 
-            if (Math.abs(vPd - vConc) < 0.0001) {
-                return price;
-            }
-
             if (vPd <= 10.0 && vConc > 20.0 && !pdQty.unit.equals("UN")) {
                 vPd *= 1000.0;
             } else if (vConc <= 10.0 && vPd > 20.0 && !concQty.unit.equals("UN")) {
                 vConc *= 1000.0;
             }
 
-            if (descArtigoConc != null && !descArtigoConc.isEmpty() && descArtigoConc.equalsIgnoreCase(descArtigo)) {
-                if (qtdPdStr == null || qtdConcStr == null || qtdPdStr.trim().equalsIgnoreCase(qtdConcStr.trim())) {
-                    return price;
-                }
-            }
-
-            double ratio = vPd / vConc;
-            if (ratio > 100.0 || ratio < 0.01) {
+            boolean diffGrammage = Math.abs(vPd - vConc) >= 0.0001;
+            if (!isMarcaPropria && !diffGrammage) {
+                // Marca Fornecedor with same grammage -> MUST NOT CONVERT!
                 return price;
             }
 
-            return BigDecimal.valueOf(price)
-                             .multiply(BigDecimal.valueOf(vPd))
-                             .divide(BigDecimal.valueOf(vConc), 6, RoundingMode.HALF_UP)
-                             .setScale(2, RoundingMode.HALF_UP)
-                             .doubleValue();
+            if (descArtigoConc != null && !descArtigoConc.isEmpty() && descArtigoConc.equalsIgnoreCase(descArtigo)) {
+                if (qtdPdStr == null || qtdConcStr == null || qtdPdStr.trim().equalsIgnoreCase(qtdConcStr.trim())) {
+                    if (!isMarcaPropria) return price;
+                }
+            }
+
+            if (diffGrammage) {
+                double ratio = vPd / vConc;
+                if (ratio > 100.0 || ratio < 0.01) {
+                    return price;
+                }
+
+                return BigDecimal.valueOf(price)
+                                 .multiply(BigDecimal.valueOf(vPd))
+                                 .divide(BigDecimal.valueOf(vConc), 6, RoundingMode.HALF_UP)
+                                 .setScale(2, RoundingMode.HALF_UP)
+                                 .doubleValue();
+            }
         }
 
         return price;
     }
 
-    private double roundPrice(double val) {
+    private Double roundPrice(Double val) {
+        if (val == null) return null;
         return BigDecimal.valueOf(val).setScale(2, RoundingMode.HALF_UP).doubleValue();
     }
 

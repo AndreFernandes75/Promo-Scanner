@@ -74,9 +74,11 @@ export default function LocationPage() {
             const filtered = data
               .filter(item => item.insignia === insignia)
               .map(item => item.loja);
-            const uniqueLojas = Array.from(new Set(filtered)).sort((a, b) =>
-              a.localeCompare(b, "pt", { sensitivity: "base" })
-            );
+            const uniqueLojas = Array.from(new Set(filtered)).sort((a, b) => {
+              if (a === "Online") return -1;
+              if (b === "Online") return 1;
+              return a.localeCompare(b, "pt", { sensitivity: "base" });
+            });
             setLojas(uniqueLojas);
             setFilteredLojas(uniqueLojas);
           }
@@ -118,8 +120,8 @@ export default function LocationPage() {
 
   const handleLojaSelect = async (loja: string) => {
     setLoading(true);
-    await logGpsAction("DESCARREGAR");
-    await resetCollectionSessionGps();
+    logGpsAction("DESCARREGAR").catch(() => {});
+    resetCollectionSessionGps().catch(() => {});
     await saveSelectedLoja(loja);
     
     // Clear from hidden list so it becomes visible on home screen again
@@ -131,7 +133,9 @@ export default function LocationPage() {
     if (week) {
       const username = await getUsername();
       const storeKey = `${week}|${insignia}|${loja}|${basketId || ""}`;
+      const broadStoreKey = `${week}|${insignia}|${loja}`;
       await removeHiddenSubmittedStore(username, week, storeKey);
+      await removeHiddenSubmittedStore(username, week, broadStoreKey);
     }
 
     // --- PRE-FETCH CABAZ FOR OFFLINE USE ---
@@ -359,7 +363,7 @@ export default function LocationPage() {
                 }}
               >
                 <Ionicons
-                  name="location"
+                  name={item === "Online" ? "globe-outline" : "location"}
                   size={FONT_SIZE.xxlarge}
                   color={COLORS.primary}
                   style={{ marginTop: 15, marginLeft: 15 }}

@@ -32,7 +32,7 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                    "       r.peso_variavel, r.cabaz_semanal_id, " +
                    "       phb.preco_medio_prateleira, phb.historico_reg, phb.historico_promo, " +
                    "       r.sem_etiqueta, r.preco_convertido, r.preco_promo_convertido, " +
-                   "       COALESCE(ac.peso_variavel_permitido, false) as peso_variavel_permitido " +
+                   "       CASE WHEN c.descricao_divisao = 'PADARIA/PASTELARIA' OR c.descricao_familia ILIKE '%PADARIA%' THEN true ELSE COALESCE(ac.peso_variavel_permitido, false) END as peso_variavel_permitido " +
                    "FROM cabaz_semanal c " +
                    "LEFT JOIN artigos_concorrencia ac ON c.codigo_artigo = ac.codigo_artigo " +
                    "                                 AND LOWER(TRIM(ac.insignia)) = LOWER(TRIM(:insignia)) " +
@@ -93,7 +93,7 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                    "       r.peso_variavel, r.cabaz_semanal_id, " +
                    "       phb.preco_medio_prateleira, phb.historico_reg, phb.historico_promo, " +
                    "       r.sem_etiqueta, r.preco_convertido, r.preco_promo_convertido, " +
-                   "       COALESCE(ac.peso_variavel_permitido, false) as peso_variavel_permitido " +
+                   "       CASE WHEN c.descricao_divisao = 'PADARIA/PASTELARIA' OR c.descricao_familia ILIKE '%PADARIA%' THEN true ELSE COALESCE(ac.peso_variavel_permitido, false) END as peso_variavel_permitido " +
                    "FROM cabaz_semanal c " +
                    "LEFT JOIN artigos_concorrencia ac ON c.codigo_artigo = ac.codigo_artigo " +
                    "                                 AND LOWER(TRIM(ac.insignia)) = LOWER(TRIM(:insignia)) " +

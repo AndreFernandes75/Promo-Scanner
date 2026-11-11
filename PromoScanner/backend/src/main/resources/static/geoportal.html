@@ -198,10 +198,12 @@
 <body>
 
 <nav class="navbar-custom">
-    <div class="container-fluid d-flex justify-content-between align-items-center">
+    <div class="container-fluid d-flex justify-content-between align-items-center flex-wrap gap-2">
         <h3><i class="fa-solid fa-map-location-dot"></i> PromoScanner — Geoportal</h3>
-        <div class="d-flex align-items-center gap-3">
-            <span class="stat-badge"><i class="fa-solid fa-satellite-dish text-light me-1"></i> <span id="logCount">0</span> transmissões</span>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <span class="stat-badge"><i class="fa-solid fa-sun text-warning me-1"></i> <span id="todayCount">0</span> Hoje</span>
+            <span class="stat-badge"><i class="fa-solid fa-moon text-light me-1"></i> <span id="yesterdayCount">0</span> Ontem</span>
+            <span class="stat-badge"><i class="fa-solid fa-satellite-dish text-light me-1"></i> <span id="logCount">0</span> Total</span>
             <span class="stat-badge"><i class="fa-solid fa-clock me-1"></i> <span id="lastUpdate">A carregar...</span></span>
         </div>
     </div>
@@ -212,7 +214,7 @@
         <div class="card-header-custom">
             <div>
                 <h4><i class="fa-solid fa-earth-europe me-2"></i>Monitorização de Shoppers no Terreno</h4>
-                <small class="text-white-50">Localizações captadas em Login, Descarregar e Submeter</small>
+                <small class="text-white-50">Localizações captadas em Login, Descarregar, Em Recolha e Submeter</small>
             </div>
             <div class="d-flex align-items-center gap-2">
                 <button id="btnRefresh" class="btn btn-sm btn-outline-light rounded-pill px-3">
@@ -223,14 +225,22 @@
 
         <!-- Barra de Filtros -->
         <div class="filter-bar">
-            <div class="d-flex align-items-center gap-2 flex-wrap">
+            <div class="d-flex align-items-center gap-2 flex-wrap mb-2 mb-md-0">
+                <span class="text-muted small fw-bold"><i class="fa-regular fa-calendar me-1"></i>Data:</span>
+                <span class="filter-pill date-pill active" data-date="ALL">Todas as Datas</span>
+                <span class="filter-pill date-pill" data-date="TODAY"><i class="fa-solid fa-sun text-warning me-1"></i>Hoje</span>
+                <span class="filter-pill date-pill" data-date="YESTERDAY"><i class="fa-solid fa-moon text-secondary me-1"></i>Ontem</span>
+                <span class="filter-pill date-pill" data-date="WEEK"><i class="fa-solid fa-calendar-week text-primary me-1"></i>Últimos 7 dias</span>
+            </div>
+
+            <div class="d-flex align-items-center gap-2 flex-wrap mb-2 mb-md-0">
                 <span class="text-muted small fw-bold">Ação:</span>
-                <span class="filter-pill active" data-action="ALL">Todos</span>
-                <span class="filter-pill" data-action="LOGIN"><i class="fa-solid fa-right-to-bracket text-primary me-1"></i>Login</span>
-                <span class="filter-pill" data-action="DESCARREGAR"><i class="fa-solid fa-cloud-arrow-down text-warning me-1"></i>Descarregar</span>
-                <span class="filter-pill" data-action="INICIO_RECOLHA"><i class="fa-solid fa-play me-1" style="color: #6f42c1;"></i>Início</span>
-                <span class="filter-pill" data-action="EM_RECOLHA"><i class="fa-solid fa-person-walking text-info me-1"></i>Em Recolha</span>
-                <span class="filter-pill" data-action="SUBMETER"><i class="fa-solid fa-circle-check text-success me-1"></i>Submeter</span>
+                <span class="filter-pill action-pill active" data-action="ALL">Todos</span>
+                <span class="filter-pill action-pill" data-action="LOGIN"><i class="fa-solid fa-right-to-bracket text-primary me-1"></i>Login</span>
+                <span class="filter-pill action-pill" data-action="DESCARREGAR"><i class="fa-solid fa-cloud-arrow-down text-warning me-1"></i>Descarregar</span>
+                <span class="filter-pill action-pill" data-action="INICIO_RECOLHA"><i class="fa-solid fa-play me-1" style="color: #6f42c1;"></i>Início</span>
+                <span class="filter-pill action-pill" data-action="EM_RECOLHA"><i class="fa-solid fa-person-walking text-info me-1"></i>Em Recolha</span>
+                <span class="filter-pill action-pill" data-action="SUBMETER"><i class="fa-solid fa-circle-check text-success me-1"></i>Submeter</span>
             </div>
 
             <div class="d-flex align-items-center gap-2">
@@ -277,9 +287,62 @@
     var map;
     var markersLayer;
     var allLogs = [];
+    var currentDateFilter = "ALL";
     var currentActionFilter = "ALL";
     var currentShopperFilter = "ALL";
     var dataTableInstance = null;
+
+    function getTodayIso() {
+        var d = new Date();
+        var y = d.getFullYear();
+        var m = String(d.getMonth() + 1).padStart(2, '0');
+        var day = String(d.getDate()).padStart(2, '0');
+        return y + '-' + m + '-' + day;
+    }
+
+    function getYesterdayIso() {
+        var d = new Date();
+        d.setDate(d.getDate() - 1);
+        var y = d.getFullYear();
+        var m = String(d.getMonth() + 1).padStart(2, '0');
+        var day = String(d.getDate()).padStart(2, '0');
+        return y + '-' + m + '-' + day;
+    }
+
+    function getSevenDaysAgoIso() {
+        var d = new Date();
+        d.setDate(d.getDate() - 7);
+        var y = d.getFullYear();
+        var m = String(d.getMonth() + 1).padStart(2, '0');
+        var day = String(d.getDate()).padStart(2, '0');
+        return y + '-' + m + '-' + day;
+    }
+
+    function extractLogIso(log) {
+        if (log.dia_iso) return log.dia_iso;
+        if (log.data_hora) {
+            var parts = log.data_hora.split(' ')[0].split('/');
+            if (parts.length === 3) {
+                return parts[2] + '-' + parts[1] + '-' + parts[0];
+            }
+        }
+        return '';
+    }
+
+    function updateDateCounts() {
+        var todayIso = getTodayIso();
+        var yesterdayIso = getYesterdayIso();
+        var countToday = 0;
+        var countYesterday = 0;
+        allLogs.forEach(function(l) {
+            var iso = extractLogIso(l);
+            if (iso === todayIso) countToday++;
+            if (iso === yesterdayIso) countYesterday++;
+        });
+        $('#todayCount').text(countToday);
+        $('#yesterdayCount').text(countYesterday);
+        $('#logCount').text(allLogs.length);
+    }
 
     // Ícones coloridos Leaflet
     function getMarkerIcon(actionType) {
@@ -325,10 +388,20 @@
         markersLayer.clearLayers();
 
         var onlyLatest = $('#onlyLatestSwitch').is(':checked');
+        var todayIso = getTodayIso();
+        var yesterdayIso = getYesterdayIso();
+        var weekIso = getSevenDaysAgoIso();
+
         var filteredLogs = allLogs.filter(function(log) {
+            var iso = extractLogIso(log);
+            var matchDate = true;
+            if (currentDateFilter === "TODAY") matchDate = (iso === todayIso);
+            else if (currentDateFilter === "YESTERDAY") matchDate = (iso === yesterdayIso);
+            else if (currentDateFilter === "WEEK") matchDate = (iso >= weekIso);
+
             var matchAction = (currentActionFilter === "ALL") || (log.action_type === currentActionFilter);
             var matchShopper = (currentShopperFilter === "ALL") || (log.username === currentShopperFilter);
-            return matchAction && matchShopper;
+            return matchDate && matchAction && matchShopper;
         });
 
         // Determinar registos para o mapa
@@ -453,7 +526,7 @@
         $.getJSON(apiUrl)
             .done(function(data) {
                 allLogs = Array.isArray(data) ? data : [];
-                $('#logCount').text(allLogs.length);
+                updateDateCounts();
                 $('#lastUpdate').text(new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
                 populateShopperFilter();
                 updateMapAndTable();
@@ -465,7 +538,7 @@
                     $.getJSON('http://165.227.173.57:8080/auth/gps-logs-json')
                         .done(function(fallbackData) {
                             allLogs = Array.isArray(fallbackData) ? fallbackData : [];
-                            $('#logCount').text(allLogs.length);
+                            updateDateCounts();
                             $('#lastUpdate').text(new Date().toLocaleTimeString('pt-PT'));
                             populateShopperFilter();
                             updateMapAndTable();
@@ -490,9 +563,17 @@
             "pageLength": 10
         });
 
-        // Eventos de Filtro
-        $('.filter-pill').click(function() {
-            $('.filter-pill').removeClass('active');
+        // Eventos de Filtro de Data
+        $('.date-pill').click(function() {
+            $('.date-pill').removeClass('active');
+            $(this).addClass('active');
+            currentDateFilter = $(this).data('date');
+            updateMapAndTable();
+        });
+
+        // Eventos de Filtro de Ação
+        $('.action-pill').click(function() {
+            $('.action-pill').removeClass('active');
             $(this).addClass('active');
             currentActionFilter = $(this).data('action');
             updateMapAndTable();
