@@ -131,6 +131,26 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-11 (Correção da Exibição do Nome de Utilizador na Home e no Menu Lateral)
+- **1. Causa Raiz do "BEM VINDO UTILIZADOR"**:
+  - Em `home.tsx`, o estado `const [user, setUser] = useState<any>(null)` existia, e no `initData` era executado `const u = await userInfo()`, mas a chamada a `setUser(u)` nunca fora implementada. O estado `user` permanecia permanentemente `null`.
+  - Como consequência, a expressão `{user?.username ? user.username.toUpperCase() : "UTILIZADOR"}` caía sempre no fallback estático `"UTILIZADOR"`.
+- **2. Resolução Implementada**:
+  - `home.tsx`:
+    - Adicionado carregamento instantâneo (0ms) a partir de `AsyncStorage.getItem("logged_in_username")` tanto no arranque (`initData`) como no regresso ao ecrã (`loadData` no `useFocusEffect`).
+    - Chamada explícita a `setUser(u)` assim que `userInfo()` responde do backend.
+    - Formatação legível que converte pontos e underscores em espaços e aplica maiúsculas (ex: `ana.pinto` $\rightarrow$ `ANA PINTO`, `claudia` $\rightarrow$ `CLAUDIA`).
+  - `login.tsx`:
+    - Adicionado pré-carregamento imediato de `userInfo()` após `saveCredentials` antes do redirecionamento para a Home.
+  - `CustomDrawerContent.tsx` e `profilePage.tsx`:
+    - Adicionado fallback imediato para `logged_in_username` garantindo exibição instantânea do nome no menu lateral e perfil sem latência visual.
+  - `userInfoService.js` (`lib` e `app`):
+    - No bloco catch (modo offline/falha de rede), caso não haja cache de `cached_user_info`, recorre automaticamente ao `logged_in_username`.
+- **3. Validação e Testes**:
+  - `npx tsc --noEmit`: 0 erros.
+  - `fc.exe /b` entre `lib/services/userInfoService.js` e `app/services/userInfoService.js`: 0 diferenças.
+  - `fc.exe /b` entre `lib/storage/offlineService.js` e `app/storage/offlineService.js`: 0 diferenças.
+
 ### 2026-11-11 (Auditoria e Resolução Integral do Geoportal GPS: Frontend Resiliente, Backend Permissivo e Filtros de Data)
 - **1. Diagnóstico da Ausência de Posições no Geoportal em 10 e 11 de Novembro**:
   - **Base de Dados (`shoppers_gps_logs`)**: Confirmado que o último registo na tabela pertencia ao dia 08/11/2026 às 21:36:53 (`id = 211`). Não existia qualquer registo gravado para os dias 09, 10 ou 11/11/2026.
