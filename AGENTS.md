@@ -191,6 +191,10 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
   - Perfil: `preview` (APK direto para Android).
   - Build ID: `d206b706-492e-4417-9ab5-2db8b08623a5`.
   - Link de Acompanhamento / Download: `https://expo.dev/accounts/oneperspectiveoflife/projects/PromoScanner/builds/d206b706-492e-4417-9ab5-2db8b08623a5`.
+- **8. Git Push para Ambos os Remotes Autorizado e Concluído**:
+  - Remote `origin` (`https://github.com/Gonca23-93/PD.git`): branch `main` atualizada em fast-forward com sucesso (`9758ed14..375a9a5c`).
+  - Remote `andre` (`https://github.com/AndreFernandes75/Promo-Scanner.git`): branch `feat/gps-tracking` atualizada em fast-forward com sucesso (`b5f84dfd..375a9a5c`).
+  - Todos os 11 commits integrados e sincronizados em ambos os repositórios remotos.
 
 ### 2026-11-11 (Extração de Salvaguarda W46 e Execução Integral do Plano de Regularização, Card Oculto e Loja Online)
 - **1. Extração de Salvaguarda de Todas as Recolhas de W46 (2.367 Registos)**:
