@@ -213,8 +213,23 @@ export default function Home() {
   // Load initial data
   useEffect(() => {
     const initData = async () => {
-      // Load user info
-      const u = await userInfo();
+      // Load user info instantly from local storage, then refresh from API
+      try {
+        const cachedUsername = await AsyncStorage.getItem("logged_in_username");
+        if (cachedUsername) {
+          setUser({ username: cachedUsername });
+        }
+      } catch (e) {}
+
+      try {
+        const u = await userInfo();
+        if (u && u.username) {
+          setUser(u);
+        }
+      } catch (e) {
+        console.warn("Could not fetch remote user info:", e);
+      }
+
       // Check GPS permission & sync any pending offline GPS logs in background
       requestGpsPermission().catch(() => {});
       syncGpsLogs().catch(() => {});
@@ -437,6 +452,9 @@ export default function Home() {
             const weekStr = weeks[currentWeekIndex];
             setActiveWeek(weekStr);
             const username = (await AsyncStorage.getItem("logged_in_username")) || "default";
+            if (username && username !== "default") {
+              setUser((prev: any) => (prev?.username ? prev : { username }));
+            }
             const cacheKey = `home_stats_${username}_${weekStr}`;
             const cachedStatsStr = await AsyncStorage.getItem(cacheKey);
             if (cachedStatsStr) {
@@ -941,7 +959,7 @@ export default function Home() {
         <View style={{ backgroundColor: COLORS.white, flex: 1 }}>
           <Text style={GLOBAL_STYLES.textWelcomeHome}>
             BEM VINDO{" "}
-            {user?.username ? user.username.toUpperCase() : "UTILIZADOR"}
+            {user?.username ? user.username.replace(/[._]/g, " ").trim().toUpperCase() : "UTILIZADOR"}
           </Text>
           <View style={GLOBAL_STYLES.containerWeek}>
             <View

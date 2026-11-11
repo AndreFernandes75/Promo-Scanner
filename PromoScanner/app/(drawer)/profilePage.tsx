@@ -16,6 +16,7 @@ import { useSearchParams } from "expo-router/build/hooks";
 import { getToken } from "@/lib/storage/authService";
 import { userInfo } from "@/lib/services/userInfoService";
 import { UserInfo } from "@/types/types";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export default function ProfilePage() {
   const navigation = useNavigation();
@@ -26,8 +27,16 @@ export default function ProfilePage() {
 
   useEffect(() => {
     const fetchUser = async () => {
-      const data = await userInfo();
-      setUser(data);
+      try {
+        const cached = await AsyncStorage.getItem("logged_in_username");
+        if (cached) {
+          setUser({ username: cached } as any);
+        }
+        const data = await userInfo();
+        if (data && data.username) {
+          setUser(data);
+        }
+      } catch (e) {}
     };
 
     fetchUser();

@@ -26,6 +26,10 @@ export const userInfo = async () => {
       if (cached) {
         return JSON.parse(cached);
       }
+      const localUsername = await AsyncStorage.getItem("logged_in_username");
+      if (localUsername) {
+        return { username: localUsername, role: "Shopper" };
+      }
     } catch (e) {
       console.error("Error reading cached user info:", e);
     }

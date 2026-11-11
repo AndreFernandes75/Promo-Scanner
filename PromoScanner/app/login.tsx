@@ -11,6 +11,7 @@ import { login } from "@/lib/services/authService";
 import { getToken, saveToken, saveCredentials } from "@/lib/storage/authService";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { logGpsAction, requestGpsPermission } from "@/lib/services/gpsService";
+import { userInfo } from "@/lib/services/userInfoService";
 
 type LoginScreenNavigationProp = NavigationProp<RootStackParamList, "login">;
 
@@ -73,6 +74,11 @@ export default function Login() {
         await saveToken(token);
         await saveCredentials(username, password);
         await AsyncStorage.setItem("logged_in_username", username);
+        try {
+          await userInfo();
+        } catch (uErr) {
+          console.log("Pre-fetch user info error (ignored):", uErr);
+        }
         try {
           await requestGpsPermission();
           await logGpsAction("LOGIN");

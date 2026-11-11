@@ -11,6 +11,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { View, Text, Image } from "react-native";
 import { userInfo } from "@/lib/services/userInfoService";
 import { UserInfo } from "@/types/types";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export default function CustomDrawerContent(props: DrawerContentComponentProps) {
   const [user, setUser] = useState<UserInfo | null>(null);
@@ -19,8 +20,14 @@ export default function CustomDrawerContent(props: DrawerContentComponentProps) 
   useEffect(() => {
     const fetchUser = async () => {
       try {
+        const cachedUsername = await AsyncStorage.getItem("logged_in_username");
+        if (cachedUsername) {
+          setUser({ username: cachedUsername } as any);
+        }
         const data = await userInfo();
-        setUser(data);
+        if (data && data.username) {
+          setUser(data);
+        }
       } catch (error) {
         console.error("Erro ao procurar info do utilizador", error);
       }
@@ -75,7 +82,7 @@ export default function CustomDrawerContent(props: DrawerContentComponentProps) 
               style={{ color: COLORS.white, fontSize: 18, fontWeight: "700" }}
               numberOfLines={1}
             >
-              {user?.username ?? "Utilizador"}
+              {user?.username ? user.username.replace(/[._]/g, " ") : "Utilizador"}
             </Text>
           </View>
         </View>
