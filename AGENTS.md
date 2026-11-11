@@ -187,7 +187,7 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
     - O envio dos artigos (`syncStorePendingCollections`) decorre diretamente sem esperar pela localização. O spinner fecha de imediato e o card da Home desaparece sem latência.
   - **Silêncio de Diálogos**:
     - `logGpsAction` foi configurado para NUNCA abrir modais de permissão durante o fluxo de recolha (apenas no login). O shopper nunca é interrompido.
-- **7. EAS Build em Execução**:
+- **7. EAS Build Concluído com Sucesso**:
   - Perfil: `preview` (APK direto para Android).
   - Build ID: `d206b706-492e-4417-9ab5-2db8b08623a5`.
   - Link de Acompanhamento / Download: `https://expo.dev/accounts/oneperspectiveoflife/projects/PromoScanner/builds/d206b706-492e-4417-9ab5-2db8b08623a5`.
