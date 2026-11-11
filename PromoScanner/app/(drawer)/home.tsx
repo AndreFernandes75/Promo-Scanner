@@ -600,12 +600,14 @@ export default function Home() {
           text: "Sim, Submeter",
           style: "default",
           onPress: async () => {
+            setIsHomeUpdating(true);
             try {
               // 1. Record GPS in background without delaying submission
               logGpsAction("SUBMETER").catch(() => {});
 
               // 2. Perform submission
               const res = await syncStorePendingCollections(item.semana, item.insignia, item.loja, (item.numeroCabaz ?? null) as any);
+              setIsHomeUpdating(false);
               if (res.success) {
                 // 3. Remove immediately from UI after successful submit
                 setStoreProgress((prev) =>
@@ -698,11 +700,14 @@ export default function Home() {
                 );
               }
             } catch (e: any) {
+              setIsHomeUpdating(false);
               console.error("Submit error:", e);
               Alert.alert(
                 "Erro de Envio",
                 `${e?.message || "Erro ao submeter a recolha."}\n\nOs artigos continuam guardados neste telemóvel.`
               );
+            } finally {
+              setIsHomeUpdating(false);
             }
           }
         }
