@@ -146,10 +146,19 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
     - Adicionado fallback imediato para `logged_in_username` garantindo exibição instantânea do nome no menu lateral e perfil sem latência visual.
   - `userInfoService.js` (`lib` e `app`):
     - No bloco catch (modo offline/falha de rede), caso não haja cache de `cached_user_info`, recorre automaticamente ao `logged_in_username`.
+  - `home.tsx` (Indicador Visual ao Submeter):
+    - Adicionada ativação imediata de `setIsHomeUpdating(true)` ("A enviar recolha...") ao carregar no botão de submissão do card de loja na Home, assegurando feedback visual em tempo real enquanto os dados são transmitidos via rede móvel.
 - **3. Validação e Testes**:
   - `npx tsc --noEmit`: 0 erros.
   - `fc.exe /b` entre `lib/services/userInfoService.js` e `app/services/userInfoService.js`: 0 diferenças.
   - `fc.exe /b` entre `lib/storage/offlineService.js` e `app/storage/offlineService.js`: 0 diferenças.
+- **4. Git Push para Ambos os Remotes Autorizado e Concluído**:
+  - Remote `origin` (`https://github.com/Gonca23-93/PD.git`): branch `main` atualizada com sucesso até ao commit `f269eb2e`.
+  - Remote `andre` (`https://github.com/AndreFernandes75/Promo-Scanner.git`): branch `feat/gps-tracking` atualizada com sucesso até ao commit `f269eb2e`.
+- **5. EAS Build Preview Concluída com Sucesso**:
+  - Perfil: `preview` (APK direto para Android).
+  - Build ID: `01eca617-7ef1-46d4-993e-593f73c10029`.
+  - Link de Download do APK: `https://expo.dev/accounts/oneperspectiveoflife/projects/PromoScanner/builds/01eca617-7ef1-46d4-993e-593f73c10029`.
 
 ### 2026-11-11 (Auditoria e Resolução Integral do Geoportal GPS: Frontend Resiliente, Backend Permissivo e Filtros de Data)
 - **1. Diagnóstico da Ausência de Posições no Geoportal em 10 e 11 de Novembro**:
