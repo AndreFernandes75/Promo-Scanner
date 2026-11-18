@@ -1,4 +1,4 @@
-﻿package com.promoscanner.model;
+package com.promoscanner.model;
 
 import jakarta.persistence.*;
 import java.math.BigDecimal;

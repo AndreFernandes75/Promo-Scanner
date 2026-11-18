@@ -1,4 +1,4 @@
-﻿package com.promoscanner.repository;
+package com.promoscanner.repository;
 
 import com.promoscanner.model.ArtigoCriadoApp;
 import org.springframework.data.jpa.repository.JpaRepository;
