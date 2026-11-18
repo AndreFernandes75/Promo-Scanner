@@ -350,7 +350,7 @@ export default function FormScan() {
           if (offlineEntry) {
             foundProduct = {
               id: -(Date.now()),
-              semana: week || "202645",
+              semana: week || "202647",
               insignia: insignia || "",
               loja: loja || "",
               codigoArtigo: offlineEntry.codigoArtigo,
@@ -592,7 +592,7 @@ export default function FormScan() {
       }
       targetProduct = {
         id: -Date.now(),
-        semana: week || "202645",
+        semana: week || "202647",
         insignia: insignia || "",
         loja: loja || "",
         ean: fallbackEan,
@@ -621,7 +621,7 @@ export default function FormScan() {
         precoPromocao: null,
         temPromocao: false,
         observacoes: form.observacoes,
-        semana: week || targetProduct?.semana || "202645",
+        semana: week || targetProduct?.semana || "202647",
         insignia: insignia || targetProduct?.insignia || "",
         loja: loja || targetProduct?.loja || "",
         numeroCabaz: basketId || targetProduct?.numeroCabaz || "230",
@@ -644,7 +644,7 @@ export default function FormScan() {
         umv: form.umv || targetProduct?.umv || "UN",
         pesoVariavel: pesoVariavel,
         cabazSemanalId: targetProduct?.id,
-        semana: week || targetProduct?.semana || "202645",
+        semana: week || targetProduct?.semana || "202647",
         insignia: insignia || targetProduct?.insignia || "",
         loja: loja || targetProduct?.loja || "",
         numeroCabaz: basketId || targetProduct?.numeroCabaz || "230",
@@ -836,7 +836,7 @@ export default function FormScan() {
         dataRecolha: new Date().toISOString(),
         naoEncontrado: false,
         semEtiqueta: false,
-        semana: week || targetProduct?.semana || "202645",
+        semana: week || targetProduct?.semana || "202647",
         insignia: insignia || targetProduct?.insignia || "",
         loja: loja || targetProduct?.loja || "",
         numeroCabaz: basketId || targetProduct?.numeroCabaz || "230",

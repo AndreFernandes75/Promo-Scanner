@@ -262,7 +262,7 @@ export default function Home() {
 
       if (!weeksData || weeksData.length === 0) {
         const saved = await getSelectedWeek();
-        weeksData = saved ? [saved] : ["202645"];
+        weeksData = saved ? [saved] : ["202647"];
       }
 
       setWeeks(weeksData);
@@ -503,15 +503,17 @@ export default function Home() {
   const fetchOfflineDictionary = async (force = false) => {
     try {
       if (!force) {
+        const lastSyncWeek = await AsyncStorage.getItem("offline_ean_dict_week");
         const existing = await AsyncStorage.getItem("offline_ean_dict_map");
-        if (existing) {
-          return; // Already present in indexed map, avoid re-downloading
+        if (existing && lastSyncWeek === (activeWeek || "202647")) {
+          return; // Already present in indexed map for current active week, avoid re-downloading
         }
       }
       const dictRes = await apiFetch(`/api/cabaz/offline-dictionary`, { timeout: 15000, retries: 1 });
       if (dictRes?.ok) {
         const dictData = await dictRes.json();
         await saveOfflineDictionary(dictData);
+        await AsyncStorage.setItem("offline_ean_dict_week", activeWeek || "202647");
         console.log("Offline dictionary updated. Items:", dictData.length);
       }
     } catch(e) {
@@ -573,7 +575,7 @@ export default function Home() {
 
   const handleStoreProgressPress = async (item: StoreProgress) => {
     if (isHomeUpdating) return;
-    const itemWeek = item.semana || activeWeek || "202645";
+    const itemWeek = item.semana || activeWeek || "202647";
     await saveSelectedWeek(itemWeek);
     await saveActiveWeek(itemWeek);
     setActiveWeek(itemWeek);
