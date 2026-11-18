@@ -517,10 +517,10 @@
     function fetchLogs() {
         $('#refreshIcon').addClass('fa-spin');
 
-        // Tentamos o endpoint relativo (/auth/gps-logs-json) ou direto se for acedido noutro host
+        // Tentamos o endpoint relativo (/auth/gps-logs-json) ou direto no porto 8080 do host ativo
         var apiUrl = '/auth/gps-logs-json';
-        if (window.location.port !== '8080' && window.location.hostname !== '165.227.173.57') {
-            apiUrl = 'http://165.227.173.57:8080/auth/gps-logs-json';
+        if (window.location.port !== '8080' && window.location.hostname) {
+            apiUrl = window.location.protocol + '//' + window.location.hostname + ':8080/auth/gps-logs-json';
         }
 
         $.getJSON(apiUrl)
@@ -534,8 +534,8 @@
             .fail(function(err) {
                 console.log("Erro ao carregar logs da API:", err);
                 // Fallback para porta 8080 absoluta caso o host difira
-                if (!apiUrl.includes(':8080')) {
-                    $.getJSON('http://165.227.173.57:8080/auth/gps-logs-json')
+                if (!apiUrl.includes(':8080') && window.location.hostname) {
+                    $.getJSON(window.location.protocol + '//' + window.location.hostname + ':8080/auth/gps-logs-json')
                         .done(function(fallbackData) {
                             allLogs = Array.isArray(fallbackData) ? fallbackData : [];
                             updateDateCounts();

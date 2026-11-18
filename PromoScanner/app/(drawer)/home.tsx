@@ -23,6 +23,7 @@ import { apiFetch } from "@/lib/services/api";
 import { syncGpsLogs, logGpsAction, resetCollectionSessionGps, requestGpsPermission } from "@/lib/services/gpsService";
 
 import { userInfo } from "@/lib/services/userInfoService";
+import { IS_DEV_BUILD } from "@/lib/config/config";
 import {
   getSelectedWeek,
   saveSelectedWeek,
@@ -940,11 +941,24 @@ export default function Home() {
       >
         <View style={GLOBAL_STYLES.navbar}>
 
-          <View style={GLOBAL_STYLES.logoNavbarContainer}>
+          <View style={[GLOBAL_STYLES.logoNavbarContainer, { flexDirection: "row", alignItems: "center" }]}>
             <Image
               source={require("@/assets/images/promo_scanner.png")}
               style={GLOBAL_STYLES.logoNavbar}
             />
+            {IS_DEV_BUILD && (
+              <View
+                style={{
+                  backgroundColor: "#e65100",
+                  paddingHorizontal: 6,
+                  paddingVertical: 2,
+                  borderRadius: 6,
+                  marginLeft: 8,
+                }}
+              >
+                <Text style={{ color: "#fff", fontSize: 10, fontWeight: "bold" }}>DEV</Text>
+              </View>
+            )}
           </View>
 
           <TouchableOpacity

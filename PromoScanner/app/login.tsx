@@ -12,6 +12,7 @@ import { getToken, saveToken, saveCredentials } from "@/lib/storage/authService"
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { logGpsAction, requestGpsPermission } from "@/lib/services/gpsService";
 import { userInfo } from "@/lib/services/userInfoService";
+import { IS_DEV_BUILD } from "@/lib/config/config";
 
 type LoginScreenNavigationProp = NavigationProp<RootStackParamList, "login">;
 
@@ -138,6 +139,24 @@ export default function Login() {
               marginTop: 5,
             }}
           />
+          {IS_DEV_BUILD && (
+            <View
+              style={{
+                alignSelf: "center",
+                backgroundColor: "#e65100",
+                paddingHorizontal: 10,
+                paddingVertical: 3,
+                borderRadius: 12,
+                marginTop: 6,
+                flexDirection: "row",
+                alignItems: "center",
+              }}
+            >
+              <Text style={{ color: "#fff", fontSize: 11, fontWeight: "700", letterSpacing: 0.5 }}>
+                [DEV] 159.173.143.87
+              </Text>
+            </View>
+          )}
 
           <View style={GLOBAL_STYLES.containerForm}>
             <View style={{ width: "90%" }}>

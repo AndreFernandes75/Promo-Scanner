@@ -12,6 +12,7 @@ import { View, Text, Image } from "react-native";
 import { userInfo } from "@/lib/services/userInfoService";
 import { UserInfo } from "@/types/types";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { IS_DEV_BUILD, GIT_BRANCH } from "@/lib/config/config";
 
 export default function CustomDrawerContent(props: DrawerContentComponentProps) {
   const [user, setUser] = useState<UserInfo | null>(null);
@@ -155,6 +156,27 @@ export default function CustomDrawerContent(props: DrawerContentComponentProps) 
 
       {/* Rodapé Powered By */}
       <View style={{ justifyContent: "flex-end", marginBottom: 24 }}>
+        {IS_DEV_BUILD && (
+          <View style={{ alignItems: "center", marginBottom: 12 }}>
+            <View
+              style={{
+                backgroundColor: "rgba(230, 81, 0, 0.25)",
+                borderWidth: 1,
+                borderColor: "#ff9800",
+                paddingHorizontal: 12,
+                paddingVertical: 4,
+                borderRadius: 12,
+              }}
+            >
+              <Text style={{ color: "#ffb74d", fontSize: 11, fontWeight: "bold", textAlign: "center" }}>
+                AMBIENTE DEV (159.173.143.87)
+              </Text>
+              <Text style={{ color: "rgba(255, 255, 255, 0.6)", fontSize: 10, textAlign: "center", marginTop: 2 }}>
+                Branch: {GIT_BRANCH}
+              </Text>
+            </View>
+          </View>
+        )}
         <View style={GLOBAL_STYLES.poweredByView}>
           <Text style={[GLOBAL_STYLES.poweredByText, { opacity: 0.5, letterSpacing: 1 }]}>POWERED BY</Text>
           <Image

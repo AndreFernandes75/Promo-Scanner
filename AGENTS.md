@@ -131,6 +131,30 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-18 (Roteamento Dinâmico de IPs por Branch Git, Tag [DEV] e Servidor de Desenvolvimento Replicado)
+- **1. Servidor de Desenvolvimento Isolado e Replicado (`159.173.143.87`)**:
+  - Nova máquina Linux VPS Ubuntu configurada com Docker e Docker Compose.
+  - Base de dados PostgreSQL (`postgres_pingodoce`) replicada na íntegra a partir de produção com 10.758 registos em `cabaz_semanal` (todas as semanas incluindo W47), 34.416 em `artigos_ean` e 33 utilizadores.
+  - Contentor backend Spring Boot (`spring_pingodoce`) compilado e ativo na porta 8080 (`http://159.173.143.87:8080`), com geoportal, autenticação e rotas de cabaz 100% operacionais.
+  - Portas da BD expostas (5432 e 5433) e acessíveis externamente via DBeaver com password `PromoScan_Pass_2026_Secure`.
+- **2. Roteamento Estrito de IPs por Branch Git**:
+  - Regra de Negócio: **Apenas a branch `main` comunica com o IP de produção (`165.227.173.57:8080`)**.
+  - Todas as outras branches (`develop`, feature branches, ou builds na máquina de dev) comunicam estritamente com o IP de desenvolvimento (`159.173.143.87:8080`).
+  - Implementado `PromoScanner/app.config.js` dinâmico que inspeciona `process.env.EAS_BUILD_GIT_COMMIT_REF`, `process.env.GIT_BRANCH`, `process.env.APP_ENV` e `.git/HEAD`.
+  - Configuração do frontend (`PromoScanner/lib/config/config.js` e `PromoScanner/app/config/config.js`) atualizada com prioridade máxima para a injeção dinâmica de `Constants.expoConfig.extra.apiBaseUrl`, mantendo paridade binária absoluta (`fc.exe /b`).
+- **3. Identificação Visual de Builds [DEV] no Frontend**:
+  - Em branches que não sejam `main` ou na máquina de desenvolvimento:
+    - O nome da aplicação é dinamicamente alterado para `"Promo Scanner [DEV]"`.
+    - No ecrã de Login (`login.tsx`), surge um badge destacado `[DEV] 159.173.143.87`.
+    - Na Home (`home.tsx`), surge uma pill `DEV` na barra de navegação superior.
+    - No Menu Lateral (`CustomDrawerContent.tsx`), surge a identificação `AMBIENTE DEV (159.173.143.87)` com a branch ativa.
+- **4. Geoportal Backend Host-Agnostic**:
+  - Atualizado `geoportal.html` para usar `window.location.hostname` em vez de IP hardcoded, funcionando perfeitamente em dev (`159.173.143.87:8080/auth/geoportal`) e em produção.
+- **5. Testes e Validação**:
+  - `npx tsc --noEmit`: 0 erros de compilação TypeScript.
+  - Paridade de ficheiros `config.js`: 0 diferenças.
+  - Features protegidas 100% preservadas.
+
 ### 2026-11-15 (Migração Completa para a Semana W47 - 202647 e Atualização do Dicionário Offline)
 - **1. Carregamento Integral da Semana W47 (`202647`) a Partir dos Ficheiros Oficiais**:
   - Diretoria fonte: `C:\Users\gonca\Desktop\DadosPDPW\Dados novos`
