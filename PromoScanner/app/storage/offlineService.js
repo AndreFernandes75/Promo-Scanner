@@ -1204,3 +1204,107 @@ export const getOfflineArtigoByEan = async (rawEan) => {
   return getOfflineArtigoByEanSync(rawEan);
 };
 
+export const isBasketMatch = (itemNumeroCabaz, activeBasketId) => {
+  const normItem = itemNumeroCabaz !== undefined && itemNumeroCabaz !== null ? String(itemNumeroCabaz).trim() : "";
+  const normActive = activeBasketId !== undefined && activeBasketId !== null ? String(activeBasketId).trim() : "";
+  if (!normActive || normActive === "230") {
+    // If active basket is Central (230 or empty), item must be 230 or empty (not 181..186)
+    return !normItem || normItem === "230";
+  }
+  return normItem === normActive;
+};
+
+export const findProductInBasket = async (barcode, semana, insignia, loja, basketId) => {
+  if (!barcode) return null;
+  const targetEan = String(barcode).trim();
+  const cleanTargetEan = targetEan.replace(/^0+/, "");
+  if (!cleanTargetEan) return null;
+
+  // 1. Check pending collections for this store & basket
+  try {
+    const pending = await getPendingCollections();
+    if (pending && typeof pending === "object") {
+      for (const item of Object.values(pending)) {
+        if (item && item.semana === semana && item.insignia === insignia && item.loja === loja) {
+          if (!isBasketMatch(item.numeroCabaz, basketId)) continue;
+          const prodEan = String(item.ean || "").trim();
+          const cleanProdEan = prodEan.replace(/^0+/, "");
+          const prodCod = String(item.codigoArtigo || "").trim();
+          const cleanProdCod = prodCod.replace(/^0+/, "");
+          if (
+            (prodEan && (prodEan === targetEan || cleanProdEan === cleanTargetEan)) ||
+            (prodCod && (prodCod === targetEan || cleanProdCod === cleanTargetEan))
+          ) {
+            return item;
+          }
+        }
+      }
+    }
+  } catch (e) {
+    console.warn("findProductInBasket pending error:", e);
+  }
+
+  // 2. Check cached products for this store & basket
+  try {
+    const cached = await getCachedProducts(semana, insignia, loja, basketId);
+    if (cached && Array.isArray(cached) && cached.length > 0) {
+      const dictEntry = await getOfflineArtigoByEan(targetEan);
+      const dictCod = dictEntry?.codigoArtigo ? String(dictEntry.codigoArtigo).trim() : "";
+      const cleanDictCod = dictCod.replace(/^0+/, "");
+
+      const matchesProduct = (p) => {
+        if (!isBasketMatch(p.numeroCabaz, basketId)) return false;
+        const prodEan = String(p.ean || "").trim();
+        const cleanProdEan = prodEan.replace(/^0+/, "");
+        const prodCod = String(p.codigoArtigo || "").trim();
+        const cleanProdCod = prodCod.replace(/^0+/, "");
+        const desc = String(p.descricaoArtigo || "");
+        const concDesc = String(p.descricaoArtigoConcorrente || "");
+
+        // A. Direct EAN or article code match
+        if (prodEan && (prodEan === targetEan || cleanProdEan === cleanTargetEan)) return true;
+        if (prodCod && (prodCod === targetEan || cleanProdCod === cleanTargetEan)) return true;
+
+        // B. Offline dictionary bridge match
+        if (dictCod && (prodCod === dictCod || cleanProdCod === cleanDictCod)) return true;
+
+        // C. Embedded CNP match in description (for parafarmacia where CNP is part of title)
+        if (cleanTargetEan.length >= 6 && cleanTargetEan.length <= 8) {
+          if (
+            desc.includes(targetEan) || desc.includes(cleanTargetEan) ||
+            concDesc.includes(targetEan) || concDesc.includes(cleanTargetEan)
+          ) {
+            return true;
+          }
+        }
+        return false;
+      };
+
+      // Prefer uncollected items first
+      const uncollected = cached.find((p) => matchesProduct(p) && !p.recolhido && !p.naoEncontrado);
+      if (uncollected) return uncollected;
+      const anyMatch = cached.find(matchesProduct);
+      if (anyMatch) return anyMatch;
+    }
+  } catch (e) {
+    console.warn("findProductInBasket cache error:", e);
+  }
+
+  // 3. Fallback: scoped API search if network is available
+  try {
+    const normBasket = basketId || "230";
+    const res = await apiFetch(
+      `/api/cabaz/search?semana=${encodeURIComponent(semana)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&numeroCabaz=${encodeURIComponent(normBasket)}&codigoArtigo=${encodeURIComponent(targetEan)}&size=5`,
+      { timeout: 800, retries: 1 }
+    );
+    if (res?.ok) {
+      const data = await res.json();
+      const list = data.content || [];
+      const prod = list.find((p) => isBasketMatch(p.numeroCabaz, basketId));
+      if (prod) return prod;
+    }
+  } catch (e) {}
+
+  return null;
+};
+

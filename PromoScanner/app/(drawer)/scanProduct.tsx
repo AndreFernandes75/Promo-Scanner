@@ -15,8 +15,14 @@ import {
   savePreferredScanMode,
   getSelectedCategoryFilter,
   getSelectedCategory,
+  getSelectedCabazType,
+  getSelectedWeek,
+  getSelectedInsignia,
+  getSelectedLoja,
+  getSelectedBasketId,
 } from "@/lib/storage/selectionService";
 import { cleanAndValidateBarcode, ALLOWED_1D_BARCODE_TYPES, isQrOr2DCode } from "@/lib/barcodeValidation";
+import { findProductInBasket } from "@/lib/storage/offlineService";
 
 const { width } = Dimensions.get("window");
 const SCAN_BOX_WIDTH = width * 0.75;
@@ -30,6 +36,7 @@ export default function ScanProduct() {
   const [hardwareInput, setHardwareInput] = useState("");
   const inputRef = useRef<TextInput>(null);
   const scanDebounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isProcessingScanRef = useRef(false);
   const isFocused = useIsFocused();
 
   const [permission, requestPermission] = useCameraPermissions();
@@ -38,6 +45,7 @@ export default function ScanProduct() {
     useCallback(() => {
       setScanned(false);
       setHardwareInput("");
+      isProcessingScanRef.current = false;
       if (scanDebounceTimerRef.current) {
         clearTimeout(scanDebounceTimerRef.current);
         scanDebounceTimerRef.current = null;
@@ -117,8 +125,84 @@ export default function ScanProduct() {
     );
   }
 
+  const processScannedBarcode = async (validBarcode: string, scanMethod: "camera" | "hardware") => {
+    if (isProcessingScanRef.current) return;
+    isProcessingScanRef.current = true;
+    setScanned(true);
+
+    try {
+      const cabazType = await getSelectedCabazType();
+
+      // In Shopping Livre mode, allow scanning any article freely
+      if (cabazType === "livre") {
+        router.replace({
+          pathname: "/formScan",
+          params: { ean: validBarcode, fromScan: "true", scanMethod, returnTo: params.returnTo },
+        });
+        return;
+      }
+
+      // Cabaz Semanal mode: strictly validate against active basket!
+      const [week, insignia, loja, basketId] = await Promise.all([
+        getSelectedWeek(),
+        getSelectedInsignia(),
+        getSelectedLoja(),
+        getSelectedBasketId(),
+      ]);
+
+      const matchedProduct = await findProductInBasket(validBarcode, week, insignia, loja, basketId);
+
+      if (matchedProduct) {
+        router.replace({
+          pathname: "/formScan",
+          params: {
+            id: matchedProduct.id ? String(matchedProduct.id) : undefined,
+            ean: validBarcode,
+            fromScan: "true",
+            scanMethod,
+            returnTo: params.returnTo,
+          },
+        });
+      } else {
+        // Scanned article DOES NOT belong to this basket!
+        setHardwareInput("");
+        const resetScanner = () => {
+          setScanned(false);
+          setHardwareInput("");
+          isProcessingScanRef.current = false;
+          if (scanMode === "hardware") {
+            setTimeout(() => {
+              inputRef.current?.focus();
+            }, 150);
+          }
+        };
+
+        Alert.alert(
+          "Artigo Fora do Cabaz",
+          `O artigo scaneado (${validBarcode}) não pertence à lista deste cabaz.`,
+          [
+            {
+              text: "OK",
+              onPress: resetScanner,
+            },
+          ],
+          {
+            cancelable: true,
+            onDismiss: resetScanner,
+          }
+        );
+      }
+    } catch (err) {
+      console.warn("Error verifying basket article in scanner:", err);
+      router.replace({
+        pathname: "/formScan",
+        params: { ean: validBarcode, fromScan: "true", scanMethod, returnTo: params.returnTo },
+      });
+    }
+  };
+
   const handleBarCodeScanned = ({ data, type, bounds }: BarcodeScanningResult) => {
-    if (scanned) return;
+    if (scanned || isProcessingScanRef.current) return;
 
     // Strictly reject QR codes and 2D matrix formats from camera
     if (isQrOr2DCode(type, data)) {
@@ -144,12 +228,7 @@ export default function ScanProduct() {
       return;
     }
 
-    setScanned(true);
-
-    router.replace({
-      pathname: "/formScan",
-      params: { ean: validBarcode, fromScan: "true", scanMethod: "camera", returnTo: params.returnTo },
-    });
+    processScannedBarcode(validBarcode, "camera");
   };
 
   const handleHardwareScan = (data: string) => {
@@ -173,10 +252,7 @@ export default function ScanProduct() {
       return;
     }
 
-    router.replace({
-      pathname: "/formScan",
-      params: { ean: validBarcode, fromScan: "true", scanMethod: "hardware", returnTo: params.returnTo },
-    });
+    processScannedBarcode(validBarcode, "hardware");
   };
 
   const handleSelectMode = async (mode: "camera" | "hardware") => {

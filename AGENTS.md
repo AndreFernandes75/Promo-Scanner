@@ -208,6 +208,22 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
     - `npx tsc --noEmit`: 0 erros de compilação.
     - `fc.exe /b`: 0 diferenças entre `lib/storage/offlineService.js` e `app/storage/offlineService.js`.
     - Features protegidas 100% preservadas.
+- **11. Validação Estrita de Artigos por Cabaz no Scanner e Bloqueio de Artigos Fora do Cabaz (`scanProduct.tsx`, `formScan.tsx`, `offlineService.js`)**:
+  - **Problema Reportado**: Quando uma shopper descarregava um cabaz específico (ex: Cabaz de Parafarmácia com 35 artigos), ao pistolar artigos pertencentes ao Cabaz Central ou a outros cabazes, o formulário de preenchimento de preços era aberto com um artigo sintético gerado a partir do dicionário offline global, tratando artigos alheios como "artigo a preencher".
+  - **Causas Raiz Identificadas**:
+    - No `formScan.tsx` (Passo 4), se um EAN não existisse no cache local do cabaz, a app consultava `getOfflineArtigoByEan(ean)` que continha todos os ~17.107 artigos da loja. Ao encontrar uma entrada, criava um artigo fictício associado ao cabaz ativo e exibia o ecrã de preços.
+    - Nas queries de API e cache, a condição `String(basketId) === "230"` permitia que artigos de Parafarmácia entrassem no Cabaz Central e vice-versa.
+    - No scanner (`scanProduct.tsx`), qualquer código 1D scaneado encaminhava imediatamente para `/formScan` sem validar se o artigo pertencia à lista do cabaz.
+  - **Resolução Implementada**:
+    - **Isolamento e Matching Estrito (`isBasketMatch`)**: Criada a função `isBasketMatch(itemNumeroCabaz, activeBasketId)` em `offlineService.js`, garantindo que artigos do Cabaz Central (#230) só correspondem a 230/vazio, e artigos de Parafarmácia (#181..#186) correspondem unicamente ao respetivo cabaz.
+    - **Pesquisa Scoped no Cabaz (`findProductInBasket`)**: Criada a função `findProductInBasket(barcode, semana, insignia, loja, basketId)` em `offlineService.js` (com paridade binária entre `lib/` e `app/`), que valida nas recolhas pendentes e produtos em cache do cabaz ativo.
+    - **Validação Prévia no Scanner (`scanProduct.tsx`)**: Ao ler um código por câmara ou por leitor laser PDA, a app valida previamente se o artigo pertence ao cabaz ativo. Se não pertencer, emite imediatamente `Alert.alert("Artigo Fora do Cabaz", "O artigo scaneado (<EAN>) não pertence à lista deste cabaz.")`, mantendo o shopper no leitor e limpando o buffer para o próximo scan sem qualquer navegação indevida.
+    - **Proteção e Bloqueio no Formulário (`formScan.tsx`)**: O Passo 4 de geração sintética a partir do dicionário offline foi desativado em modo Cabaz Semanal (mantido apenas para Shopping Livre). Se um EAN alheio chegar ao formulário, é emitido o alerta de artigo fora do cabaz e o shopper regressa ao ecrã anterior (`listOfProducts` ou `scanProduct`) sem apresentação de campos de preços.
+  - **Validação e Testes**:
+    - Suíte de 22 testes unitários (`test_basket_validation.js`) aprovada com 100% de sucesso.
+    - `npx tsc --noEmit`: 0 erros de compilação TypeScript.
+    - `fc.exe /b`: 0 diferenças entre `lib/storage/offlineService.js` e `app/storage/offlineService.js`.
+    - Features protegidas 100% preservadas.
 
 ### 2026-11-15 (Migração Completa para a Semana W47 - 202647 e Atualização do Dicionário Offline)
 - **1. Carregamento Integral da Semana W47 (`202647`) a Partir dos Ficheiros Oficiais**:

@@ -26,6 +26,7 @@ import {
   getSelectedBasketId,
   getSelectedCategory,
   getSelectedCategoryFilter,
+  getSelectedCabazType,
 } from "@/lib/storage/selectionService";
 import {
   getCachedProducts,
@@ -35,6 +36,7 @@ import {
   savePendingCollections,
   removePendingCollection,
   getOfflineArtigoByEan,
+  isBasketMatch,
 } from "@/lib/storage/offlineService";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { cleanAndValidateBarcode, isQrOr2DCode } from "@/lib/barcodeValidation";
@@ -89,7 +91,7 @@ export default function FormScan() {
         setShowNotFoundModal(false);
         router.replace({
           pathname: "/formScan",
-          params: { ean: validCode, fromScan: "true", scanMethod: "hardware" }
+          params: { ean: validCode, fromScan: "true", scanMethod: "hardware", returnTo: returnTo }
         });
         setModalScannerInput("");
       }, 300);
@@ -187,12 +189,14 @@ export default function FormScan() {
         const searchId = isBarcodeScan ? undefined : id;
 
         // 1. Search in local offline cache first (by id, ean, or codigoArtigo)
-        const [week, insignia, loja, basketId] = await Promise.all([
+        const [cabazType, week, insignia, loja, basketId] = await Promise.all([
+          getSelectedCabazType(),
           getSelectedWeek(),
           getSelectedInsignia(),
           getSelectedLoja(),
           getSelectedBasketId()
         ]);
+        const isCabazMode = cabazType !== "livre";
 
         let foundProduct = null;
         let dictEntry: any = null;
@@ -211,6 +215,7 @@ export default function FormScan() {
           const pending = await getPendingCollections();
           for (const item of Object.values(pending) as any[]) {
             if (item && item.semana === week && item.insignia === insignia && item.loja === loja) {
+              if (isCabazMode && !isBasketMatch(item.numeroCabaz, basketId)) continue;
               const pId = item.id !== undefined && item.id !== null ? String(item.id).trim() : "";
               const prodEan = String(item.ean || "").trim();
               const cleanProdEan = prodEan.replace(/^0+/, "");
@@ -240,6 +245,7 @@ export default function FormScan() {
           const cached = await getCachedProducts(week, insignia, loja, basketId);
           if (cached && Array.isArray(cached)) {
             const matchesProduct = (p: any) => {
+              if (isCabazMode && !isBasketMatch(p.numeroCabaz, basketId)) return false;
               if (searchId && String(p.id) === String(searchId)) {
                 return true;
               }
@@ -300,7 +306,7 @@ export default function FormScan() {
               const res = await apiFetch(`/api/cabaz/${searchId}`, { timeout: 1500, retries: 1 });
               if (res?.ok) {
                 const prod = await res.json();
-                if (!basketId || String(prod.numeroCabaz) === String(basketId) || String(basketId) === "230") {
+                if (!isCabazMode || isBasketMatch(prod.numeroCabaz, basketId)) {
                   foundProduct = prod;
                 }
               }
@@ -314,7 +320,7 @@ export default function FormScan() {
                 const list = data.content || [];
                 if (list.length > 0) {
                   const prod = list[0];
-                  if (!basketId || String(prod.numeroCabaz) === String(basketId) || String(basketId) === "230") {
+                  if (!isCabazMode || isBasketMatch(prod.numeroCabaz, basketId)) {
                     foundProduct = prod;
                   }
                 }
@@ -338,7 +344,7 @@ export default function FormScan() {
               const res = await apiFetch(url, { timeout: 800, retries: 1 });
               if (res?.ok) {
                 const prod = await res.json();
-                if (!basketId || String(prod.numeroCabaz) === String(basketId) || String(basketId) === "230") {
+                if (!isCabazMode || isBasketMatch(prod.numeroCabaz, basketId)) {
                   foundProduct = prod;
                 }
               }
@@ -348,8 +354,9 @@ export default function FormScan() {
           }
         }
 
-        // 4. Offline fallback: populate from offline dictionary if network is unavailable
-        if (!foundProduct && ean) {
+        // 4. Offline fallback: populate from offline dictionary ONLY in Shopping Livre mode!
+        // In Cabaz Semanal, never synthesize fake products for other cabazes!
+        if (!foundProduct && ean && !isCabazMode) {
           const offlineEntry = dictEntry || (await getOfflineArtigoByEan(ean));
           if (offlineEntry) {
             foundProduct = {
@@ -384,9 +391,36 @@ export default function FormScan() {
           setPesoVariavel(!!foundProduct.pesoVariavel);
           form.setObservacoes(foundProduct.observacoes || "");
         } else {
+          // If in Cabaz Semanal mode and an EAN was scanned, strictly block and alert!
+          if (isCabazMode && isBarcodeScan) {
+            Alert.alert(
+              "Artigo Fora do Cabaz",
+              `O artigo scaneado (${ean}) não pertence à lista deste cabaz.`,
+              [
+                {
+                  text: "OK",
+                  onPress: () => {
+                    if (returnTo === "listOfProducts") {
+                      router.replace("/(drawer)/listOfProducts");
+                    } else if (returnTo === "categoriesPage") {
+                      router.replace("/(drawer)/categoriesPage");
+                    } else {
+                      router.replace({
+                        pathname: "/(drawer)/scanProduct",
+                        params: { scanMethod: scanMethod || "camera", returnTo },
+                      });
+                    }
+                  },
+                },
+              ],
+              { cancelable: false }
+            );
+            return;
+          }
+
           form.setcodigoEan(ean ? String(ean) : "");
           form.setNomeProduto(dictEntry?.nome || "");
-          if (ean && fromScan === "true" && !dictEntry) {
+          if (ean && fromScan === "true" && !dictEntry && !isCabazMode) {
             setNotFoundEan(String(ean));
             setNotFoundProductName("");
             setShowNotFoundModal(true);
@@ -1730,7 +1764,7 @@ export default function FormScan() {
                       setShowNotFoundModal(false);
                       router.replace({
                         pathname: "/formScan",
-                        params: { ean: val, fromScan: "true", scanMethod: "hardware" }
+                        params: { ean: val, fromScan: "true", scanMethod: "hardware", returnTo: returnTo }
                       });
                       setModalScannerInput("");
                   } else {
