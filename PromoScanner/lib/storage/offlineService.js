@@ -424,11 +424,20 @@ export const getCachedProducts = async (semana, insignia, loja, basketIdOverride
     }
 
     let products = JSON.parse(data);
-    // Strict isolation for dedicated parafarmacia baskets (181..186)
+    // Strict isolation for dedicated parafarmacia baskets (181..186) or specific baskets
     if (normalizedBasketId && ["181", "182", "183", "184", "185", "186"].includes(normalizedBasketId)) {
       const hasBasketItems = products.some(p => p.numeroCabaz && String(p.numeroCabaz).trim() === normalizedBasketId);
       if (hasBasketItems) {
         products = products.filter(p => !p.numeroCabaz || String(p.numeroCabaz).trim() === normalizedBasketId);
+      } else {
+        return null;
+      }
+    } else if (normalizedBasketId && normalizedBasketId !== "230" && normalizedBasketId !== "null" && normalizedBasketId !== "undefined") {
+      const hasBasketItems = products.some(p => p.numeroCabaz && String(p.numeroCabaz).trim() === normalizedBasketId);
+      if (hasBasketItems) {
+        products = products.filter(p => !p.numeroCabaz || String(p.numeroCabaz).trim() === normalizedBasketId);
+      } else {
+        return null;
       }
     } else if (normalizedBasketId === "230") {
       const has230 = products.some(p => p.numeroCabaz && String(p.numeroCabaz).trim() === "230");

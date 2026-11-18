@@ -7,11 +7,12 @@ const CATEGORY_KEY = "selected_category";
 const CATEGORY_FILTER_KEY = "selected_category_filter";
 const CABAZ_TYPE_KEY = "selected_cabaz_type";
 const ACTIVE_WEEK_KEY = "active_downloaded_week";
+const FILTER_MARCA_PROPRIA_KEY = "selected_filter_marca_propria";
 
 export const saveSelectedWeek = async (week) => {
   const currentWeek = await AsyncStorage.getItem(WEEK_KEY);
   if (currentWeek !== week) {
-    await AsyncStorage.multiRemove([CATEGORY_KEY, CATEGORY_FILTER_KEY]);
+    await AsyncStorage.multiRemove([CATEGORY_KEY, CATEGORY_FILTER_KEY, FILTER_MARCA_PROPRIA_KEY]);
   }
   await AsyncStorage.setItem(WEEK_KEY, week);
 };
@@ -140,7 +141,7 @@ export const getActiveWeek = async () => {
 };
 
 export const clearSelections = async () => {
-  await AsyncStorage.multiRemove([WEEK_KEY, INSIGNIA_KEY, LOJA_KEY, CATEGORY_KEY, CATEGORY_FILTER_KEY, CABAZ_TYPE_KEY, BASKET_ID_KEY, BASKET_NAME_KEY]);
+  await AsyncStorage.multiRemove([WEEK_KEY, INSIGNIA_KEY, LOJA_KEY, CATEGORY_KEY, CATEGORY_FILTER_KEY, CABAZ_TYPE_KEY, BASKET_ID_KEY, BASKET_NAME_KEY, FILTER_MARCA_PROPRIA_KEY]);
 };
 
 const SCAN_MODE_KEY = "preferred_scan_mode";
@@ -197,4 +198,21 @@ export const removeHiddenSubmittedStore = async (username, week, storeKey) => {
   const next = current.filter(k => k !== storeKey);
   await AsyncStorage.setItem(`hidden_submitted_stores_${username}_${week}`, JSON.stringify(next));
   return next;
+};
+
+export const saveFilterMarcaPropria = async (active) => {
+  if (active) {
+    await AsyncStorage.setItem(FILTER_MARCA_PROPRIA_KEY, "true");
+  } else {
+    await AsyncStorage.removeItem(FILTER_MARCA_PROPRIA_KEY);
+  }
+};
+
+export const getFilterMarcaPropria = async () => {
+  const val = await AsyncStorage.getItem(FILTER_MARCA_PROPRIA_KEY);
+  return val === "true";
+};
+
+export const clearFilterMarcaPropria = async () => {
+  await AsyncStorage.removeItem(FILTER_MARCA_PROPRIA_KEY);
 };

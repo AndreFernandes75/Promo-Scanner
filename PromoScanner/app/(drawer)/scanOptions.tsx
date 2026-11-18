@@ -1,17 +1,105 @@
 import { COLORS, FONT_SIZE, GLOBAL_STYLES } from "@/styles/styles";
 import { Ionicons } from "@expo/vector-icons";
-import React from "react";
+import React, { useState } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { TouchableOpacity, View, Image, Text } from "react-native";
+import {
+  TouchableOpacity,
+  View,
+  Image,
+  Text,
+  ActivityIndicator,
+  Alert,
+  ScrollView,
+} from "react-native";
 import { DrawerActions, useNavigation } from "@react-navigation/native";
 import { router } from "expo-router";
+import { apiFetch } from "@/lib/services/api";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   saveSelectedCategory,
   saveSelectedCategoryFilter,
+  getSelectedWeek,
+  getSelectedInsignia,
+  getSelectedLoja,
+  getSelectedBasketId,
+  getSelectedCabazType,
 } from "@/lib/storage/selectionService";
+import {
+  cacheProducts,
+  mergePendingWithProducts,
+  saveOfflineDictionary,
+} from "@/lib/storage/offlineService";
 
 export default function ScanOptions() {
   const navigation = useNavigation();
+  const [updating, setUpdating] = useState(false);
+
+  const handleUpdateCabaz = async () => {
+    if (updating) return;
+    setUpdating(true);
+    try {
+      const [week, insignia, loja, basketId, cabazType] = await Promise.all([
+        getSelectedWeek(),
+        getSelectedInsignia(),
+        getSelectedLoja(),
+        getSelectedBasketId(),
+        getSelectedCabazType(),
+      ]);
+
+      if (!week || !insignia || !loja) {
+        Alert.alert("Aviso", "Por favor selecione primeiro a semana, insígnia e loja.");
+        return;
+      }
+
+      if (cabazType === "livre") {
+        const res = await apiFetch("/api/shopping-livre");
+        if (res.ok) {
+          const remoteCollections = await res.json();
+          await AsyncStorage.setItem("shopping_livre_collections", JSON.stringify(remoteCollections));
+          Alert.alert("Sucesso", `Shopping Livre atualizado com sucesso!\n\n${remoteCollections.length} artigos carregados.`);
+        } else {
+          throw new Error("Erro ao descarregar Shopping Livre");
+        }
+      } else {
+        const res = await apiFetch(
+          `/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&numeroCabaz=${encodeURIComponent(basketId || "")}&size=3000`,
+          { timeout: 30000, retries: 2 }
+        );
+
+        if (res?.ok) {
+          const data = await res.json();
+          const rawArticles = data.content || [];
+          const articles = await mergePendingWithProducts(rawArticles, week, insignia, loja, basketId || "");
+          await cacheProducts(week, insignia, loja, articles, basketId || "");
+
+          try {
+            const dictRes = await apiFetch("/api/cabaz/offline-dictionary", { timeout: 15000, retries: 1 });
+            if (dictRes?.ok) {
+              const dictData = await dictRes.json();
+              await saveOfflineDictionary(dictData);
+            }
+          } catch (e) {
+            console.log("Dictionary fetch warning during update:", e);
+          }
+
+          Alert.alert(
+            "Sucesso",
+            `Cabaz atualizado com sucesso!\n\nForam descarregados ${rawArticles.length} artigos para esta loja.`
+          );
+        } else {
+          throw new Error(`Resposta do servidor: HTTP ${res?.status || "indisponível"}`);
+        }
+      }
+    } catch (e: any) {
+      console.error("Erro ao atualizar cabaz:", e);
+      Alert.alert(
+        "Erro ao Atualizar",
+        `Não foi possível descarregar os artigos: ${e?.message || "Erro de ligação"}.\n\nVerifique a sua ligação à internet.`
+      );
+    } finally {
+      setUpdating(false);
+    }
+  };
 
   return (
     <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: COLORS.white }}>
@@ -62,16 +150,17 @@ export default function ScanOptions() {
           SELECIONE A OPÇÃO DE SCAN
         </Text>
       </View>
-      <View
-        style={{
-          marginTop: 20,
-          width: "100%",
+      <ScrollView
+        contentContainerStyle={{
           alignItems: "center",
-          padding: 20,
+          paddingVertical: 20,
+          paddingHorizontal: 20,
         }}
+        showsVerticalScrollIndicator={false}
       >
         <TouchableOpacity
-          style={[GLOBAL_STYLES.button, { marginTop: 70 }]}
+          style={[GLOBAL_STYLES.button, { marginTop: 30 }]}
+          disabled={updating}
           onPress={async () => {
             await saveSelectedCategoryFilter(null);
             await saveSelectedCategory(null);
@@ -80,8 +169,10 @@ export default function ScanOptions() {
         >
           <Text style={GLOBAL_STYLES.buttonText}>ESTRUTURA MERCADOLÓGICA</Text>
         </TouchableOpacity>
+
         <TouchableOpacity
-          style={[GLOBAL_STYLES.button, { marginTop: 70 }]}
+          style={[GLOBAL_STYLES.button, { marginTop: 30 }]}
+          disabled={updating}
           onPress={async () => {
             await saveSelectedCategoryFilter(null);
             await saveSelectedCategory(null);
@@ -90,15 +181,46 @@ export default function ScanOptions() {
         >
           <Text style={GLOBAL_STYLES.buttonText}>LISTA DE PRODUTOS</Text>
         </TouchableOpacity>
+
         <TouchableOpacity
-          style={[GLOBAL_STYLES.button, { marginTop: 70 }]}
+          style={[GLOBAL_STYLES.button, { marginTop: 30 }]}
+          disabled={updating}
           onPress={() => {
             router.replace("/scanProduct");
           }}
         >
           <Text style={GLOBAL_STYLES.buttonText}>SCAN</Text>
         </TouchableOpacity>
-      </View>
+
+        <TouchableOpacity
+          style={[
+            GLOBAL_STYLES.button,
+            {
+              marginTop: 30,
+              flexDirection: "row",
+              justifyContent: "center",
+              alignItems: "center",
+              opacity: updating ? 0.7 : 1,
+            },
+          ]}
+          disabled={updating}
+          onPress={handleUpdateCabaz}
+        >
+          {updating ? (
+            <ActivityIndicator size="small" color={COLORS.white} style={{ marginRight: 8 }} />
+          ) : (
+            <Ionicons
+              name="cloud-download-outline"
+              size={22}
+              color={COLORS.white}
+              style={{ marginRight: 8 }}
+            />
+          )}
+          <Text style={GLOBAL_STYLES.buttonText}>
+            {updating ? "A ATUALIZAR CABAZ..." : "ATUALIZAR CABAZ"}
+          </Text>
+        </TouchableOpacity>
+      </ScrollView>
     </SafeAreaView>
   );
 }

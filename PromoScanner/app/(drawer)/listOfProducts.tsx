@@ -39,6 +39,8 @@ import {
   getSelectedCabazType,
   getSelectedBasketId,
   addHiddenSubmittedStore,
+  getFilterMarcaPropria,
+  saveFilterMarcaPropria,
 } from "@/lib/storage/selectionService";
 import {
   getCachedProducts,
@@ -52,6 +54,16 @@ import {
 } from "@/lib/storage/offlineService";
 
 const norm = (s: any) => String(s ?? "").trim();
+
+export const isMarcaPropria = (tipoMarca: string | null | undefined): boolean => {
+  if (!tipoMarca) return false;
+  const normVal = tipoMarca
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toUpperCase();
+  return normVal.includes("PROPRIA");
+};
 
 const getDisplayName = (item: any) => {
   if (!item) return "";
@@ -73,6 +85,13 @@ export default function ListOfProducts() {
   const navigation = useNavigation();
   const [searchText, setSearchText] = useState("");
   const [activeTab, setActiveTab] = useState<"pending" | "collected">("pending");
+  const [filterMarcaPropria, setFilterMarcaPropria] = useState(false);
+
+  const toggleFilterMarcaPropria = async () => {
+    const nextVal = !filterMarcaPropria;
+    setFilterMarcaPropria(nextVal);
+    await saveFilterMarcaPropria(nextVal);
+  };
 
   // Handle hardware back button on Android
   useFocusEffect(
@@ -133,16 +152,18 @@ export default function ListOfProducts() {
       startPeriodicCollectionTracking(5);
       const fetchProducts = async () => {
         try {
-          const [type, week, insignia, loja, category, catFilter, basketId] = await Promise.all([
+          const [type, week, insignia, loja, category, catFilter, basketId, savedMpFilter] = await Promise.all([
             getSelectedCabazType(),
             getSelectedWeek(),
             getSelectedInsignia(),
             getSelectedLoja(),
             getSelectedCategory(),
             getSelectedCategoryFilter(),
-            getSelectedBasketId()
+            getSelectedBasketId(),
+            getFilterMarcaPropria(),
           ]);
           setCabazType(type || "semanal");
+          setFilterMarcaPropria(!!savedMpFilter);
 
           if (!week || !insignia || !loja) {
             setLoading(false);
@@ -202,7 +223,27 @@ export default function ListOfProducts() {
             if (articles) {
               // Ensure articles belong strictly to selected basket (avoid isolating general Cabaz 230)
               if (basketId && basketId !== "230") {
-                articles = articles.filter((item: any) => !item.numeroCabaz || String(item.numeroCabaz).trim() === String(basketId).trim());
+                const basketArticles = articles.filter((item: any) => !item.numeroCabaz || String(item.numeroCabaz).trim() === String(basketId).trim());
+                if (basketArticles.length === 0 && articles.length > 0) {
+                  // Fallback: local cache belonged to another basket. Automatically fetch this basket from server!
+                  try {
+                    const res = await apiFetch(
+                      `/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&numeroCabaz=${encodeURIComponent(basketId)}&size=3000`,
+                      { timeout: 25000, retries: 2 }
+                    );
+                    if (res?.ok) {
+                      const data = await res.json();
+                      const rawArticles = data.content || [];
+                      articles = await mergePendingWithProducts(rawArticles, week, insignia, loja, basketId);
+                      await cacheProducts(week, insignia, loja, articles, basketId);
+                    }
+                  } catch (e) {
+                    console.log("Offline mode: Server search unavailable", e);
+                    articles = [];
+                  }
+                } else {
+                  articles = basketArticles;
+                }
               }
 
               // 3. Filter by category/hierarchy if one is selected
@@ -264,7 +305,7 @@ export default function ListOfProducts() {
     } else {
       const displayName = getDisplayName(product);
       router.replace(
-        `/formScan?id=${product.id}&name=${encodeURIComponent(displayName)}`,
+        `/formScan?id=${product.id}&name=${encodeURIComponent(displayName)}&returnTo=listOfProducts`,
       );
     }
   };
@@ -393,7 +434,7 @@ export default function ListOfProducts() {
               console.log("Could not fetch offline dictionary", e);
           }
 
-          if (basketId) {
+          if (basketId && basketId !== "230") {
             articles = articles.filter((item: any) => !item.numeroCabaz || String(item.numeroCabaz).trim() === String(basketId).trim());
           }
 
@@ -514,16 +555,27 @@ export default function ListOfProducts() {
     );
   };
 
+  // Filter products by Marca Propria when active
+  const baseProducts = React.useMemo(() => {
+    if (!filterMarcaPropria) return products;
+    return products.filter((item: any) => isMarcaPropria(item?.tipoMarca));
+  }, [products, filterMarcaPropria]);
+
+  // Total Marca Propria items in current store products
+  const marcaPropriaCount = React.useMemo(() => {
+    return products.filter((item: any) => isMarcaPropria(item?.tipoMarca)).length;
+  }, [products]);
+
   // Stats for Cabaz Semanal
-  const totalItems = products.length;
-  const collectedItems = products.filter((item: any) => item.recolhido).length;
+  const totalItems = baseProducts.length;
+  const collectedItems = baseProducts.filter((item: any) => item.recolhido).length;
   const itemsLeft = totalItems - collectedItems;
 
   const filteredDisplayProducts = React.useMemo(() => {
     const displayProducts =
       cabazType === "livre"
-        ? products
-        : products.filter((item: any) => activeTab === "pending" ? !item.recolhido : item.recolhido);
+        ? baseProducts
+        : baseProducts.filter((item: any) => activeTab === "pending" ? !item.recolhido : item.recolhido);
     const normalizeString = (str: string) => {
       if (!str) return "";
       return str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -547,7 +599,7 @@ export default function ListOfProducts() {
       );
       return searchWords.every((word) => targetStr.includes(word));
     });
-  }, [products, cabazType, searchText, activeTab]);
+  }, [baseProducts, cabazType, searchText, activeTab]);
 
   return (
     <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: COLORS.white }}>
@@ -590,6 +642,29 @@ export default function ListOfProducts() {
           </View>
 
           <View style={{ flexDirection: "row", alignItems: "center" }}>
+            <TouchableOpacity
+              style={{
+                width: 40,
+                height: 44,
+                justifyContent: "center",
+                alignItems: "center",
+                marginRight: 2,
+              }}
+              disabled={refreshing || isContextUpdating}
+              onPress={handleRefresh}
+              accessibilityLabel="Atualizar produtos"
+            >
+              {refreshing ? (
+                <ActivityIndicator size="small" color={COLORS.white} />
+              ) : (
+                <Ionicons
+                  name="sync-outline"
+                  size={24}
+                  color={COLORS.white}
+                />
+              )}
+            </TouchableOpacity>
+
             <TouchableOpacity
               style={{
                 width: 44,
@@ -662,6 +737,97 @@ export default function ListOfProducts() {
         </View>
       </View>
 
+      {/* Filter: Marca Própria e Botão Atualizar */}
+      {cabazType !== "livre" && (
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            paddingHorizontal: 25,
+            marginTop: 8,
+            marginBottom: 2,
+          }}
+        >
+          <TouchableOpacity
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              paddingHorizontal: 14,
+              paddingVertical: 7,
+              borderRadius: 20,
+              borderWidth: 1.5,
+              borderColor: filterMarcaPropria ? COLORS.secondary : "#D0D0D0",
+              backgroundColor: filterMarcaPropria ? COLORS.secondary : COLORS.white,
+              shadowColor: "#000",
+              shadowOffset: { width: 0, height: 1 },
+              shadowOpacity: 0.1,
+              shadowRadius: 2,
+              elevation: 2,
+            }}
+            onPress={toggleFilterMarcaPropria}
+            activeOpacity={0.7}
+          >
+            <Ionicons
+              name={filterMarcaPropria ? "checkmark-circle" : "pricetag-outline"}
+              size={16}
+              color={filterMarcaPropria ? COLORS.white : COLORS.primary}
+              style={{ marginRight: 6 }}
+            />
+            <Text
+              style={{
+                fontSize: 13,
+                fontWeight: "700",
+                color: filterMarcaPropria ? COLORS.white : COLORS.black,
+              }}
+            >
+              Marca Própria {marcaPropriaCount > 0 ? `(${marcaPropriaCount})` : ""}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              paddingHorizontal: 14,
+              paddingVertical: 7,
+              borderRadius: 20,
+              borderWidth: 1.5,
+              borderColor: COLORS.primary,
+              backgroundColor: COLORS.white,
+              shadowColor: "#000",
+              shadowOffset: { width: 0, height: 1 },
+              shadowOpacity: 0.1,
+              shadowRadius: 2,
+              elevation: 2,
+            }}
+            onPress={handleRefresh}
+            disabled={refreshing || isContextUpdating}
+            activeOpacity={0.7}
+          >
+            {refreshing ? (
+              <ActivityIndicator size="small" color={COLORS.primary} style={{ marginRight: 6 }} />
+            ) : (
+              <Ionicons
+                name="reload"
+                size={14}
+                color={COLORS.primary}
+                style={{ marginRight: 6 }}
+              />
+            )}
+            <Text
+              style={{
+                fontSize: 13,
+                fontWeight: "700",
+                color: COLORS.primary,
+              }}
+            >
+              {refreshing ? "A atualizar..." : "Atualizar"}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       {cabazType === "livre" ? (
         <View style={{ paddingHorizontal: 32, paddingVertical: 15 }}>
           <Text
@@ -720,7 +886,8 @@ export default function ListOfProducts() {
                 marginLeft: 15,
               }}
             >
-              Itens por levantar: {itemsLeft} de {totalItems}
+              {filterMarcaPropria ? "Itens Marca Própria por levantar: " : "Itens por levantar: "}
+              {itemsLeft} de {totalItems}
             </Text>
           </View>
           <View
@@ -834,6 +1001,8 @@ export default function ListOfProducts() {
                 <Text style={{ fontSize: 16, fontWeight: "600", color: COLORS.gray, textAlign: "center", marginBottom: 8 }}>
                   {searchText
                     ? "Nenhum artigo encontrado para a pesquisa."
+                    : filterMarcaPropria && baseProducts.length === 0
+                    ? "Nenhum artigo de Marca Própria encontrado nesta lista."
                     : activeTab === "pending" && collectedItems > 0
                     ? `Todos os artigos (${collectedItems}) desta lista já foram recolhidos!\nConsulte a aba 'Recolhidos'.`
                     : "Sem artigos carregados para esta loja."}
@@ -842,14 +1011,24 @@ export default function ListOfProducts() {
                   <TouchableOpacity
                     style={{
                       marginTop: 15,
-                      paddingVertical: 10,
-                      paddingHorizontal: 20,
+                      paddingVertical: 12,
+                      paddingHorizontal: 22,
                       backgroundColor: COLORS.primary,
                       borderRadius: 8,
+                      flexDirection: "row",
+                      alignItems: "center",
                     }}
                     onPress={handleRefresh}
+                    disabled={refreshing}
                   >
-                    <Text style={{ color: COLORS.white, fontWeight: "bold" }}>Descarregar Artigos da Loja</Text>
+                    {refreshing ? (
+                      <ActivityIndicator size="small" color={COLORS.white} style={{ marginRight: 8 }} />
+                    ) : (
+                      <Ionicons name="cloud-download-outline" size={18} color={COLORS.white} style={{ marginRight: 8 }} />
+                    )}
+                    <Text style={{ color: COLORS.white, fontWeight: "bold" }}>
+                      {refreshing ? "A descarregar artigos..." : "Descarregar Artigos do Cabaz"}
+                    </Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -880,11 +1059,13 @@ export default function ListOfProducts() {
                   >
                     {getDisplayName(item)}
                   </Text>
-                  {(!!item.codigoArtigo || !!item.ean) && (
+                  {(!!item.codigoArtigo || !!item.ean || !!item.tipoMarca) && (
                     <Text style={{ fontSize: 11, color: item.recolhido ? "#999" : "#666", marginTop: 2 }}>
                       {item.codigoArtigo ? `Cód: ${item.codigoArtigo}` : ""}
                       {item.codigoArtigo && item.ean ? " | " : ""}
                       {item.ean ? `EAN: ${item.ean}` : ""}
+                      {(item.codigoArtigo || item.ean) && item.tipoMarca ? " • " : ""}
+                      {item.tipoMarca ? `${item.tipoMarca}` : ""}
                     </Text>
                   )}
                   {/* Competitor Description Below Item Description */}

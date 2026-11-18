@@ -176,8 +176,37 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
     - **Caixa UMV**: O dropdown de UMV (`UN`, `KG`, `R01`, `R02`, `R03`) foi reposicionado inline diretamente abaixo da caixa UMV na sua coluna (`width: "48%"`), tornando o clique 100% fiável, visível e selecionável em qualquer dispositivo e estado de scroll.
     - **Caixa Tipo de Marca**: O dropdown de Tipo de Marca foi igualmente convertido para exibição inline, garantindo interação consistente.
     - **Conteúdo Líquido / Peso**: A caixa de conteúdo líquido permite clique direto e, caso ainda não tenha sido editada, pré-preenche com a quantidade/conteúdo líquido original do artigo para facilitar ajustes finos pelo auditor.
+- **9. Filtro Persistente de Marca Própria na Lista de Produtos (`listOfProducts.tsx`)**:
+  - **Requisito**: Adicionar um filtro de Marca Própria na Lista de Produtos. Ao ativar, exibe apenas os artigos cujo Tipo de Marca seja Marca Própria (`normVal.includes("PROPRIA")`), refletindo a contagem e filtragem tanto nos artigos "Por Recolher" como nos "Recolhidos". Se o shopper abrir o scanner a partir da lista filtrada ou entrar num formulário e voltar atrás, o filtro deve permanecer exatamente ativo.
+  - **Resolução Implementada**:
+    - **Normalização de Marca Própria**: Função `isMarcaPropria(tipoMarca)` robusta a variações de maiúsculas e acentuação (`PROPRIA`, `Própria`, etc.).
+    - **Persistência de Estado**: Criados métodos `saveFilterMarcaPropria`, `getFilterMarcaPropria` e `clearFilterMarcaPropria` no serviço de seleção (`selectionService.js`), sincronizados com paridade binária entre `lib/` e `app/`. Ao mudar de semana ou limpar seleções, o filtro é devidamente limpo.
+    - **UI e Workflow**:
+      - Adicionado botão/pill de filtro "Marca Própria (N)" destacado logo abaixo da barra de pesquisa em `listOfProducts.tsx`.
+      - Tanto a barra de progresso como o contador "Itens por levantar" e as abas "Por Recolher" / "Recolhidos" sincronizam instantaneamente com o subconjunto de Marca Própria.
+      - Ao tocar num artigo para o `formScan` ou no ícone de scan da navbar (`scanProduct`), é passado o parâmetro `returnTo=listOfProducts`. Ao regressar à lista, o `useFocusEffect` recarrega o estado persistido em AsyncStorage e mantém o filtro ativo sem perda de contexto.
+      - No cartão de cada artigo (`renderItem`), o tipo de marca (`PROPRIA`, `FORNECEDOR`, etc.) é agora visível junto ao Código e EAN.
   - **Validação e Testes**:
-    - `npx tsc --noEmit` executado com 0 erros.
+    - `npx tsc --noEmit`: 0 erros de compilação TypeScript.
+    - `fc.exe /b`: 0 diferenças entre `lib/storage/selectionService.js` e `app/storage/selectionService.js`.
+    - Features protegidas 100% preservadas.
+- **10. Resolução de Troca Paralela de Cabazes (Central ↔ Parafarmácia) e Botão de Atualizar Artigos (`listOfProducts.tsx` / `offlineService.js`)**:
+  - **Problema Reportado**: Quando uma shopper tem o cabaz Central (ex: Continente #230) descarregado com recolhas a decorrer e alterna para o cabaz de Parafarmácia (ex: #181-186) antes de finalizar o Central, a lista de produtos surgia vazia (`0 artigos`). A shopper era obrigada a recorrer ao botão de descarregar na lista vazia.
+  - **Causa Raiz Identificada no Cache Offline**:
+    - O método `getCachedProducts` possuía uma lógica de fallback que, se a chave específica do cabaz `#181` não existisse, recuperava qualquer cache daquela loja (`startsWith(baseStorePrefix)`), obtendo o cabaz Central `#230`.
+    - Como o cabaz Central continha artigos com `numeroCabaz = 230` e nenhum com `181`, a flag `hasBasketItems` avaliava a `false`, devolvendo o cabaz Central sem filtragem.
+    - Em `listOfProducts.tsx`, ao receber um array não-vazio do cache, o frontend assumia que o cabaz estava em cache e ignorava a chamada ao backend (`/api/cabaz/search`). Em seguida, o filtro `articles.filter(item => item.numeroCabaz === "181")` filtrava todos os artigos, resultando em 0 artigos no ecrã.
+  - **Resolução Implementada**:
+    - **Isolamento Estrito em `offlineService.js`**: `getCachedProducts` agora verifica se o cache recuperado contém efetivamente artigos para o `basketId` solicitado. Se contiver 0 artigos para esse cabaz específico, devolve estritamente `null` (em vez de devolver o cabaz de outro tipo).
+    - **Download Automático em `listOfProducts.tsx`**: Caso o cache local não contenha artigos do cabaz selecionado, o frontend descarrega automaticamente os artigos daquele cabaz via API em background (`/api/cabaz/search?numeroCabaz=...`) e armazena-os no cache correspondente.
+    - **Botões "Atualizar" Acessíveis a Qualquer Momento**:
+      - **No Menu de Opções de Scan (`scanOptions.tsx`)**: Adicionado o 4.º botão `"ATUALIZAR CABAZ"` abaixo de Estrutura Mercadológica, Lista de Produtos e Scan, com feedback visual claro de progresso (`A ATUALIZAR CABAZ...`) e alerta detalhado do total de artigos descarregados.
+      - **Na Navbar da Lista (`listOfProducts.tsx`)**: Adicionado botão de atualização (`sync-outline`) no topo, permitindo forçar o descarregamento a qualquer instante.
+      - **Na Barra de Filtros da Lista**: Adicionado o botão/pill `"Atualizar"` com ícone de recarga logo ao lado do filtro de Marca Própria.
+      - **Na Lista Vazia**: Botão `"Descarregar Artigos do Cabaz"` com estado de loading visual claro (`ActivityIndicator`).
+  - **Validação e Testes**:
+    - `npx tsc --noEmit`: 0 erros de compilação.
+    - `fc.exe /b`: 0 diferenças entre `lib/storage/offlineService.js` e `app/storage/offlineService.js`.
     - Features protegidas 100% preservadas.
 
 ### 2026-11-15 (Migração Completa para a Semana W47 - 202647 e Atualização do Dicionário Offline)
