@@ -154,6 +154,9 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
   - `npx tsc --noEmit`: 0 erros de compilação TypeScript.
   - Paridade de ficheiros `config.js`: 0 diferenças.
   - Features protegidas 100% preservadas.
+- **6. Exibição do Código EAN Acima do Cartão do Artigo no Formulário de Scan (`formScan.tsx`)**:
+  - No ecrã de preenchimento de preços (`formScan.tsx`), passa a ser exibido no topo (centrado, em tipografia discreta logo acima do cartão `GLOBAL_STYLES.card2`) o código EAN scaneado (`EAN: <codigoEan>`).
+  - O layout de display existente foi mantido 100% intacto, oferecendo ao shopper a visualização constante do código lido enquanto introduz os preços.
 
 ### 2026-11-15 (Migração Completa para a Semana W47 - 202647 e Atualização do Dicionário Offline)
 - **1. Carregamento Integral da Semana W47 (`202647`) a Partir dos Ficheiros Oficiais**:

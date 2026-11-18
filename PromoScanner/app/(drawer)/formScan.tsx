@@ -920,6 +920,15 @@ export default function FormScan() {
     );
   }
 
+  const displayEan =
+    (ean && String(ean).trim()) ||
+    (product?.ean && String(product.ean).trim()) ||
+    (form.codigoEan && String(form.codigoEan).trim().length >= 8
+      ? String(form.codigoEan).trim()
+      : (form.codigoEan && String(form.codigoEan).trim() !== String(product?.codigoArtigo || "").trim()
+          ? String(form.codigoEan).trim()
+          : ""));
+
   return (
     <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: COLORS.white }}>
       <View
@@ -978,6 +987,21 @@ export default function FormScan() {
             : 20,
         }}
       >
+        {displayEan ? (
+          <View style={{ width: "100%", alignItems: "center", marginBottom: 8, marginTop: -4 }}>
+            <Text
+              style={{
+                fontSize: 12,
+                fontWeight: "700",
+                color: "#555555",
+                letterSpacing: 0.6,
+              }}
+            >
+              EAN: {displayEan}
+            </Text>
+          </View>
+        ) : null}
+
         <View
           style={[
             GLOBAL_STYLES.card2,
