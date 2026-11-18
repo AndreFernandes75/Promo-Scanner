@@ -131,6 +131,62 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-15 (Migração Completa para a Semana W47 - 202647 e Atualização do Dicionário Offline)
+- **1. Carregamento Integral da Semana W47 (`202647`) a Partir dos Ficheiros Oficiais**:
+  - Diretoria fonte: `C:\Users\gonca\Desktop\DadosPDPW\Dados novos`
+  - Ficheiros processados:
+    - `Cabaz de Shopping_central_parafarmacia 20261113.xlsx`: **2.022 artigos** carregados em `cabaz_semanal` (1.794 Central Total 230 + 226 Parafarmácia 181-186 + 2 artigos catalogados: `991954` Fiambre Peru em Charcutaria e `1017302` Framboesas em Congelados, ambos em `1003 - PERECÍVEIS NÃO ESPECIALIZADOS`).
+    - `20261113_EANs_cabaz total.xlsx` e `20261113_Relações_Insígnias.xlsx`: **16.333 registos EAN** consolidados em `artigos_ean`.
+    - **6.376 registos de concorrentes** atualizados em `artigos_concorrencia` com cálculo automático de fatores de conversão (incluindo marca própria e gramagens).
+    - `20261113_Recolha Manual_Insígnias.xlsx` + 33 artigos de padaria: **1.288 combinações (artigo, insígnia)** com `peso_variavel_permitido = true`.
+- **2. Exclusão Estrita e Permanente do EAN `5603722521539` / `15603722521536`**:
+  - Garantido que nenhum dos dois códigos (pack de 4 e caixa ITF-14 do iogurte Mimosa) foi inserido em `artigos_ean` ou no dicionário offline. Contagem na BD: **0**.
+- **3. Atualização do Dicionário Offline (`/api/cabaz/offline-dictionary`) e Cache da App**:
+  - Endpoint `/api/cabaz/offline-dictionary` a devolver **17.107 mapeamentos atualizados**.
+  - `home.tsx` atualizado para verificar se o dicionário guardado no telemóvel pertence à semana ativa (`offline_ean_dict_week`). Ao mudar para W47 (`202647`), o telemóvel descarrega e indexa automaticamente o novo dicionário offline em background sem ação manual.
+  - Fallbacks de semana em `home.tsx` e `formScan.tsx` atualizados para `202647`.
+- **4. Verificação de Endpoints e Contentores**:
+  - `GET /api/cabaz/semanas`: Devolve `["202642", "202644", "202645", "202646", "202647"]`. A app seleciona automaticamente a semana 47 (`202647`) como ativa no arranque.
+  - `GET /api/cabaz/search` para `semana=202647`: 2.022 artigos servidos com sucesso.
+  - Contentor `spring_pingodoce` reiniciado e funcional na porta 8080.
+  - `npx tsc --noEmit`: 0 erros de compilação.
+  - Features protegidas 100% preservadas.
+
+### 2026-11-14 (Extração Integral de W46 da Cláudia: Continente, Aldi e Mercadona com Estrutura 100% Sincronizada)
+- **1. Extração de 3.209 Recolhas Efetuadas pela Cláudia (`claudia`) na Semana 202646**:
+  - Identificadas todas as recolhas da shopper Cláudia distribuídas por 3 insígnias:
+    - **Continente**: **1.640 recolhas** (1.604 em Loures e 36 no Continente Online)
+    - **Aldi**: **806 recolhas** (Alverca)
+    - **Mercadona**: **763 recolhas** (Alverca)
+    - **Total**: **3.209 recolhas** finalizadas.
+- **2. Auditoria e Sincronização Mercadológica Rigorosa**:
+  - Confirmada **0 divergências** de Área e **0 divergências** de Divisão contra o cabaz oficial `CABAZ COMPLETO.xlsx`.
+  - Todas as 87 recolhas de **Leite**, 17 de **Ovos** e 188 de **Produtos Lácteos** estão rigorosamente catalogadas sob `1003 - PERECÍVEIS NÃO ESPECIALIZADOS`.
+  - Regularizadas descrições em falta dos artigos `881476` (Detergente Líquido Aloe Vera Ultra 40D) e `977434` (Detergente Líquido Sabão Nat Ultra 44D) e dos 4 artigos criados em loja via app.
+  - Confirmadas regras de negócio de conversão: artigos de Marca Fornecedor mantêm estritamente PVP Convertido = PVP Prateleira / Promoção.
+- **3. Ficheiros Excel Gerados e Formatados**:
+  - Ficheiro gerado com as 4 folhas solicitadas (`Continente`, `Aldi`, `Mercadona`, `Todas as Recolhas`) e as 28 colunas padronizadas em:
+    - `C:\Users\gonca\Desktop\Recolhas_W46_Finalizadas_Claudia_2026-11-14.xlsx`
+    - `C:\Users\gonca\Desktop\Recolhas_W46_Finalizadas_2026-11-14.xlsx`
+    - `C:\Users\gonca\Desktop\site\Promo-Scanner\Recolhas_W46_Finalizadas_Claudia_2026-11-14.xlsx`
+- **4. Remoção de Mapeamento EAN Incorreto (`5603722521539`)**:
+  - Removido o EAN `5603722521539` (e código de fardo/caixa `15603722521536`) associado indevidamente ao artigo `821278004` (Iogurte Líquido Mimosa Morango 151G — pack de 4 vs unidade) na tabela `artigos_ean` e em `migration_w46.sql`.
+  - Contentor `spring_pingodoce` reiniciado para recarregar a cache em memória (`EanMappingService`) e assegurar que a leitura por scanner em loja não mapeia o pack de 4 à unidade.
+
+### 2026-11-12 (Auditoria Estrutural de Artigos e Regularização Integral de Leite, Ovos e Lácteos na BD)
+- **1. Diagnóstico do Feedback da Shopper (Leite e Ovos em Perecíveis Especializados)**:
+  - Uma shopper reportou que Leite e Ovos estavam a surgir catalogados sob "Perecíveis Especializados" em vez de "Perecíveis Não Especializados".
+  - **Auditoria contra `CABAZ COMPLETO.xlsx` (2.241 artigos)**:
+    - No ficheiro oficial, Leite (Divisão 2017) e Ovos (Divisão 2300) pertencem rigorosamente à Área `1003 - PERECÍVEIS NÃO ESPECIALIZADOS`.
+    - Na BD de produção (`cabaz_semanal`), exatamente 22 artigos nas semanas 202644, 202645 e 202646 tinham `codigo_area = NULL` e `descricao_area = 'PERECIVEIS ESPECIALIZADOS'` (6 de Leite, 1 de Ovos, 13 de Produtos Lácteos e 2 de Limpeza).
+- **2. Resolução Implementada**:
+  - Executado script de regularização em `cabaz_semanal` restaurando a hierarquia oficial completa (`codigo_area`, `descricao_area`, `codigo_divisao`, `descricao_divisao`, famílias, categorias e gestores) para todas as semanas afetadas:
+    - 48 artigos de Leite, 9 de Ovos e 122 de Produtos Lácteos estão agora a 100% sob `1003 - PERECÍVEIS NÃO ESPECIALIZADOS`.
+    - Em `PERECIVEIS ESPECIALIZADOS` restam estritamente artigos de balcão/perecíveis reais (Talho, Peixaria, Frutas e Vegetais, Padaria/Pastelaria, Bacalhau).
+  - Auditoria re-executada confirmou **0 divergências** de Área e **0 divergências** de Divisão entre o Excel oficial e a BD para todos os artigos coincidentes.
+- **3. Sem Impacto Negativo ou Necessidade de Nova Build**:
+  - A alteração foi realizada ao nível da base de dados, pelo que não exige nova build da aplicação nem altera qualquer código ou funcionalidade protegida.
+
 ### 2026-11-11 (Correção da Exibição do Nome de Utilizador na Home e no Menu Lateral)
 - **1. Causa Raiz do "BEM VINDO UTILIZADOR"**:
   - Em `home.tsx`, o estado `const [user, setUser] = useState<any>(null)` existia, e no `initData` era executado `const u = await userInfo()`, mas a chamada a `setUser(u)` nunca fora implementada. O estado `user` permanecia permanentemente `null`.
