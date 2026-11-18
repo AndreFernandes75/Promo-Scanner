@@ -21,7 +21,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import * as Haptics from 'expo-haptics';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { cleanAndValidateBarcode } from '@/lib/barcodeValidation';
+import { cleanAndValidateBarcode, isQrOr2DCode } from '@/lib/barcodeValidation';
 
 interface Article {
   id: number;
@@ -253,15 +253,9 @@ export default function HomeScreen() {
   };
 
   // Free mode barcode scanned callback
-  const handleFreeModeBarcodeScanned = (result: { data: string; type?: string }) => {
+  const handleFreeModeBarcodeScanned = (result: { data: string; type?: any }) => {
     if (!scannerActiveForFreeMode) return;
-    const lowerType = (result.type || '').toLowerCase();
-    if (
-      lowerType.includes('qr') ||
-      lowerType.includes('matrix') ||
-      lowerType.includes('aztec') ||
-      lowerType.includes('pdf417')
-    ) {
+    if (isQrOr2DCode(result.type, result.data)) {
       return;
     }
 
@@ -288,15 +282,9 @@ export default function HomeScreen() {
   };
 
   // Form inline barcode scanned callback
-  const handleInlineBarcodeScanned = (result: { data: string; type?: string }) => {
+  const handleInlineBarcodeScanned = (result: { data: string; type?: any }) => {
     if (!scannedForField) return;
-    const lowerType = (result.type || '').toLowerCase();
-    if (
-      lowerType.includes('qr') ||
-      lowerType.includes('matrix') ||
-      lowerType.includes('aztec') ||
-      lowerType.includes('pdf417')
-    ) {
+    if (isQrOr2DCode(result.type, result.data)) {
       return;
     }
 

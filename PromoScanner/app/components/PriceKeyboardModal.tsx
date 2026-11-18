@@ -10,7 +10,7 @@ import {
   TextInput,
   Keyboard,
 } from "react-native";
-import { cleanAndValidateBarcode } from "@/lib/barcodeValidation";
+import { cleanAndValidateBarcode, isQrOr2DCode } from "@/lib/barcodeValidation";
 
 type Props = {
   visible: boolean;
@@ -102,6 +102,10 @@ export default function PriceKeyboardModal({
                 }
                 if (text.includes("\n") || text.includes("\r")) {
                   handleScanSubmit(text);
+                  return;
+                }
+                if (isQrOr2DCode(undefined, text)) {
+                  setScannerInput("");
                   return;
                 }
                 const val = cleanAndValidateBarcode(text);

@@ -16,7 +16,7 @@ import {
   getSelectedCategoryFilter,
   getSelectedCategory,
 } from "@/lib/storage/selectionService";
-import { cleanAndValidateBarcode, ALLOWED_1D_BARCODE_TYPES } from "@/lib/barcodeValidation";
+import { cleanAndValidateBarcode, ALLOWED_1D_BARCODE_TYPES, isQrOr2DCode } from "@/lib/barcodeValidation";
 
 const { width } = Dimensions.get("window");
 const SCAN_BOX_WIDTH = width * 0.75;
@@ -117,18 +117,26 @@ export default function ScanProduct() {
     );
   }
 
-  const handleBarCodeScanned = ({ data, type }: BarcodeScanningResult) => {
+  const handleBarCodeScanned = ({ data, type, bounds }: BarcodeScanningResult) => {
     if (scanned) return;
 
     // Strictly reject QR codes and 2D matrix formats from camera
-    const lowerType = (type || "").toLowerCase();
-    if (
-      lowerType.includes("qr") ||
-      lowerType.includes("matrix") ||
-      lowerType.includes("aztec") ||
-      lowerType.includes("pdf417")
-    ) {
+    if (isQrOr2DCode(type, data)) {
       return;
+    }
+
+    // Extra safety: Check bounding box aspect ratio
+    // 1D barcodes are elongated (aspect ratio > 1.3). QR codes are square (aspect ratio ~ 1.0).
+    if (bounds?.size?.width && bounds?.size?.height) {
+      const w = bounds.size.width;
+      const h = bounds.size.height;
+      if (w > 40 && h > 40) {
+        const ratio = Math.max(w, h) / Math.min(w, h);
+        if (ratio < 1.3) {
+          // Characteristic square of a QR code or 2D matrix
+          return;
+        }
+      }
     }
 
     const validBarcode = cleanAndValidateBarcode(data);
@@ -153,14 +161,15 @@ export default function ScanProduct() {
     const cleanData = (data || "").trim();
     if (!cleanData) return;
 
+    // Reject QR codes or non-1D barcodes silently without throwing blocking Alert modals
+    if (isQrOr2DCode(undefined, cleanData)) {
+      setHardwareInput("");
+      return;
+    }
+
     const validBarcode = cleanAndValidateBarcode(cleanData);
     if (!validBarcode) {
       setHardwareInput("");
-      Alert.alert(
-        "Código Inválido",
-        "Apenas é permitida a leitura de códigos de barras (1D). Leitura de QR Code desativada.",
-        [{ text: "OK", onPress: () => inputRef.current?.focus() }]
-      );
       return;
     }
 
@@ -280,6 +289,12 @@ export default function ScanProduct() {
                 // If hardware laser sends newline/return suffix, submit immediately
                 if (text.includes("\n") || text.includes("\r")) {
                   handleHardwareScan(text);
+                  return;
+                }
+
+                // If text contains QR code characters (letters, slashes, urls), reset buffer immediately
+                if (isQrOr2DCode(undefined, text)) {
+                  setHardwareInput("");
                   return;
                 }
 

@@ -37,7 +37,7 @@ import {
   getOfflineArtigoByEan,
 } from "@/lib/storage/offlineService";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { cleanAndValidateBarcode } from "@/lib/barcodeValidation";
+import { cleanAndValidateBarcode, isQrOr2DCode } from "@/lib/barcodeValidation";
 import { recordArticleCollectionGps } from "@/lib/services/gpsService";
 
 export default function FormScan() {
@@ -72,6 +72,10 @@ export default function FormScan() {
 
   useEffect(() => {
     if (modalScannerInput.length >= 6) {
+      if (isQrOr2DCode(undefined, modalScannerInput)) {
+        setModalScannerInput("");
+        return;
+      }
       const validCode = cleanAndValidateBarcode(modalScannerInput);
       if (!validCode) {
         setModalScannerInput("");
@@ -1694,9 +1698,19 @@ export default function FormScan() {
               autoFocus={true}
               showSoftInputOnFocus={false}
               value={modalScannerInput}
-              onChangeText={setModalScannerInput}
+              onChangeText={(text) => {
+                if (isQrOr2DCode(undefined, text)) {
+                  setModalScannerInput("");
+                  return;
+                }
+                setModalScannerInput(text);
+              }}
               onSubmitEditing={(e) => {
-                  const val = cleanAndValidateBarcode(e.nativeEvent.text);
+                if (isQrOr2DCode(undefined, e.nativeEvent.text)) {
+                  setModalScannerInput("");
+                  return;
+                }
+                const val = cleanAndValidateBarcode(e.nativeEvent.text);
                   if (val) {
                       if (val === notFoundEan || val === ean || val === form.codigoEan) {
                           setModalScannerInput("");

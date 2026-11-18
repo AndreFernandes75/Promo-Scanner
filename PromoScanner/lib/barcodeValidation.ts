@@ -17,6 +17,78 @@ export const ALLOWED_1D_BARCODE_TYPES = [
 ] as const;
 
 /**
+ * Checks if a symbology type or payload corresponds to a QR code or 2D matrix barcode.
+ * Handles Android MLKit integer constants, iOS string identifiers, and content heuristics.
+ */
+export function isQrOr2DCode(type: any, data: string | null | undefined): boolean {
+  // 1. Camera symbology check
+  if (type !== undefined && type !== null) {
+    if (typeof type === "number") {
+      // Android MLKit 2D format constants:
+      // FORMAT_QR_CODE = 256, FORMAT_DATA_MATRIX = 16, FORMAT_AZTEC = 4096, FORMAT_PDF417 = 2048
+      if (type === 256 || type === 16 || type === 4096 || type === 2048) {
+        return true;
+      }
+    }
+    const typeStr = String(type).trim().toLowerCase();
+    if (
+      typeStr.includes("qr") ||
+      typeStr.includes("matrix") ||
+      typeStr.includes("aztec") ||
+      typeStr.includes("pdf417") ||
+      typeStr === "256" ||
+      typeStr === "16" ||
+      typeStr === "4096" ||
+      typeStr === "2048"
+    ) {
+      return true;
+    }
+  }
+
+  // 2. Data payload heuristics
+  if (data) {
+    const raw = String(data).trim();
+
+    // URLs and web protocols
+    if (
+      raw.includes("http://") ||
+      raw.includes("https://") ||
+      raw.includes("www.") ||
+      raw.includes("://") ||
+      raw.startsWith("tel:") ||
+      raw.startsWith("mailto:") ||
+      raw.startsWith("smsto:") ||
+      raw.startsWith("geo:") ||
+      raw.startsWith("wifi:") ||
+      raw.startsWith("WIFI:")
+    ) {
+      return true;
+    }
+
+    // Common QR code delimiters and parameters
+    if (/[\/?=&%#@|\\^~<>]/.test(raw)) {
+      return true;
+    }
+
+    // GS1 Digital Link, 2D Application Identifiers or AIM prefixes
+    if (
+      raw.includes("id.gs1.org") ||
+      /^\(01\)/.test(raw) ||
+      /^\][QqDd]/.test(raw)
+    ) {
+      return true;
+    }
+
+    // If it contains alphabetic characters, it cannot be a standard retail barcode
+    if (/[a-zA-Z]/.test(raw)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
  * Sanitizes and strips common 1D scanner wrapper characters (Code 39 asterisks, AIM symbology IDs, control characters).
  */
 export function sanitizeBarcode(rawData: string | null | undefined): string {
@@ -37,27 +109,9 @@ export function sanitizeBarcode(rawData: string | null | undefined): string {
  */
 export function isStrict1DBarcode(data: string | null | undefined): boolean {
   if (!data) return false;
+  if (isQrOr2DCode(undefined, data)) return false;
+
   const clean = sanitizeBarcode(data);
-
-  // Reject URLs or URI schemes
-  if (
-    clean.includes("http://") ||
-    clean.includes("https://") ||
-    clean.includes("www.") ||
-    clean.includes("://")
-  ) {
-    return false;
-  }
-
-  // Reject QR code delimiters or symbols
-  if (/[\/;,:|{}\[\]\\^~?=&%#<>"\s]/.test(clean)) {
-    return false;
-  }
-
-  // Reject any alphabetic characters (retail product barcodes in supermarkets are purely numeric)
-  if (/[a-zA-Z]/.test(clean)) {
-    return false;
-  }
 
   // Must consist exclusively of digits
   if (!/^\d+$/.test(clean)) {
@@ -66,6 +120,11 @@ export function isStrict1DBarcode(data: string | null | undefined): boolean {
 
   // Retail 1D barcodes range from 6 digits (UPC-E/CNP/internal code) up to 14 digits (ITF-14 / GTIN-14)
   if (clean.length < 6 || clean.length > 14) {
+    return false;
+  }
+
+  // Reject dummy repeating digits (e.g. 00000000, 11111111)
+  if (/^(\d)\1{5,}$/.test(clean)) {
     return false;
   }
 

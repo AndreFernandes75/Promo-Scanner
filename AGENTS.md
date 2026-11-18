@@ -157,6 +157,18 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 - **6. Exibição do Código EAN Acima do Cartão do Artigo no Formulário de Scan (`formScan.tsx`)**:
   - No ecrã de preenchimento de preços (`formScan.tsx`), passa a ser exibido no topo (centrado, em tipografia discreta logo acima do cartão `GLOBAL_STYLES.card2`) o código EAN scaneado (`EAN: <codigoEan>`).
   - O layout de display existente foi mantido 100% intacto, oferecendo ao shopper a visualização constante do código lido enquanto introduz os preços.
+- **7. Bloqueio Completo de Leitura de QR Codes e Matrizes 2D no Scanner (`isQrOr2DCode`)**:
+  - **Problema Reportado**: Embalagens em supermercados contêm frequentemente QR codes (promocionais, links da marca, etc.) impressos perto ou ao lado do código de barras 1D de retalho, o que provocava leituras indesejadas e desregulava o fluxo de scan dos shoppers.
+  - **Causa Raiz Identificada no Android**: O `BarcodeScanningResult.type` da biblioteca `expo-camera` no Android devolve constantes numéricas do Google MLKit (`FORMAT_QR_CODE = 256`, `FORMAT_DATA_MATRIX = 16`, `FORMAT_AZTEC = 4096`, `FORMAT_PDF417 = 2048`). A verificação legada fazia `(type || "").toLowerCase().includes("qr")`, o que falhava silenciosamente ao comparar números com strings, deixando os QR codes passarem no Android.
+  - **Identificação no Scanner Físico / Laser**: Ao ler um QR code por laser/hardware scanner, a app disparava um alerta bloqueador (`Alert.alert("Código Inválido")`), parando o shopper e exigindo clique manual em "OK".
+  - **Resolução Implementada**:
+    - Criada a função robusta `isQrOr2DCode(type, data)` em `PromoScanner/lib/barcodeValidation.ts`, com validação de constantes inteiras do MLKit (`256`, `16`, `4096`, `2048`), identificadores textuais do iOS/Web (`qr`, `matrix`, `aztec`, `pdf417`), heurística de payloads (URLs `http://`, `https://`, `www.`, protocolos `tel:`, `mailto:`, `wifi:`, caracteres `/?=&%#@|\\^~<>`, identificadores GS1 `id.gs1.org` e presença de caracteres alfabéticos).
+    - No leitor por câmara (`scanProduct.tsx` e `(tabs)/index.tsx`), adicionada verificação de proporção de aspeto da bounding box (`ratio < 1.3`), rejeitando geometrias quadradas típicas de matrizes 2D antes de qualquer processamento.
+    - No leitor de hardware/laser PDA (`scanProduct.tsx`, `formScan.tsx` e `PriceKeyboardModal.tsx`), o buffer é limpo silenciosamente em 0ms sem emitir qualquer modal obstrutivo, permitindo ao feixe laser ler o código de barras 1D de imediato sem fricção.
+  - **Validação e Testes**:
+    - Suíte de 13 testes cobrindo todas as variantes de 1D e 2D passou com 100% de sucesso.
+    - `npx tsc --noEmit` verificado com 0 erros de compilação.
+    - Features protegidas 100% preservadas.
 
 ### 2026-11-15 (Migração Completa para a Semana W47 - 202647 e Atualização do Dicionário Offline)
 - **1. Carregamento Integral da Semana W47 (`202647`) a Partir dos Ficheiros Oficiais**:
