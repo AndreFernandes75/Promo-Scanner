@@ -169,6 +169,16 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
     - Suíte de 13 testes cobrindo todas as variantes de 1D e 2D passou com 100% de sucesso.
     - `npx tsc --noEmit` verificado com 0 erros de compilação.
     - Features protegidas 100% preservadas.
+- **8. Libertação e Habilitação de Conteúdo Líquido, Peso Variável e Caixa UMV (`formScan.tsx`)**:
+  - **Problema Reportado**: A caixa de "Peso Variável" estava bloqueada (`disabled`) para artigos que não tivessem a flag de catálogo `pesoVariavelPermitido = true`, impedindo o shopper de assinalar peso variável quando necessário em loja. Além disso, a caixa de UMV não abria o dropdown de seleção de forma clicável nem editável porque o dropdown estava ancorado com `position: "absolute", top: 250`, ficando desalinhado, sobreposto ou inacessível no ecrã.
+  - **Resolução Implementada**:
+    - **Caixa de Peso Variável**: Removido o bloqueio `disabled={!product?.pesoVariavelPermitido}` e a opacidade reduzida. Qualquer artigo em loja pode agora ser assinalado com peso variável. Ao ativar, preenche automaticamente o peso existente e abre de imediato o teclado numérico para introdução direta.
+    - **Caixa UMV**: O dropdown de UMV (`UN`, `KG`, `R01`, `R02`, `R03`) foi reposicionado inline diretamente abaixo da caixa UMV na sua coluna (`width: "48%"`), tornando o clique 100% fiável, visível e selecionável em qualquer dispositivo e estado de scroll.
+    - **Caixa Tipo de Marca**: O dropdown de Tipo de Marca foi igualmente convertido para exibição inline, garantindo interação consistente.
+    - **Conteúdo Líquido / Peso**: A caixa de conteúdo líquido permite clique direto e, caso ainda não tenha sido editada, pré-preenche com a quantidade/conteúdo líquido original do artigo para facilitar ajustes finos pelo auditor.
+  - **Validação e Testes**:
+    - `npx tsc --noEmit` executado com 0 erros.
+    - Features protegidas 100% preservadas.
 
 ### 2026-11-15 (Migração Completa para a Semana W47 - 202647 e Atualização do Dicionário Offline)
 - **1. Carregamento Integral da Semana W47 (`202647`) a Partir dos Ficheiros Oficiais**:

@@ -1226,39 +1226,36 @@ export default function FormScan() {
 
           {/* 3. Peso Variável */}
           <TouchableOpacity
-            disabled={!product?.pesoVariavelPermitido}
             onPress={() => {
-              if (!product?.pesoVariavelPermitido) return;
               Keyboard.dismiss();
               const val = !pesoVariavel;
               setPesoVariavel(val);
               if (val) {
-                form.setConteudoLiquido("");
+                if (!form.conteudoLiquido && (product?.quantidadeLiquida || product?.conteudoLiquido)) {
+                  form.setConteudoLiquido(String(product?.conteudoLiquido || product?.quantidadeLiquida));
+                }
                 form.setActivePriceField("conteudoLiquido");
               } else {
                 form.setActivePriceField(null);
-                form.setConteudoLiquido("");
               }
             }}
             style={{
               flexDirection: "row",
               alignItems: "center",
-              opacity: product?.pesoVariavelPermitido ? 1 : 0.35,
             }}
           >
             <Checkbox
-              disabled={!product?.pesoVariavelPermitido}
               value={pesoVariavel}
               onValueChange={(val) => {
-                if (!product?.pesoVariavelPermitido) return;
                 Keyboard.dismiss();
                 setPesoVariavel(val);
                 if (val) {
-                  form.setConteudoLiquido("");
+                  if (!form.conteudoLiquido && (product?.quantidadeLiquida || product?.conteudoLiquido)) {
+                    form.setConteudoLiquido(String(product?.conteudoLiquido || product?.quantidadeLiquida));
+                  }
                   form.setActivePriceField("conteudoLiquido");
                 } else {
                   form.setActivePriceField(null);
-                  form.setConteudoLiquido("");
                 }
               }}
               color={pesoVariavel ? COLORS.secondary : undefined}
@@ -1269,7 +1266,7 @@ export default function FormScan() {
                 marginLeft: 4,
                 fontSize: 11,
                 fontWeight: "600",
-                color: product?.pesoVariavelPermitido ? COLORS.black : "#888",
+                color: pesoVariavel ? COLORS.secondary : COLORS.black,
               }}
             >
               {`PESO VAR.${form.umv ? ' (' + form.umv + ')' : ''}`}
@@ -1351,7 +1348,14 @@ export default function FormScan() {
             <Text style={{ color: COLORS.black, fontSize: 12, fontWeight: "600", marginBottom: 5 }}>
               TIPO DE MARCA
             </Text>
-            <TouchableOpacity onPress={() => setTipoMarcaDropdownOpen(!tipoMarcaDropdownOpen)}>
+            <TouchableOpacity
+              onPress={() => {
+                Keyboard.dismiss();
+                setUmvDropdownOpen(false);
+                setTipoMarcaDropdownOpen(!tipoMarcaDropdownOpen);
+              }}
+              activeOpacity={0.7}
+            >
               <View
                 style={[
                   GLOBAL_STYLES.backgroundFormTextInput,
@@ -1378,6 +1382,44 @@ export default function FormScan() {
                 />
               </View>
             </TouchableOpacity>
+
+            {tipoMarcaDropdownOpen && (
+              <View
+                style={{
+                  backgroundColor: COLORS.white,
+                  borderRadius: 8,
+                  borderWidth: 1,
+                  borderColor: "#CCC",
+                  marginTop: 4,
+                  padding: 2,
+                  elevation: 6,
+                  shadowColor: "#000",
+                  shadowOffset: { width: 0, height: 2 },
+                  shadowOpacity: 0.15,
+                  shadowRadius: 4,
+                }}
+              >
+                {["Primeiro Preço", "Perecível", "Própria", "Fornecedor"].map((option) => (
+                  <TouchableOpacity
+                    key={option}
+                    style={{
+                      paddingVertical: 10,
+                      paddingHorizontal: 12,
+                      borderBottomWidth: option !== "Fornecedor" ? 1 : 0,
+                      borderBottomColor: "#EEE",
+                    }}
+                    onPress={() => {
+                      form.setTipoMarca(option);
+                      setTipoMarcaDropdownOpen(false);
+                    }}
+                  >
+                    <Text style={{ fontSize: 14, color: COLORS.black, fontWeight: form.tipoMarca === option ? "700" : "400" }}>
+                      {option}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
           </View>
 
           {/* UMV */}
@@ -1385,7 +1427,14 @@ export default function FormScan() {
             <Text style={{ color: COLORS.black, fontSize: 12, fontWeight: "600", marginBottom: 5 }}>
               UMV
             </Text>
-            <TouchableOpacity onPress={() => setUmvDropdownOpen(!umvDropdownOpen)}>
+            <TouchableOpacity
+              onPress={() => {
+                Keyboard.dismiss();
+                setTipoMarcaDropdownOpen(false);
+                setUmvDropdownOpen(!umvDropdownOpen);
+              }}
+              activeOpacity={0.7}
+            >
               <View
                 style={[
                   GLOBAL_STYLES.backgroundFormTextInput,
@@ -1412,6 +1461,44 @@ export default function FormScan() {
                 />
               </View>
             </TouchableOpacity>
+
+            {umvDropdownOpen && (
+              <View
+                style={{
+                  backgroundColor: COLORS.white,
+                  borderRadius: 8,
+                  borderWidth: 1,
+                  borderColor: "#CCC",
+                  marginTop: 4,
+                  padding: 2,
+                  elevation: 6,
+                  shadowColor: "#000",
+                  shadowOffset: { width: 0, height: 2 },
+                  shadowOpacity: 0.15,
+                  shadowRadius: 4,
+                }}
+              >
+                {["UN", "KG", "R01", "R02", "R03"].map((option) => (
+                  <TouchableOpacity
+                    key={option}
+                    style={{
+                      paddingVertical: 10,
+                      paddingHorizontal: 12,
+                      borderBottomWidth: option !== "R03" ? 1 : 0,
+                      borderBottomColor: "#EEE",
+                    }}
+                    onPress={() => {
+                      form.setUmv(option);
+                      setUmvDropdownOpen(false);
+                    }}
+                  >
+                    <Text style={{ fontSize: 14, color: COLORS.black, fontWeight: form.umv === option ? "700" : "400" }}>
+                      {option}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
           </View>
         </View>
 
@@ -1423,13 +1510,16 @@ export default function FormScan() {
           <TouchableOpacity
             onPress={() => {
               Keyboard.dismiss();
+              if (!form.conteudoLiquido && (product?.quantidadeLiquida || product?.conteudoLiquido)) {
+                form.setConteudoLiquido(String(product?.conteudoLiquido || product?.quantidadeLiquida));
+              }
               form.setActivePriceField("conteudoLiquido");
             }}
             activeOpacity={0.7}
           >
             <View style={[GLOBAL_STYLES.backgroundFormTextInput, { height: 45, justifyContent: "center" }]}>
               <TextInput
-                value={form.conteudoLiquido || (!pesoVariavel && product?.quantidadeLiquida ? String(product.quantidadeLiquida) : "")}
+                value={form.conteudoLiquido || (product?.conteudoLiquido ? String(product.conteudoLiquido) : (product?.quantidadeLiquida ? String(product.quantidadeLiquida) : ""))}
                 placeholder="Insira o peso / conteúdo líquido"
                 placeholderTextColor={COLORS.gray}
                 editable={false}
@@ -1440,85 +1530,6 @@ export default function FormScan() {
             </View>
           </TouchableOpacity>
         </View>
-
-        {/* Floating Dropdown Overlays */}
-        {tipoMarcaDropdownOpen && (
-          <View
-            style={{
-              position: "absolute",
-              top: 250,
-              left: 15,
-              width: "48%",
-              backgroundColor: COLORS.white,
-              borderRadius: 8,
-              borderWidth: 1,
-              borderColor: "#CCC",
-              shadowColor: "#000",
-              shadowOffset: { width: 0, height: 4 },
-              shadowOpacity: 0.1,
-              shadowRadius: 5,
-              elevation: 5,
-              zIndex: 999,
-            }}
-          >
-            {["Primeiro Preço", "Perecível", "Própria", "Fornecedor"].map((option) => (
-              <TouchableOpacity
-                key={option}
-                style={{
-                  paddingVertical: 10,
-                  paddingHorizontal: 12,
-                  borderBottomWidth: option !== "Fornecedor" ? 1 : 0,
-                  borderBottomColor: "#EEE",
-                }}
-                onPress={() => {
-                  form.setTipoMarca(option);
-                  setTipoMarcaDropdownOpen(false);
-                }}
-              >
-                <Text style={{ fontSize: 14, color: COLORS.black }}>{option}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        )}
-
-        {umvDropdownOpen && (
-          <View
-            style={{
-              position: "absolute",
-              top: 250,
-              right: 15,
-              width: "48%",
-              backgroundColor: COLORS.white,
-              borderRadius: 8,
-              borderWidth: 1,
-              borderColor: "#CCC",
-              shadowColor: "#000",
-              shadowOffset: { width: 0, height: 4 },
-              shadowOpacity: 0.1,
-              shadowRadius: 5,
-              elevation: 5,
-              zIndex: 999,
-            }}
-          >
-            {["UN", "KG", "R01", "R02", "R03"].map((option) => (
-              <TouchableOpacity
-                key={option}
-                style={{
-                  paddingVertical: 10,
-                  paddingHorizontal: 12,
-                  borderBottomWidth: option !== "R03" ? 1 : 0,
-                  borderBottomColor: "#EEE",
-                }}
-                onPress={() => {
-                  form.setUmv(option);
-                  setUmvDropdownOpen(false);
-                }}
-              >
-                <Text style={{ fontSize: 14, color: COLORS.black }}>{option}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        )}
 
         {/* Warning messages */}
         {naoEncontrado && (
