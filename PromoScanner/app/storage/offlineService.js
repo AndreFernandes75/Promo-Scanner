@@ -1215,10 +1215,10 @@ export const isBasketMatch = (itemNumeroCabaz, activeBasketId) => {
 };
 
 export const findProductInBasket = async (barcode, semana, insignia, loja, basketId) => {
-  if (!barcode) return null;
+  if (!barcode) return { status: "NOT_RECOGNIZED", product: null };
   const targetEan = String(barcode).trim();
   const cleanTargetEan = targetEan.replace(/^0+/, "");
-  if (!cleanTargetEan) return null;
+  if (!cleanTargetEan) return { status: "NOT_RECOGNIZED", product: null };
 
   // 1. Check pending collections for this store & basket
   try {
@@ -1235,7 +1235,7 @@ export const findProductInBasket = async (barcode, semana, insignia, loja, baske
             (prodEan && (prodEan === targetEan || cleanProdEan === cleanTargetEan)) ||
             (prodCod && (prodCod === targetEan || cleanProdCod === cleanTargetEan))
           ) {
-            return item;
+            return { status: "FOUND", product: item };
           }
         }
       }
@@ -1244,14 +1244,22 @@ export const findProductInBasket = async (barcode, semana, insignia, loja, baske
     console.warn("findProductInBasket pending error:", e);
   }
 
+  // Look up in offline dictionary to see if EAN is recognized in the store catalog
+  let dictEntry = null;
+  let dictCod = "";
+  let cleanDictCod = "";
+  try {
+    dictEntry = await getOfflineArtigoByEan(targetEan);
+    dictCod = dictEntry?.codigoArtigo ? String(dictEntry.codigoArtigo).trim() : "";
+    cleanDictCod = dictCod.replace(/^0+/, "");
+  } catch (e) {
+    console.warn("findProductInBasket dict lookup error:", e);
+  }
+
   // 2. Check cached products for this store & basket
   try {
     const cached = await getCachedProducts(semana, insignia, loja, basketId);
     if (cached && Array.isArray(cached) && cached.length > 0) {
-      const dictEntry = await getOfflineArtigoByEan(targetEan);
-      const dictCod = dictEntry?.codigoArtigo ? String(dictEntry.codigoArtigo).trim() : "";
-      const cleanDictCod = dictCod.replace(/^0+/, "");
-
       const matchesProduct = (p) => {
         if (!isBasketMatch(p.numeroCabaz, basketId)) return false;
         const prodEan = String(p.ean || "").trim();
@@ -1282,9 +1290,9 @@ export const findProductInBasket = async (barcode, semana, insignia, loja, baske
 
       // Prefer uncollected items first
       const uncollected = cached.find((p) => matchesProduct(p) && !p.recolhido && !p.naoEncontrado);
-      if (uncollected) return uncollected;
+      if (uncollected) return { status: "FOUND", product: uncollected };
       const anyMatch = cached.find(matchesProduct);
-      if (anyMatch) return anyMatch;
+      if (anyMatch) return { status: "FOUND", product: anyMatch };
     }
   } catch (e) {
     console.warn("findProductInBasket cache error:", e);
@@ -1301,10 +1309,28 @@ export const findProductInBasket = async (barcode, semana, insignia, loja, baske
       const data = await res.json();
       const list = data.content || [];
       const prod = list.find((p) => isBasketMatch(p.numeroCabaz, basketId));
-      if (prod) return prod;
+      if (prod) return { status: "FOUND", product: prod };
     }
   } catch (e) {}
 
-  return null;
+  // 4. NOT in active basket!
+  // Check if it is recognized in catalog (offline dictionary) or general database
+  if (dictEntry) {
+    return { status: "OTHER_BASKET", product: null, dictEntry };
+  }
+
+  try {
+    const url = `/api/cabaz/ean/${encodeURIComponent(targetEan)}`;
+    const res = await apiFetch(url, { timeout: 800, retries: 1 });
+    if (res?.ok) {
+      const prod = await res.json();
+      if (prod && (prod.id || prod.codigoArtigo)) {
+        return { status: "OTHER_BASKET", product: null, dictEntry: prod };
+      }
+    }
+  } catch (e) {}
+
+  // 5. Truly unrecognized article
+  return { status: "NOT_RECOGNIZED", product: null };
 };
 

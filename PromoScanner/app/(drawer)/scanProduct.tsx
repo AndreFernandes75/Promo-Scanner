@@ -150,21 +150,21 @@ export default function ScanProduct() {
         getSelectedBasketId(),
       ]);
 
-      const matchedProduct = await findProductInBasket(validBarcode, week, insignia, loja, basketId);
+      const scanResult = await findProductInBasket(validBarcode, week, insignia, loja, basketId);
 
-      if (matchedProduct) {
+      if (scanResult.status === "FOUND" && scanResult.product) {
         router.replace({
           pathname: "/formScan",
           params: {
-            id: matchedProduct.id ? String(matchedProduct.id) : undefined,
+            id: scanResult.product.id ? String(scanResult.product.id) : undefined,
             ean: validBarcode,
             fromScan: "true",
             scanMethod,
             returnTo: params.returnTo,
           },
         });
-      } else {
-        // Scanned article DOES NOT belong to this basket!
+      } else if (scanResult.status === "OTHER_BASKET") {
+        // Scanned article belongs to ANOTHER cabaz!
         setHardwareInput("");
         const resetScanner = () => {
           setScanned(false);
@@ -184,6 +184,44 @@ export default function ScanProduct() {
             {
               text: "OK",
               onPress: resetScanner,
+            },
+          ],
+          {
+            cancelable: true,
+            onDismiss: resetScanner,
+          }
+        );
+      } else {
+        // Scanned article was NOT recognized anywhere -> provide option to create new article!
+        setHardwareInput("");
+        const resetScanner = () => {
+          setScanned(false);
+          setHardwareInput("");
+          isProcessingScanRef.current = false;
+          if (scanMode === "hardware") {
+            setTimeout(() => {
+              inputRef.current?.focus();
+            }, 150);
+          }
+        };
+
+        Alert.alert(
+          "Artigo Não Encontrado",
+          `O artigo com EAN ${validBarcode} não existe neste cabaz. Deseja criar o artigo?`,
+          [
+            {
+              text: "Não (Voltar)",
+              onPress: resetScanner,
+            },
+            {
+              text: "Sim (Criar)",
+              onPress: () => {
+                isProcessingScanRef.current = false;
+                router.push({
+                  pathname: "/(drawer)/newProduct",
+                  params: { ean: validBarcode, returnTo: params.returnTo || "" },
+                });
+              },
             },
           ],
           {

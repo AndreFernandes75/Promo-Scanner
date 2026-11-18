@@ -216,11 +216,14 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
     - No scanner (`scanProduct.tsx`), qualquer código 1D scaneado encaminhava imediatamente para `/formScan` sem validar se o artigo pertencia à lista do cabaz.
   - **Resolução Implementada**:
     - **Isolamento e Matching Estrito (`isBasketMatch`)**: Criada a função `isBasketMatch(itemNumeroCabaz, activeBasketId)` em `offlineService.js`, garantindo que artigos do Cabaz Central (#230) só correspondem a 230/vazio, e artigos de Parafarmácia (#181..#186) correspondem unicamente ao respetivo cabaz.
-    - **Pesquisa Scoped no Cabaz (`findProductInBasket`)**: Criada a função `findProductInBasket(barcode, semana, insignia, loja, basketId)` em `offlineService.js` (com paridade binária entre `lib/` e `app/`), que valida nas recolhas pendentes e produtos em cache do cabaz ativo.
-    - **Validação Prévia no Scanner (`scanProduct.tsx`)**: Ao ler um código por câmara ou por leitor laser PDA, a app valida previamente se o artigo pertence ao cabaz ativo. Se não pertencer, emite imediatamente `Alert.alert("Artigo Fora do Cabaz", "O artigo scaneado (<EAN>) não pertence à lista deste cabaz.")`, mantendo o shopper no leitor e limpando o buffer para o próximo scan sem qualquer navegação indevida.
-    - **Proteção e Bloqueio no Formulário (`formScan.tsx`)**: O Passo 4 de geração sintética a partir do dicionário offline foi desativado em modo Cabaz Semanal (mantido apenas para Shopping Livre). Se um EAN alheio chegar ao formulário, é emitido o alerta de artigo fora do cabaz e o shopper regressa ao ecrã anterior (`listOfProducts` ou `scanProduct`) sem apresentação de campos de preços.
+    - **Pesquisa Scoped no Cabaz (`findProductInBasket`)**: Criada a função `findProductInBasket(barcode, semana, insignia, loja, basketId)` em `offlineService.js` (com paridade binária entre `lib/` e `app/`), que valida nas recolhas pendentes e produtos em cache do cabaz ativo, devolvendo `{ status: "FOUND" | "OTHER_BASKET" | "NOT_RECOGNIZED", product }`.
+    - **Validação Prévia no Scanner (`scanProduct.tsx`)**:
+      - **Artigo Pertence ao Cabaz (`FOUND`)**: Abre de imediato o formulário `formScan` com o `id` e `ean` do artigo.
+      - **Artigo de Outro Cabaz (`OTHER_BASKET`)**: Emite alerta bloqueador `Alert.alert("Artigo Fora do Cabaz", "O artigo scaneado (<EAN>) não pertence à lista deste cabaz.")`, mantendo o shopper no leitor e limpando o buffer para o próximo scan sem qualquer navegação indevida.
+      - **Artigo Não Reconhecido (`NOT_RECOGNIZED`)**: Emite alerta com opção de criar novo produto `Alert.alert("Artigo Não Encontrado", "O artigo com EAN <EAN> não existe neste cabaz. Deseja criar o artigo?", [{ text: "Não (Voltar)" }, { text: "Sim (Criar)" }])`.
+    - **Proteção e Bloqueio no Formulário (`formScan.tsx`)**: O Passo 4 de geração sintética a partir do dicionário offline foi desativado em modo Cabaz Semanal (mantido apenas para Shopping Livre). Se um EAN alheio de outro cabaz chegar ao formulário, emite o alerta de "Artigo Fora do Cabaz"; se for um EAN não reconhecido no catálogo, abre o modal para permitir a criação do artigo (`newProduct`).
   - **Validação e Testes**:
-    - Suíte de 22 testes unitários (`test_basket_validation.js`) aprovada com 100% de sucesso.
+    - Suíte de 28 testes unitários (`test_basket_validation.js`) cobrindo todos os 3 estados do scanner aprovada com 100% de sucesso.
     - `npx tsc --noEmit`: 0 erros de compilação TypeScript.
     - `fc.exe /b`: 0 diferenças entre `lib/storage/offlineService.js` e `app/storage/offlineService.js`.
     - Features protegidas 100% preservadas.

@@ -391,36 +391,50 @@ export default function FormScan() {
           setPesoVariavel(!!foundProduct.pesoVariavel);
           form.setObservacoes(foundProduct.observacoes || "");
         } else {
-          // If in Cabaz Semanal mode and an EAN was scanned, strictly block and alert!
+          // If in Cabaz Semanal mode and an EAN was scanned:
           if (isCabazMode && isBarcodeScan) {
-            Alert.alert(
-              "Artigo Fora do Cabaz",
-              `O artigo scaneado (${ean}) não pertence à lista deste cabaz.`,
-              [
-                {
-                  text: "OK",
-                  onPress: () => {
-                    if (returnTo === "listOfProducts") {
-                      router.replace("/(drawer)/listOfProducts");
-                    } else if (returnTo === "categoriesPage") {
-                      router.replace("/(drawer)/categoriesPage");
-                    } else {
-                      router.replace({
-                        pathname: "/(drawer)/scanProduct",
-                        params: { scanMethod: scanMethod || "camera", returnTo },
-                      });
-                    }
+            if (dictEntry) {
+              // Recognized in store catalog, but belongs to another cabaz!
+              Alert.alert(
+                "Artigo Fora do Cabaz",
+                `O artigo scaneado (${ean}) não pertence à lista deste cabaz.`,
+                [
+                  {
+                    text: "OK",
+                    onPress: () => {
+                      if (returnTo === "listOfProducts") {
+                        router.replace("/(drawer)/listOfProducts");
+                      } else if (returnTo === "categoriesPage") {
+                        router.replace("/(drawer)/categoriesPage");
+                      } else {
+                        router.replace({
+                          pathname: "/(drawer)/scanProduct",
+                          params: { scanMethod: scanMethod || "camera", returnTo },
+                        });
+                      }
+                    },
                   },
-                },
-              ],
-              { cancelable: false }
-            );
-            return;
+                ],
+                { cancelable: false }
+              );
+              return;
+            } else {
+              // Unrecognized article -> provide option to create new article!
+              form.setcodigoEan(ean ? String(ean) : "");
+              form.setNomeProduto("");
+              setNotFoundEan(String(ean));
+              setNotFoundProductName("");
+              setShowNotFoundModal(true);
+              setTimeout(() => {
+                notFoundInputRef.current?.focus();
+              }, 300);
+              return;
+            }
           }
 
           form.setcodigoEan(ean ? String(ean) : "");
           form.setNomeProduto(dictEntry?.nome || "");
-          if (ean && fromScan === "true" && !dictEntry && !isCabazMode) {
+          if (ean && fromScan === "true" && !dictEntry) {
             setNotFoundEan(String(ean));
             setNotFoundProductName("");
             setShowNotFoundModal(true);
