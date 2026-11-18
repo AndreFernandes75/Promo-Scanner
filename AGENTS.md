@@ -227,6 +227,11 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
     - `npx tsc --noEmit`: 0 erros de compilação TypeScript.
     - `fc.exe /b`: 0 diferenças entre `lib/storage/offlineService.js` e `app/storage/offlineService.js`.
     - Features protegidas 100% preservadas.
+  - **Build EAS Preview (APK) Concluída com Sucesso**:
+    - Build ID: `d4580aaf-0bc9-43f0-8a62-e9815c482a27`
+    - Perfil: `preview` (APK direto para teste em dispositivos móveis e PDAs).
+    - URL de Instalação: `https://expo.dev/accounts/oneperspectiveoflife/projects/PromoScanner/builds/d4580aaf-0bc9-43f0-8a62-e9815c482a27`
+    - Nome da App: `"Promo Scanner [DEV]"` apontando dinamicamente para o backend dev (`159.173.143.87:8080`).
 
 ### 2026-11-15 (Migração Completa para a Semana W47 - 202647 e Atualização do Dicionário Offline)
 - **1. Carregamento Integral da Semana W47 (`202647`) a Partir dos Ficheiros Oficiais**:
