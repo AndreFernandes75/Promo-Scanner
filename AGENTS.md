@@ -131,6 +131,38 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-19 (Isolamento Estrito de Artigos Criados por Shopper e Cartão de Visita, Deduplicação e Área Outros)
+- **1. Isolamento Estrito de Artigos Criados por Shopper e Cartão de Visita**:
+  - **Problema Reportado**: Quando um shopper criava um artigo na app (ex.: "lata pepsi 350ml" pelo user Gonçalo), ao descarregar o cabaz semanal por outro shopper (ex.: user André), esse artigo criado surgia indevidamente na lista "Por Recolher" do segundo shopper.
+  - **Regra de Negócio Implementada**:
+    - Os artigos criados pertencem **estritamente à recolha do shopper que os criou naquele cartão de visita específico**.
+    - **Nunca** são propagados para outros shoppers como artigos por recolher.
+    - Para outros shoppers, a lista base do cabaz mantém-se limpa e inalterada.
+  - **Resolução no Backend (`CabazSemanalRepository.java` e `CabazSemanalController.java`)**:
+    - Nas queries de pesquisa de artigos (`searchUniqueArticles` e `getArticlesWithoutQuery`) e respetivas `countQuery`:
+      ```sql
+      AND (
+        (COALESCE(c.descricao_sub_categoria, '') NOT IN ('CRIADO_APP', 'Artigos Criados') AND COALESCE(c.descricao_area, '') != 'Outros')
+        OR r.id IS NOT NULL
+      )
+      ```
+      - Artigos oficiais do cabaz base: devolvidos normalmente a todos os shoppers.
+      - Artigos criados na app (`descricaoArea = 'Outros'` ou `descricaoSubCategoria IN ('Artigos Criados', 'CRIADO_APP')`): apenas devolvidos quando `r.id IS NOT NULL`, ou seja, unicamente para o shopper e visita de loja específica (`user_id = :userId AND loja_insignia_id = :lojaInsigniaId AND semana = :semana`) que recolheu o artigo. Para todos os outros utilizadores, são 100% omitidos da API.
+    - Nas contagens oficiais do cabaz (`countBySemana`, `countUniqueArticlesBySemanaAndNumeroCabaz`, `countUniqueArticlesBySemana`), os artigos criados foram excluídos da contagem de artigos base.
+    - No `bulkUpdate`, a criação de novo master atribui consistentemente `descricaoArea: "Outros"` e `descricaoSubCategoria: "Artigos Criados"`.
+    - No ambiente DEV (`159.173.143.87`), o código foi compilado com Maven (`mvn clean package -DskipTests`) e o contentor `spring_pingodoce` reconstruído e ativo na porta 8080.
+  - **Resolução no Frontend (`listOfProducts.tsx`)**:
+    - Na filtragem de apresentação (`filteredDisplayProducts`) e no cálculo de `pendCount`, adicionada salvaguarda explícita: artigos criados (`isCreatedArticle`, `descricaoArea: 'Outros'`, `Artigos Criados`, etc.) **nunca** figuram no separador `pending` ("Por Recolher").
+  - **Validação com Testes de API no Backend DEV (`159.173.143.87:8080`)**:
+    - Utilizador `admin` (Intermarché Ovar): 1819 artigos (oficial exato); artigos criados visíveis = **0**.
+    - Utilizador `shopping` (Intermarché Ovar): 1827 artigos (1819 oficiais + 8 criados); artigos criados visíveis = **8** (todos com `recolhido: True`).
+    - Utilizador `rosa` (Auchan Gondomar): 1820 artigos; artigos criados visíveis = **1** (com `recolhido: True`).
+    - Utilizador `rosa` (Intermarché Ovar): artigos criados visíveis = **0** (isolamento entre shoppers 100% validado).
+- **2. Validação Global**:
+  - `npx tsc --noEmit`: 0 erros de compilação TypeScript no frontend.
+  - `fc.exe /b`: 0 diferenças entre ficheiros gémeos `lib/` e `app/`.
+  - Features protegidas #1–#4 (bloqueio do leitor, JWT 30 dias, retry offline, alertas) 100% preservadas.
+
 ### 2026-11-18 (Roteamento Dinâmico de IPs por Branch Git, Tag [DEV] e Servidor de Desenvolvimento Replicado)
 - **1. Servidor de Desenvolvimento Isolado e Replicado (`159.173.143.87`)**:
   - Nova máquina Linux VPS Ubuntu configurada com Docker e Docker Compose.

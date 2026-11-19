@@ -467,11 +467,11 @@ public class CabazSemanalController {
                         : (hist != null && hist.getDescricaoCabaz() != null ? hist.getDescricaoCabaz() : ("230".equals(bNum) ? "CENTRAL TOTAL" : "CABAZ " + bNum));
                 newMaster.setNumeroCabaz(bNum);
                 newMaster.setDescricaoCabaz(bDesc);
-                newMaster.setDescricaoArea(item.getDescricaoArea() != null && !item.getDescricaoArea().trim().isEmpty() ? item.getDescricaoArea() : (hist != null && hist.getDescricaoArea() != null ? hist.getDescricaoArea() : "Outros"));
-                newMaster.setDescricaoCategoria(item.getDescricaoCategoria() != null && !item.getDescricaoCategoria().trim().isEmpty() ? item.getDescricaoCategoria() : (hist != null && hist.getDescricaoCategoria() != null ? hist.getDescricaoCategoria() : "OUTROS"));
-                newMaster.setDescricaoDivisao(item.getDescricaoDivisao() != null && !item.getDescricaoDivisao().trim().isEmpty() ? item.getDescricaoDivisao() : (hist != null && hist.getDescricaoDivisao() != null ? hist.getDescricaoDivisao() : "OUTROS"));
-                newMaster.setDescricaoFamilia(hist != null && hist.getDescricaoFamilia() != null ? hist.getDescricaoFamilia() : "");
-                newMaster.setDescricaoSubCategoria(hist != null && hist.getDescricaoSubCategoria() != null && !"CRIADO_APP".equalsIgnoreCase(hist.getDescricaoSubCategoria()) ? hist.getDescricaoSubCategoria() : "CRIADO_APP");
+                newMaster.setDescricaoArea("Outros");
+                newMaster.setDescricaoCategoria(item.getDescricaoCategoria() != null && !item.getDescricaoCategoria().trim().isEmpty() ? item.getDescricaoCategoria() : "Outros");
+                newMaster.setDescricaoDivisao(item.getDescricaoDivisao() != null && !item.getDescricaoDivisao().trim().isEmpty() ? item.getDescricaoDivisao() : "Outros");
+                newMaster.setDescricaoFamilia(item.getDescricaoFamilia() != null && !item.getDescricaoFamilia().trim().isEmpty() ? item.getDescricaoFamilia() : "Outros");
+                newMaster.setDescricaoSubCategoria("Artigos Criados");
                 
                 String resolvedTipoMarca = (hist != null && hist.getTipoMarca() != null && !hist.getTipoMarca().trim().isEmpty())
                         ? hist.getTipoMarca()
@@ -538,7 +538,7 @@ public class CabazSemanalController {
 
             if (master != null) {
                 // If this is a created article and the user edited its description, update master
-                if (("CRIADO_APP".equalsIgnoreCase(master.getDescricaoSubCategoria()) || "Outros".equalsIgnoreCase(master.getDescricaoArea()))
+                if (("CRIADO_APP".equalsIgnoreCase(master.getDescricaoSubCategoria()) || "Artigos Criados".equalsIgnoreCase(master.getDescricaoSubCategoria()) || "Outros".equalsIgnoreCase(master.getDescricaoArea()))
                         && item.getDescricaoArtigo() != null && !item.getDescricaoArtigo().trim().isEmpty()
                         && !item.getDescricaoArtigo().trim().equals(master.getDescricaoArtigo())) {
                     master.setDescricaoArtigo(item.getDescricaoArtigo().trim());

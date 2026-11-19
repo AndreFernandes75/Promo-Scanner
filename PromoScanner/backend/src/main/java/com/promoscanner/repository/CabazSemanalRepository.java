@@ -52,7 +52,8 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                    "  OR LOWER(c.descricao_familia) LIKE LOWER(CONCAT('%', :query, '%')) " +
                    "  OR LOWER(c.descricao_artigo) LIKE LOWER(CONCAT('%', :query, '%')) " +
                    "  OR LOWER(ac.descricao_artigo_concorrente) LIKE LOWER(CONCAT('%', :query, '%'))) " +
-                   "  AND (:recolhido IS NULL OR COALESCE(r.recolhido, false) = :recolhido)",
+                   "  AND (:recolhido IS NULL OR COALESCE(r.recolhido, false) = :recolhido) " +
+                   "  AND ((COALESCE(c.descricao_sub_categoria, '') NOT IN ('CRIADO_APP', 'Artigos Criados') AND COALESCE(c.descricao_area, '') != 'Outros') OR r.id IS NOT NULL)",
            countQuery = "SELECT COUNT(c.id) " +
                         "FROM cabaz_semanal c " +
                         "LEFT JOIN cabaz_recolha r ON c.id = r.cabaz_semanal_id " +
@@ -64,7 +65,8 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                         "WHERE c.semana = :semana " +
                         "  AND (:numeroCabaz IS NULL OR :numeroCabaz = '' OR :numeroCabaz = 'null' OR c.numero_cabaz = :numeroCabaz) " +
                         "  AND (:codigoArtigo IS NULL OR :codigoArtigo = '' OR c.codigo_artigo = :codigoArtigo) " +
-                        "  AND (:recolhido IS NULL OR COALESCE(r.recolhido, false) = :recolhido)",
+                        "  AND (:recolhido IS NULL OR COALESCE(r.recolhido, false) = :recolhido) " +
+                        "  AND ((COALESCE(c.descricao_sub_categoria, '') NOT IN ('CRIADO_APP', 'Artigos Criados') AND COALESCE(c.descricao_area, '') != 'Outros') OR r.id IS NOT NULL)",
            nativeQuery = true)
     Page<Object[]> searchUniqueArticles(
         @Param("semana") String semana,
@@ -108,7 +110,8 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                    "WHERE c.semana = :semana " +
                    "  AND (:numeroCabaz IS NULL OR :numeroCabaz = '' OR :numeroCabaz = 'null' OR c.numero_cabaz = :numeroCabaz) " +
                    "  AND (:codigoArtigo IS NULL OR :codigoArtigo = '' OR c.codigo_artigo = :codigoArtigo) " +
-                   "  AND (:recolhido IS NULL OR COALESCE(r.recolhido, false) = :recolhido)",
+                   "  AND (:recolhido IS NULL OR COALESCE(r.recolhido, false) = :recolhido) " +
+                   "  AND ((COALESCE(c.descricao_sub_categoria, '') NOT IN ('CRIADO_APP', 'Artigos Criados') AND COALESCE(c.descricao_area, '') != 'Outros') OR r.id IS NOT NULL)",
            countQuery = "SELECT COUNT(c.id) " +
                         "FROM cabaz_semanal c " +
                         "LEFT JOIN cabaz_recolha r ON c.id = r.cabaz_semanal_id " +
@@ -120,7 +123,8 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                         "WHERE c.semana = :semana " +
                         "  AND (:numeroCabaz IS NULL OR :numeroCabaz = '' OR :numeroCabaz = 'null' OR c.numero_cabaz = :numeroCabaz) " +
                         "  AND (:codigoArtigo IS NULL OR :codigoArtigo = '' OR c.codigo_artigo = :codigoArtigo) " +
-                        "  AND (:recolhido IS NULL OR COALESCE(r.recolhido, false) = :recolhido)",
+                        "  AND (:recolhido IS NULL OR COALESCE(r.recolhido, false) = :recolhido) " +
+                        "  AND ((COALESCE(c.descricao_sub_categoria, '') NOT IN ('CRIADO_APP', 'Artigos Criados') AND COALESCE(c.descricao_area, '') != 'Outros') OR r.id IS NOT NULL)",
            nativeQuery = true)
     Page<Object[]> getArticlesWithoutQuery(
         @Param("semana") String semana,
@@ -133,13 +137,13 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
         Pageable pageable
     );
 
-    @Query("SELECT COUNT(c) FROM CabazSemanal c WHERE c.semana = :semana AND c.numeroCabaz = :numeroCabaz")
+    @Query("SELECT COUNT(c) FROM CabazSemanal c WHERE c.semana = :semana AND c.numeroCabaz = :numeroCabaz AND (COALESCE(c.descricaoSubCategoria, '') NOT IN ('CRIADO_APP', 'Artigos Criados') AND COALESCE(c.descricaoArea, '') != 'Outros')")
     long countBySemana(@Param("semana") String semana, @Param("numeroCabaz") String numeroCabaz);
 
-    @Query("SELECT COUNT(c) FROM CabazSemanal c WHERE c.semana = :semana AND c.numeroCabaz = :numeroCabaz")
+    @Query("SELECT COUNT(c) FROM CabazSemanal c WHERE c.semana = :semana AND c.numeroCabaz = :numeroCabaz AND (COALESCE(c.descricaoSubCategoria, '') NOT IN ('CRIADO_APP', 'Artigos Criados') AND COALESCE(c.descricaoArea, '') != 'Outros')")
     long countUniqueArticlesBySemanaAndNumeroCabaz(@Param("semana") String semana, @Param("numeroCabaz") String numeroCabaz);
 
-    @Query("SELECT COUNT(c) FROM CabazSemanal c WHERE c.semana = :semana")
+    @Query("SELECT COUNT(c) FROM CabazSemanal c WHERE c.semana = :semana AND (COALESCE(c.descricaoSubCategoria, '') NOT IN ('CRIADO_APP', 'Artigos Criados') AND COALESCE(c.descricaoArea, '') != 'Outros')")
     long countUniqueArticlesBySemana(@Param("semana") String semana);
 
     @Query("SELECT DISTINCT c.numeroCabaz, c.descricaoCabaz FROM CabazSemanal c WHERE c.semana = :semana ORDER BY c.descricaoCabaz ASC")
