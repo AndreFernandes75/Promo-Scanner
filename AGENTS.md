@@ -258,6 +258,17 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
   - **Validação e Testes**:
     - `npx tsc --noEmit`: 0 erros de compilação.
     - Features protegidas 100% preservadas.
+- **14. Scanner Contínuo Não-Bloqueador para Artigos Não Encontrados (`scanProduct.tsx`, `formScan.tsx`)**:
+  - **Problema Reportado**: Quando um artigo não era encontrado ou não pertencia a nenhum cabaz, a app forçava o shopper a escolher num modal nativo se criava ou rejeitava a criação do artigo (`Não (Voltar)` vs `Sim (Criar)`). Isto bloqueava o fluxo contínuo de scan do PDA, obrigando a tocar fisicamente no ecrã para fechar o diálogo antes de poder ler o artigo seguinte.
+  - **Resolução Implementada**:
+    - **Remoção de Modais Bloqueadores (`Alert.alert`)**: Ao ler um artigo não encontrado (`NOT_RECOGNIZED`) ou de outro cabaz (`OTHER_BASKET`), a app nunca bloqueia o scanner nem exibe caixas de diálogo nativas que roubem o foco do leitor.
+    - **Leitor Laser 100% Ativo em Contínuo**: As variáveis de estado do scanner (`scanned`, `isProcessingScanRef`, `hardwareInput`) são imediatamente limpas em 0ms e o sensor laser (`inputRef`) mantém o foco imediato. Se o shopper apontar para o artigo seguinte na prateleira e premir o gatilho, o novo EAN é lido e identificado de imediato sem qualquer paragem.
+    - **Aviso Informativo Não-Intrusivo (`noticeBanner`)**: É exibido um cartão informativo translúcido no ecrã com alerta tátil (`Haptics.notificationAsync` tipo Warning), identificando o EAN não encontrado e indicando que pode disparar o leitor para o próximo. O cartão inclui um botão opcional `[+ Criar Artigo Novo]` para caso o shopper deseje catalogar o artigo.
+    - **Limpeza Automática ao Próximo Scan**: Assim que qualquer nova leitura é iniciada (ou após 6 segundos), o aviso é automaticamente descartado sem necessidade de toque.
+  - **Validação e Testes**:
+    - `npx tsc --noEmit`: 0 erros de compilação.
+    - 28 testes unitários aprovados com 100% de sucesso.
+    - Features protegidas 100% preservadas.
 
 ### 2026-11-15 (Migração Completa para a Semana W47 - 202647 e Atualização do Dicionário Offline)
 - **1. Carregamento Integral da Semana W47 (`202647`) a Partir dos Ficheiros Oficiais**:

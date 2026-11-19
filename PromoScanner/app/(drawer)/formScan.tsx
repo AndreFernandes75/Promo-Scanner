@@ -1811,6 +1811,10 @@ export default function FormScan() {
                 <Text style={{ color: 'white', fontWeight: 'bold' }}>Sim (Criar)</Text>
               </TouchableOpacity>
             </View>
+
+            <Text style={{ fontSize: 12, color: COLORS.gray, textAlign: 'center', marginTop: 15 }}>
+              Ou dispare o leitor laser para ler outro artigo.
+            </Text>
           </View>
         </View>
       )}

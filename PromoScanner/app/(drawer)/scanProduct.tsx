@@ -23,10 +23,16 @@ import {
 } from "@/lib/storage/selectionService";
 import { cleanAndValidateBarcode, ALLOWED_1D_BARCODE_TYPES, isQrOr2DCode } from "@/lib/barcodeValidation";
 import { findProductInBasket } from "@/lib/storage/offlineService";
+import * as Haptics from "expo-haptics";
 
 const { width } = Dimensions.get("window");
 const SCAN_BOX_WIDTH = width * 0.75;
 const SCAN_BOX_HEIGHT = 160;
+
+interface ScanNotice {
+  type: "not_found" | "other_basket";
+  barcode: string;
+}
 
 export default function ScanProduct() {
   const router = useRouter();
@@ -34,6 +40,8 @@ export default function ScanProduct() {
   const [scanned, setScanned] = useState(false);
   const [scanMode, setScanMode] = useState<"select" | "camera" | "hardware">("select");
   const [hardwareInput, setHardwareInput] = useState("");
+  const [scanNotice, setScanNotice] = useState<ScanNotice | null>(null);
+  const scanNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inputRef = useRef<TextInput>(null);
   const scanDebounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastInputTimeRef = useRef(0);
@@ -46,10 +54,15 @@ export default function ScanProduct() {
     useCallback(() => {
       setScanned(false);
       setHardwareInput("");
+      setScanNotice(null);
       isProcessingScanRef.current = false;
       if (scanDebounceTimerRef.current) {
         clearTimeout(scanDebounceTimerRef.current);
         scanDebounceTimerRef.current = null;
+      }
+      if (scanNoticeTimerRef.current) {
+        clearTimeout(scanNoticeTimerRef.current);
+        scanNoticeTimerRef.current = null;
       }
 
       const loadPreferredMode = async () => {
@@ -154,6 +167,7 @@ export default function ScanProduct() {
       const scanResult = await findProductInBasket(validBarcode, week, insignia, loja, basketId);
 
       if (scanResult.status === "FOUND" && scanResult.product) {
+        setScanNotice(null);
         router.replace({
           pathname: "/formScan",
           params: {
@@ -167,72 +181,70 @@ export default function ScanProduct() {
       } else if (scanResult.status === "OTHER_BASKET") {
         // Scanned article belongs to ANOTHER cabaz!
         setHardwareInput("");
-        const resetScanner = () => {
-          setScanned(false);
-          setHardwareInput("");
-          isProcessingScanRef.current = false;
-          if (scanMode === "hardware") {
-            setTimeout(() => {
-              inputRef.current?.focus();
-            }, 150);
-          }
-        };
+        isProcessingScanRef.current = false;
+        setScanned(false);
+        if (scanMode === "hardware") {
+          setTimeout(() => {
+            inputRef.current?.focus();
+          }, 50);
+        } else if (scanMethod === "camera") {
+          setTimeout(() => {
+            setScanned(false);
+            isProcessingScanRef.current = false;
+          }, 1200);
+        }
 
-        Alert.alert(
-          "Artigo Fora do Cabaz",
-          `O artigo scaneado (${validBarcode}) não pertence à lista deste cabaz.`,
-          [
-            {
-              text: "OK",
-              onPress: resetScanner,
-            },
-          ],
-          {
-            cancelable: true,
-            onDismiss: resetScanner,
-          }
-        );
+        try {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+        } catch (_) {}
+
+        setScanNotice({
+          type: "other_basket",
+          barcode: validBarcode,
+        });
+
+        if (scanNoticeTimerRef.current) {
+          clearTimeout(scanNoticeTimerRef.current);
+        }
+        scanNoticeTimerRef.current = setTimeout(() => {
+          setScanNotice(null);
+        }, 5000);
       } else {
-        // Scanned article was NOT recognized anywhere -> provide option to create new article!
+        // Scanned article was NOT recognized anywhere (not found in active basket or catalog)
+        // Never block with Alert.alert! Scanner stays 100% live and ready for next scan!
         setHardwareInput("");
-        const resetScanner = () => {
-          setScanned(false);
-          setHardwareInput("");
-          isProcessingScanRef.current = false;
-          if (scanMode === "hardware") {
-            setTimeout(() => {
-              inputRef.current?.focus();
-            }, 150);
-          }
-        };
+        isProcessingScanRef.current = false;
+        setScanned(false);
+        if (scanMode === "hardware") {
+          setTimeout(() => {
+            inputRef.current?.focus();
+          }, 50);
+        } else if (scanMethod === "camera") {
+          setTimeout(() => {
+            setScanned(false);
+            isProcessingScanRef.current = false;
+          }, 1200);
+        }
 
-        Alert.alert(
-          "Artigo Não Encontrado",
-          `O artigo com EAN ${validBarcode} não existe neste cabaz. Deseja criar o artigo?`,
-          [
-            {
-              text: "Não (Voltar)",
-              onPress: resetScanner,
-            },
-            {
-              text: "Sim (Criar)",
-              onPress: () => {
-                isProcessingScanRef.current = false;
-                router.push({
-                  pathname: "/(drawer)/newProduct",
-                  params: { ean: validBarcode, returnTo: params.returnTo || "" },
-                });
-              },
-            },
-          ],
-          {
-            cancelable: true,
-            onDismiss: resetScanner,
-          }
-        );
+        try {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+        } catch (_) {}
+
+        setScanNotice({
+          type: "not_found",
+          barcode: validBarcode,
+        });
+
+        if (scanNoticeTimerRef.current) {
+          clearTimeout(scanNoticeTimerRef.current);
+        }
+        scanNoticeTimerRef.current = setTimeout(() => {
+          setScanNotice(null);
+        }, 6000);
       }
     } catch (err) {
       console.warn("Error verifying basket article in scanner:", err);
+      setScanNotice(null);
       router.replace({
         pathname: "/formScan",
         params: { ean: validBarcode, fromScan: "true", scanMethod, returnTo: params.returnTo },
@@ -267,6 +279,7 @@ export default function ScanProduct() {
       return;
     }
 
+    setScanNotice(null);
     processScannedBarcode(validBarcode, "camera");
   };
 
@@ -291,6 +304,7 @@ export default function ScanProduct() {
       return;
     }
 
+    setScanNotice(null);
     processScannedBarcode(validBarcode, "hardware");
   };
 
@@ -388,6 +402,67 @@ export default function ScanProduct() {
             Pressione o gatilho lateral ou traseiro do seu PDA para digitalizar o código de barras.
           </Text>
 
+          {/* Aviso Flutuante / Inline de Não Encontrado ou Outro Cabaz (Não-Bloqueador) */}
+          {scanNotice && (
+            <View
+              style={[
+                styles.noticeBanner,
+                scanNotice.type === "not_found" ? styles.noticeNotFound : styles.noticeOtherBasket,
+              ]}
+            >
+              <View style={styles.noticeHeader}>
+                <Ionicons
+                  name={scanNotice.type === "not_found" ? "alert-circle" : "information-circle"}
+                  size={24}
+                  color={scanNotice.type === "not_found" ? "#B45309" : "#1D4ED8"}
+                />
+                <View style={{ flex: 1, marginLeft: 10 }}>
+                  <Text
+                    style={[
+                      styles.noticeTitle,
+                      { color: scanNotice.type === "not_found" ? "#92400E" : "#1E40AF" },
+                    ]}
+                  >
+                    {scanNotice.type === "not_found"
+                      ? "Artigo Não Encontrado"
+                      : "Artigo Fora do Cabaz"}
+                  </Text>
+                  <Text style={styles.noticeEanText}>EAN: {scanNotice.barcode}</Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => setScanNotice(null)}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
+                  <Ionicons name="close" size={20} color={COLORS.gray} />
+                </TouchableOpacity>
+              </View>
+
+              <Text style={styles.noticeInstructionText}>
+                {scanNotice.type === "not_found"
+                  ? "Não consta neste cabaz. Dispare o scanner para ler o próximo artigo."
+                  : "Pertence a outro cabaz. Dispare o scanner para ler o próximo artigo."}
+              </Text>
+
+              {scanNotice.type === "not_found" && (
+                <TouchableOpacity
+                  style={styles.noticeCreateButton}
+                  activeOpacity={0.8}
+                  onPress={() => {
+                    const eanToCreate = scanNotice.barcode;
+                    setScanNotice(null);
+                    router.push({
+                      pathname: "/(drawer)/newProduct",
+                      params: { ean: eanToCreate, returnTo: params.returnTo || "" },
+                    });
+                  }}
+                >
+                  <Ionicons name="add-circle-outline" size={18} color={COLORS.white} style={{ marginRight: 6 }} />
+                  <Text style={styles.noticeCreateButtonText}>Criar Artigo Novo</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+
           <View style={styles.inputContainer}>
             <Text style={styles.inputLabel}>CÓDIGO DIGITALIZADO</Text>
             <TextInput
@@ -413,6 +488,10 @@ export default function ScanProduct() {
                 if (!incomingText) {
                   setHardwareInput("");
                   return;
+                }
+
+                if (scanNotice) {
+                  setScanNotice(null);
                 }
 
                 // If hardware laser sends newline/return suffix, submit immediately
@@ -543,6 +622,62 @@ export default function ScanProduct() {
       >
         <Ionicons name="arrow-back" size={24} color={COLORS.white} />
       </TouchableOpacity>
+
+      {/* Aviso Flutuante de Não Encontrado ou Outro Cabaz (Não-Bloqueador) */}
+      {scanNotice && (
+        <View style={[styles.noticeBanner, styles.noticeBannerFloating]}>
+          <View style={styles.noticeHeader}>
+            <Ionicons
+              name={scanNotice.type === "not_found" ? "alert-circle" : "information-circle"}
+              size={24}
+              color={scanNotice.type === "not_found" ? "#B45309" : "#1D4ED8"}
+            />
+            <View style={{ flex: 1, marginLeft: 10 }}>
+              <Text
+                style={[
+                  styles.noticeTitle,
+                  { color: scanNotice.type === "not_found" ? "#92400E" : "#1E40AF" },
+                ]}
+              >
+                {scanNotice.type === "not_found"
+                  ? "Artigo Não Encontrado"
+                  : "Artigo Fora do Cabaz"}
+              </Text>
+              <Text style={styles.noticeEanText}>EAN: {scanNotice.barcode}</Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => setScanNotice(null)}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <Ionicons name="close" size={20} color={COLORS.gray} />
+            </TouchableOpacity>
+          </View>
+
+          <Text style={styles.noticeInstructionText}>
+            {scanNotice.type === "not_found"
+              ? "Não consta neste cabaz. Aponte a câmara para outro código."
+              : "Pertence a outro cabaz. Aponte a câmara para outro código."}
+          </Text>
+
+          {scanNotice.type === "not_found" && (
+            <TouchableOpacity
+              style={styles.noticeCreateButton}
+              activeOpacity={0.8}
+              onPress={() => {
+                const eanToCreate = scanNotice.barcode;
+                setScanNotice(null);
+                router.push({
+                  pathname: "/(drawer)/newProduct",
+                  params: { ean: eanToCreate, returnTo: params.returnTo || "" },
+                });
+              }}
+            >
+              <Ionicons name="add-circle-outline" size={18} color={COLORS.white} style={{ marginRight: 6 }} />
+              <Text style={styles.noticeCreateButtonText}>Criar Artigo Novo</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
 
       {/* Instrução Flutuante */}
       <View style={styles.instructionContainer}>
@@ -842,5 +977,68 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "600",
     textAlign: "center",
+  },
+  noticeBanner: {
+    width: "100%",
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 16,
+    borderWidth: 1.5,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  noticeNotFound: {
+    backgroundColor: "#FEF3C7",
+    borderColor: "#F59E0B",
+  },
+  noticeOtherBasket: {
+    backgroundColor: "#EFF6FF",
+    borderColor: "#3B82F6",
+  },
+  noticeHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  noticeTitle: {
+    fontSize: 15,
+    fontWeight: "bold",
+  },
+  noticeEanText: {
+    fontSize: 13,
+    color: "#4B5563",
+    fontWeight: "600",
+    marginTop: 1,
+  },
+  noticeInstructionText: {
+    fontSize: 12,
+    color: "#6B7280",
+    marginTop: 6,
+    fontWeight: "500",
+  },
+  noticeCreateButton: {
+    marginTop: 10,
+    backgroundColor: "#D97706",
+    borderRadius: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+  },
+  noticeCreateButtonText: {
+    color: COLORS.white,
+    fontSize: 13,
+    fontWeight: "bold",
+  },
+  noticeBannerFloating: {
+    position: "absolute",
+    bottom: 110,
+    left: 20,
+    right: 20,
+    width: "auto",
+    zIndex: 999,
   },
 });
