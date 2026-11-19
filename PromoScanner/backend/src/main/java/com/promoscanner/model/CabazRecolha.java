@@ -134,4 +134,10 @@ public class CabazRecolha {
 
     public BigDecimal getPrecoPromoConvertido() { return precoPromoConvertido; }
     public void setPrecoPromoConvertido(BigDecimal precoPromoConvertido) { this.precoPromoConvertido = precoPromoConvertido; }
+
+    @Column(name = "pack")
+    private String pack;
+
+    public String getPack() { return pack; }
+    public void setPack(String pack) { this.pack = pack; }
 }

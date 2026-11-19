@@ -221,12 +221,99 @@ export const syncPendingCollections = async () => {
   }
 };
 
+/**
+ * Deduplicate articles by unique identity (EAN, article code, or ID),
+ * merging duplicates and keeping the most complete / recently collected data.
+ * @param {Array<any>} items
+ * @returns {Array<any>}
+ */
+export const deduplicateArticles = (items) => {
+  if (!items || !Array.isArray(items)) return [];
+
+  const uniqueArticles = [];
+  const keyToIndex = new Map();
+
+  for (const item of items) {
+    if (!item) continue;
+    const cleanEan = item.ean ? String(item.ean).trim().replace(/^0+/, "") : "";
+    const cleanCod = item.codigoArtigo ? String(item.codigoArtigo).trim().replace(/^0+/, "") : "";
+    const rawId = item.id !== undefined && item.id !== null ? String(item.id).trim() : "";
+
+    if (!cleanEan && !cleanCod && !rawId) continue;
+
+    // Check if any key already maps to an index in uniqueArticles
+    let targetIndex = -1;
+    if (cleanEan && keyToIndex.has(`ean_${cleanEan}`)) {
+      targetIndex = keyToIndex.get(`ean_${cleanEan}`);
+    } else if (cleanCod && keyToIndex.has(`cod_${cleanCod}`)) {
+      targetIndex = keyToIndex.get(`cod_${cleanCod}`);
+    } else if (rawId && keyToIndex.has(`id_${rawId}`)) {
+      targetIndex = keyToIndex.get(`id_${rawId}`);
+    }
+
+    if (targetIndex !== -1) {
+      // Merge into existing article at targetIndex
+      const existing = uniqueArticles[targetIndex];
+
+      const isIncomingPreferred =
+        (!existing.recolhido && item.recolhido) ||
+        (typeof existing.id === "number" && existing.id < 0 && typeof item.id === "number" && item.id > 0) ||
+        (item.dataRecolha && (!existing.dataRecolha || new Date(item.dataRecolha) > new Date(existing.dataRecolha)));
+
+      const merged = isIncomingPreferred
+        ? { ...existing, ...item }
+        : { ...item, ...existing };
+
+      uniqueArticles[targetIndex] = merged;
+
+      // Update index pointers for identifiers of both items
+      const existingCleanEan = existing.ean ? String(existing.ean).trim().replace(/^0+/, "") : "";
+      const existingCleanCod = existing.codigoArtigo ? String(existing.codigoArtigo).trim().replace(/^0+/, "") : "";
+      const existingRawId = existing.id !== undefined && existing.id !== null ? String(existing.id).trim() : "";
+
+      if (cleanEan) keyToIndex.set(`ean_${cleanEan}`, targetIndex);
+      if (cleanCod) keyToIndex.set(`cod_${cleanCod}`, targetIndex);
+      if (rawId) keyToIndex.set(`id_${rawId}`, targetIndex);
+      if (existingCleanEan) keyToIndex.set(`ean_${existingCleanEan}`, targetIndex);
+      if (existingCleanCod) keyToIndex.set(`cod_${existingCleanCod}`, targetIndex);
+      if (existingRawId) keyToIndex.set(`id_${existingRawId}`, targetIndex);
+    } else {
+      // New unique article
+      const newIndex = uniqueArticles.length;
+      uniqueArticles.push({ ...item });
+
+      if (cleanEan) keyToIndex.set(`ean_${cleanEan}`, newIndex);
+      if (cleanCod) keyToIndex.set(`cod_${cleanCod}`, newIndex);
+      if (rawId) keyToIndex.set(`id_${rawId}`, newIndex);
+    }
+  }
+
+  return uniqueArticles;
+};
+
 // Cache downloaded products for a store/week
 export const mergePendingWithProducts = async (products, semana, insignia, loja, basketId) => {
   if (!products || !Array.isArray(products)) return products || [];
   try {
     const pending = await getPendingCollections();
     const seenIdentities = new Set();
+
+    // Register all base products in seenIdentities so pending items don't duplicate them
+    for (const p of products) {
+      if (!p) continue;
+      const pId = p.id !== undefined && p.id !== null ? String(p.id).trim() : "";
+      const pCod = p.codigoArtigo ? String(p.codigoArtigo).trim() : "";
+      const pEan = p.ean ? String(p.ean).trim() : "";
+      const ident = getProductIdentity(p);
+      if (ident) seenIdentities.add(ident);
+      if (pCod) seenIdentities.add(pCod);
+      if (pEan) seenIdentities.add(pEan);
+      if (pId) seenIdentities.add(pId);
+      const cleanCod = pCod.replace(/^0+/, "");
+      if (cleanCod) seenIdentities.add(cleanCod);
+      const cleanEan = pEan.replace(/^0+/, "");
+      if (cleanEan) seenIdentities.add(cleanEan);
+    }
 
     // Index pending items for this store
     const storePending = [];
@@ -243,6 +330,12 @@ export const mergePendingWithProducts = async (products, semana, insignia, loja,
           const cleanCod = codStr.replace(/^0+/, "");
           if (cleanCod) pendingMap.set(cleanCod, item);
         }
+        if (item.ean) {
+          const eanStr = String(item.ean).trim();
+          pendingMap.set(eanStr, item);
+          const cleanEan = eanStr.replace(/^0+/, "");
+          if (cleanEan) pendingMap.set(cleanEan, item);
+        }
         if (item.id !== undefined && item.id !== null) {
           pendingMap.set(String(item.id).trim(), item);
         }
@@ -253,6 +346,8 @@ export const mergePendingWithProducts = async (products, semana, insignia, loja,
       const pId = p.id !== undefined && p.id !== null ? String(p.id).trim() : "";
       const pCod = p.codigoArtigo ? String(p.codigoArtigo).trim() : "";
       const cleanCod = pCod.replace(/^0+/, "");
+      const pEan = p.ean ? String(p.ean).trim() : "";
+      const cleanEan = pEan.replace(/^0+/, "");
       const ident = getProductIdentity(p);
 
       // 1. Exact composite key
@@ -261,18 +356,23 @@ export const mergePendingWithProducts = async (products, semana, insignia, loja,
         .join("|");
       let pendingItem = pending[compositeKey];
 
-      // 2. Identity / Code map lookup
+      // 2. Identity / Code / EAN map lookup
       if (!pendingItem) {
         pendingItem =
           (ident ? pendingMap.get(ident) : null) ||
           (pCod ? pendingMap.get(pCod) : null) ||
           (cleanCod ? pendingMap.get(cleanCod) : null) ||
+          (pEan ? pendingMap.get(pEan) : null) ||
+          (cleanEan ? pendingMap.get(cleanEan) : null) ||
           (pId ? pendingMap.get(pId) : null);
       }
 
       if (pendingItem) {
         if (ident) seenIdentities.add(ident);
         if (pCod) seenIdentities.add(pCod);
+        if (cleanCod) seenIdentities.add(cleanCod);
+        if (pEan) seenIdentities.add(pEan);
+        if (cleanEan) seenIdentities.add(cleanEan);
         if (pId) seenIdentities.add(pId);
         return {
           ...p,
@@ -287,15 +387,24 @@ export const mergePendingWithProducts = async (products, semana, insignia, loja,
     for (const pendingItem of storePending) {
       const pId = pendingItem.id !== undefined && pendingItem.id !== null ? String(pendingItem.id).trim() : "";
       const pCod = pendingItem.codigoArtigo ? String(pendingItem.codigoArtigo).trim() : "";
+      const cleanCod = pCod.replace(/^0+/, "");
+      const pEan = pendingItem.ean ? String(pendingItem.ean).trim() : "";
+      const cleanEan = pEan.replace(/^0+/, "");
       const ident = getProductIdentity(pendingItem);
 
       if (
         (!ident || !seenIdentities.has(ident)) &&
         (!pCod || !seenIdentities.has(pCod)) &&
+        (!cleanCod || !seenIdentities.has(cleanCod)) &&
+        (!pEan || !seenIdentities.has(pEan)) &&
+        (!cleanEan || !seenIdentities.has(cleanEan)) &&
         (!pId || !seenIdentities.has(pId))
       ) {
         if (ident) seenIdentities.add(ident);
         if (pCod) seenIdentities.add(pCod);
+        if (cleanCod) seenIdentities.add(cleanCod);
+        if (pEan) seenIdentities.add(pEan);
+        if (cleanEan) seenIdentities.add(cleanEan);
         if (pId) seenIdentities.add(pId);
         merged.unshift({
           ...pendingItem,
@@ -304,10 +413,10 @@ export const mergePendingWithProducts = async (products, semana, insignia, loja,
       }
     }
 
-    return merged;
+    return deduplicateArticles(merged);
   } catch (e) {
     console.error("Error merging pending with products:", e);
-    return products;
+    return deduplicateArticles(products);
   }
 };
 

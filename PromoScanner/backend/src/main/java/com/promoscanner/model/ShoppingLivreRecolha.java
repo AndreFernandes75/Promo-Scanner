@@ -197,4 +197,15 @@ public class ShoppingLivreRecolha {
     public void setFinalizado(Boolean finalizado) {
         this.finalizado = finalizado;
     }
+
+    @Column(name = "pack")
+    private String pack;
+
+    public String getPack() {
+        return pack;
+    }
+
+    public void setPack(String pack) {
+        this.pack = pack;
+    }
 }

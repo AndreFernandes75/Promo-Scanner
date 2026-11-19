@@ -51,6 +51,7 @@ import {
   saveOfflineDictionary,
   syncStorePendingCollections,
   deleteStoreProgressAndCache,
+  deduplicateArticles,
 } from "@/lib/storage/offlineService";
 
 const norm = (s: any) => String(s ?? "").trim();
@@ -245,11 +246,12 @@ export default function ListOfProducts() {
                   articles = basketArticles;
                 }
               }
+              articles = deduplicateArticles(articles);
 
               // 3. Filter by category/hierarchy if one is selected
               if (catFilter && (catFilter.area || catFilter.divisao || catFilter.familia || catFilter.categoria)) {
                 articles = articles.filter((item: any) => {
-                  if (catFilter.area && norm(item.descricaoArea) !== norm(catFilter.area)) return false;
+                  if (catFilter.area && norm(item.descricaoArea).toUpperCase() !== norm(catFilter.area).toUpperCase()) return false;
                   if (catFilter.divisao && norm(item.descricaoDivisao) !== norm(catFilter.divisao)) return false;
                   if (catFilter.familia && norm(item.descricaoFamilia) !== norm(catFilter.familia)) return false;
                   if (catFilter.categoria && norm(item.descricaoCategoria) !== norm(catFilter.categoria)) return false;
@@ -303,6 +305,18 @@ export default function ListOfProducts() {
       // In Shopping Livre, tapping a product in the session list can view/edit it
       router.replace(`/newProduct?id=${product.id}&ean=${product.ean}`);
     } else {
+      const isCreated = Boolean(
+        product.isCreatedArticle ||
+        norm(product.descricaoArea).toUpperCase() === "OUTROS" ||
+        (product.id !== undefined && Number(product.id) < 0) ||
+        product.descricaoSubCategoria === "Artigos Criados"
+      );
+      if (isCreated) {
+        router.replace(
+          `/newProduct?id=${product.id}&ean=${product.ean || product.codigoArtigo}&returnTo=listOfProducts`,
+        );
+        return;
+      }
       const displayName = getDisplayName(product);
       router.replace(
         `/formScan?id=${product.id}&name=${encodeURIComponent(displayName)}&returnTo=listOfProducts`,
@@ -437,10 +451,11 @@ export default function ListOfProducts() {
           if (basketId && basketId !== "230") {
             articles = articles.filter((item: any) => !item.numeroCabaz || String(item.numeroCabaz).trim() === String(basketId).trim());
           }
+          articles = deduplicateArticles(articles);
 
           if (catFilter && (catFilter.area || catFilter.divisao || catFilter.familia || catFilter.categoria)) {
             articles = articles.filter((item: any) => {
-              if (catFilter.area && norm(item.descricaoArea) !== norm(catFilter.area)) return false;
+              if (catFilter.area && norm(item.descricaoArea).toUpperCase() !== norm(catFilter.area).toUpperCase()) return false;
               if (catFilter.divisao && norm(item.descricaoDivisao) !== norm(catFilter.divisao)) return false;
               if (catFilter.familia && norm(item.descricaoFamilia) !== norm(catFilter.familia)) return false;
               if (catFilter.categoria && norm(item.descricaoCategoria) !== norm(catFilter.categoria)) return false;
@@ -449,10 +464,10 @@ export default function ListOfProducts() {
           } else if (category) {
             articles = articles.filter(
               (item: any) =>
-                norm(item.descricaoArea) === norm(category) ||
-                norm(item.descricaoDivisao) === norm(category) ||
-                norm(item.descricaoFamilia) === norm(category) ||
-                norm(item.descricaoCategoria) === norm(category),
+                norm(item.descricaoArea).toUpperCase() === norm(category).toUpperCase() ||
+                norm(item.descricaoDivisao).toUpperCase() === norm(category).toUpperCase() ||
+                norm(item.descricaoFamilia).toUpperCase() === norm(category).toUpperCase() ||
+                norm(item.descricaoCategoria).toUpperCase() === norm(category).toUpperCase(),
             );
           }
           articles = [...articles].sort((a: any, b: any) => {

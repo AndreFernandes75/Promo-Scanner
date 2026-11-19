@@ -153,6 +153,17 @@ export default function CategoriesPage() {
   const handleSelect = async (item: string) => {
     const trimmedItem = norm(item);
     if (!selectedArea) {
+      if (trimmedItem.toUpperCase() === "OUTROS") {
+        // Direct jump to listOfProducts for Outros area (created articles)
+        await saveSelectedCategoryFilter({
+          area: "Outros",
+          divisao: null,
+          familia: null,
+          categoria: null,
+        });
+        router.replace("/(drawer)/listOfProducts");
+        return;
+      }
       // Level 1: Selecionou Área -> Avança para Divisões
       setSelectedArea(trimmedItem);
     } else if (!selectedDivisao) {
@@ -232,9 +243,10 @@ export default function CategoriesPage() {
 
       // Global level 1 (Areas)
       if (a) {
-        if (!areaStats[a]) areaStats[a] = { total: 0, collected: 0 };
-        areaStats[a].total++;
-        if (isCollected) areaStats[a].collected++;
+        const areaKey = a.toUpperCase() === "OUTROS" ? "Outros" : a;
+        if (!areaStats[areaKey]) areaStats[areaKey] = { total: 0, collected: 0 };
+        areaStats[areaKey].total++;
+        if (isCollected) areaStats[areaKey].collected++;
       }
 
       // If an area is selected, tally divisoes within this area
@@ -273,6 +285,10 @@ export default function CategoriesPage() {
           }
         }
       }
+    }
+
+    if (!areaStats["Outros"]) {
+      areaStats["Outros"] = { total: 0, collected: 0 };
     }
 
     return {
@@ -376,7 +392,10 @@ export default function CategoriesPage() {
         let listData: string[] = [];
 
         if (!selectedArea) {
-          listData = Object.keys(levelCounts.areaStats).sort();
+          const normalAreas = Object.keys(levelCounts.areaStats)
+            .filter((a) => a.trim().toUpperCase() !== "OUTROS")
+            .sort((a, b) => a.localeCompare(b, "pt", { sensitivity: "base" }));
+          listData = [...normalAreas, "Outros"];
         } else if (!selectedDivisao) {
           listData = ["__MOSTRAR_TODOS__", ...Object.keys(levelCounts.divisaoStats).sort()];
         } else if (!selectedFamilia) {

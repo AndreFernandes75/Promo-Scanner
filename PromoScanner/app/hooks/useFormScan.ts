@@ -26,6 +26,7 @@ export function useFormScan() {
   const [tipoMarca, setTipoMarca] = useState("");
   const [conteudoLiquido, setConteudoLiquido] = useState("");
   const [umv, setUmv] = useState("");
+  const [pack, setPack] = useState("UN");
   const [observacoes, setObservacoes] = useState("");
   const [pesoVariavel, setPesoVariavel] = useState(false);
 
@@ -229,21 +230,43 @@ export function useFormScan() {
   };
 
   const scrollToPromocao = () => {
+    const primaryY = Platform.OS === "ios" ? 340 : 440;
+    const settleY = Platform.OS === "ios" ? 370 : 370;
+
     requestAnimationFrame(() => {
       scrollRef.current?.scrollTo({
-        y: Math.max(0, 260),
+        y: Math.max(0, primaryY),
         animated: true,
       });
     });
+
+    // Extra correction pass after transition from shelf -> promo on Enter.
+    setTimeout(() => {
+      scrollRef.current?.scrollTo({
+        y: Math.max(0, settleY),
+        animated: true,
+      });
+    }, Platform.OS === "ios" ? 170 : 140);
   };
 
   const scrollToPrecoPrateleira = () => {
+    const primaryY = Platform.OS === "ios" ? 260 : 270;
+    const settleY = Platform.OS === "ios" ? 290 : 290;
+
     requestAnimationFrame(() => {
       scrollRef.current?.scrollTo({
-        y: Math.max(0, 160),
+        y: Math.max(0, primaryY),
         animated: true,
       });
     });
+
+    // A second pass helps after the bottom modal keyboard finishes opening.
+    setTimeout(() => {
+      scrollRef.current?.scrollTo({
+        y: Math.max(0, settleY),
+        animated: true,
+      });
+    }, Platform.OS === "ios" ? 170 : 140);
   };
 
   const scrollToConteudoLiquido = () => {
@@ -282,6 +305,9 @@ export function useFormScan() {
 
     umv,
     setUmv,
+
+    pack,
+    setPack,
 
     observacoes,
     setObservacoes,

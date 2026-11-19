@@ -215,6 +215,11 @@ public class CabazSemanalController {
         if (row.length > 39) {
             dto.setPesoVariavelPermitido(row[39] != null ? (Boolean) row[39] : false);
         }
+        if (row.length > 40) {
+            dto.setPack(row[40] != null ? (String) row[40] : "UN");
+        } else {
+            dto.setPack("UN");
+        }
         return dto;
     }
 
@@ -327,6 +332,12 @@ public class CabazSemanalController {
                 recolha.setUmv(master.getUmv());
             }
 
+            if (item.getPack() != null && !item.getPack().trim().isEmpty()) {
+                recolha.setPack(item.getPack());
+            } else if (recolha.getPack() == null) {
+                recolha.setPack("UN");
+            }
+
             if (item.getObservacoes() != null) recolha.setObservacoes(item.getObservacoes());
             recolha.setRecolhido(true);
 
@@ -366,6 +377,9 @@ public class CabazSemanalController {
                 if (item.getPrecoRegular() != null) recolha.setPrecoRegular(item.getPrecoRegular());
                 if (item.getPrecoPromocao() != null) recolha.setPrecoPromocao(item.getPrecoPromocao());
                 if (item.getTemPromocao() != null) recolha.setTemPromocao(item.getTemPromocao());
+                if (item.getPack() != null && !item.getPack().trim().isEmpty()) {
+                    recolha.setPack(item.getPack());
+                }
                 String retryInsignia = item.getInsignia() != null && !item.getInsignia().trim().isEmpty() ? item.getInsignia().trim() : null;
                 recolha.setPrecoConvertido(calculateConvertedPrice(recolha.getPrecoRegular(), master, item, recolha, retryInsignia));
                 if (Boolean.TRUE.equals(recolha.getTemPromocao()) && recolha.getPrecoPromocao() != null) {
@@ -446,13 +460,14 @@ public class CabazSemanalController {
                 CabazSemanal newMaster = new CabazSemanal();
                 newMaster.setSemana(item.getSemana());
                 newMaster.setCodigoArtigo(articleCode);
+                newMaster.setDescricaoArtigo(articleDesc);
                 String bNum = (item.getNumeroCabaz() != null && !item.getNumeroCabaz().isEmpty()) ? item.getNumeroCabaz() : (hist != null && hist.getNumeroCabaz() != null ? hist.getNumeroCabaz() : "230");
                 String bDesc = (item.getDescricaoCabaz() != null && !item.getDescricaoCabaz().isEmpty() && !"CABAZ SEMANAL".equalsIgnoreCase(item.getDescricaoCabaz()))
                         ? item.getDescricaoCabaz()
                         : (hist != null && hist.getDescricaoCabaz() != null ? hist.getDescricaoCabaz() : ("230".equals(bNum) ? "CENTRAL TOTAL" : "CABAZ " + bNum));
                 newMaster.setNumeroCabaz(bNum);
                 newMaster.setDescricaoCabaz(bDesc);
-                newMaster.setDescricaoArea(item.getDescricaoArea() != null && !item.getDescricaoArea().trim().isEmpty() ? item.getDescricaoArea() : (hist != null && hist.getDescricaoArea() != null ? hist.getDescricaoArea() : "PERECIVEIS ESPECIALIZADOS"));
+                newMaster.setDescricaoArea(item.getDescricaoArea() != null && !item.getDescricaoArea().trim().isEmpty() ? item.getDescricaoArea() : (hist != null && hist.getDescricaoArea() != null ? hist.getDescricaoArea() : "Outros"));
                 newMaster.setDescricaoCategoria(item.getDescricaoCategoria() != null && !item.getDescricaoCategoria().trim().isEmpty() ? item.getDescricaoCategoria() : (hist != null && hist.getDescricaoCategoria() != null ? hist.getDescricaoCategoria() : "OUTROS"));
                 newMaster.setDescricaoDivisao(item.getDescricaoDivisao() != null && !item.getDescricaoDivisao().trim().isEmpty() ? item.getDescricaoDivisao() : (hist != null && hist.getDescricaoDivisao() != null ? hist.getDescricaoDivisao() : "OUTROS"));
                 newMaster.setDescricaoFamilia(hist != null && hist.getDescricaoFamilia() != null ? hist.getDescricaoFamilia() : "");
@@ -508,6 +523,7 @@ public class CabazSemanalController {
                     audit.setTipoMarca(resolvedTipoMarca);
                     audit.setConteudoLiquido(item.getConteudoLiquido());
                     audit.setUmv(item.getUmv());
+                    audit.setPack(item.getPack() != null && !item.getPack().trim().isEmpty() ? item.getPack() : "UN");
                     audit.setPrecoRegular(item.getPrecoRegular());
                     audit.setPrecoPromocao(item.getPrecoPromocao());
                     audit.setTemPromocao(item.getTemPromocao());
@@ -521,6 +537,14 @@ public class CabazSemanalController {
             }
 
             if (master != null) {
+                // If this is a created article and the user edited its description, update master
+                if (("CRIADO_APP".equalsIgnoreCase(master.getDescricaoSubCategoria()) || "Outros".equalsIgnoreCase(master.getDescricaoArea()))
+                        && item.getDescricaoArtigo() != null && !item.getDescricaoArtigo().trim().isEmpty()
+                        && !item.getDescricaoArtigo().trim().equals(master.getDescricaoArtigo())) {
+                    master.setDescricaoArtigo(item.getDescricaoArtigo().trim());
+                    master = repository.save(master);
+                }
+
                 String lInsignia = item.getInsignia() != null ? item.getInsignia().trim() : "Pingo Doce";
                 String lLoja = item.getLoja() != null ? item.getLoja().trim() : "Geral";
                 String lojaKey = lInsignia.toLowerCase() + "|" + lLoja.toLowerCase();

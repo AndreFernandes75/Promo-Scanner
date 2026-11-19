@@ -119,4 +119,10 @@ public class ArtigoCriadoApp {
 
     public LocalDateTime getDataCriacao() { return dataCriacao; }
     public void setDataCriacao(LocalDateTime dataCriacao) { this.dataCriacao = dataCriacao; }
+
+    @Column(name = "pack")
+    private String pack;
+
+    public String getPack() { return pack; }
+    public void setPack(String pack) { this.pack = pack; }
 }

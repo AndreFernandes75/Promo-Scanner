@@ -40,9 +40,11 @@ import {
   savePendingCollections,
   removePendingCollection,
   getOfflineArtigoByEan,
+  deduplicateArticles,
 } from "@/lib/storage/offlineService";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { recordArticleCollectionGps } from "@/lib/services/gpsService";
+import { ALLOWED_PACKS, detectPackFromDescription } from "@/lib/packUtils";
 
 export default function NewProduct() {
   const navigation = useNavigation();
@@ -71,6 +73,7 @@ export default function NewProduct() {
   const [isAutoLookupLoading, setIsAutoLookupLoading] = useState(false);
   const [tipoMarcaDropdownOpen, setTipoMarcaDropdownOpen] = useState(false);
   const [umvDropdownOpen, setUmvDropdownOpen] = useState(false);
+  const [packDropdownOpen, setPackDropdownOpen] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
 
   const normalizeScannedCode = (value?: string) => {
@@ -109,6 +112,7 @@ export default function NewProduct() {
           form.setTipoMarca(brandType);
           form.setConteudoLiquido(offlineEntry.conteudo || "");
           form.setUmv("UN");
+          form.setPack(offlineEntry.pack || detectPackFromDescription(offlineEntry.nome || ""));
           setIsFoundInDb(true);
           setIsAutoLookupLoading(false);
           return;
@@ -124,6 +128,7 @@ export default function NewProduct() {
             existing.conteudoLiquido || existing.quantidadeLiquida || "",
           );
           form.setUmv(existing.umv || "");
+          form.setPack(existing.pack || detectPackFromDescription(existing.descricaoArtigo || ""));
           setIsFoundInDb(true);
         } else {
           setIsFoundInDb(false);
@@ -149,34 +154,67 @@ export default function NewProduct() {
       form.setTipoMarca("");
       form.setConteudoLiquido("");
       form.setUmv("");
+      form.setPack("UN");
       setIsChecked(false);
 
       if (id) {
-        // Load details for editing
+        // Load details for editing (check Shopping Livre, Cached Products, and Pending Collections)
         try {
+          let found: any = null;
           const localList = await getShoppingLivreLocally();
-          const found = localList.find((p: any) => Number(p.id) === Number(id));
+          found = localList.find((p: any) => String(p.id) === String(id));
+
+          if (!found) {
+            const [w, ins, l, bId] = await Promise.all([
+              getSelectedWeek(),
+              getSelectedInsignia(),
+              getSelectedLoja(),
+              getSelectedBasketId(),
+            ]);
+            if (w && ins && l) {
+              const cached = await getCachedProducts(w, ins, l, bId);
+              if (cached && Array.isArray(cached)) {
+                found = cached.find((p: any) =>
+                  String(p.id) === String(id) ||
+                  (ean && (String(p.ean) === String(ean) || String(p.codigoArtigo) === String(ean)))
+                );
+              }
+            }
+          }
+
+          if (!found) {
+            const pending = await getPendingCollections();
+            for (const item of Object.values(pending || {})) {
+              if (
+                item &&
+                (String((item as any).id) === String(id) ||
+                  (ean && (String((item as any).ean) === String(ean) || String((item as any).codigoArtigo) === String(ean))))
+              ) {
+                found = item;
+                break;
+              }
+            }
+          }
+
           if (found) {
-            form.setcodigoEan(found.ean || "");
+            form.setcodigoEan(found.ean || found.codigoArtigo || "");
             form.setNomeProduto(found.descricaoArtigo || "");
             form.setPrecoPrateleira(
-              found.precoRegular ? String(found.precoRegular) : "",
+              found.precoRegular != null ? String(found.precoRegular).replace(".", ",") : "",
             );
             form.setPrecoPromocao(
-              found.precoPromocao ? String(found.precoPromocao) : "",
+              found.precoPromocao != null ? String(found.precoPromocao).replace(".", ",") : "",
             );
-            setIsChecked(found.temPromocao || false);
+            setIsChecked(Boolean(found.temPromocao));
             form.setTipoMarca(found.tipoMarca || "");
-            form.setConteudoLiquido(found.conteudoLiquido || "");
+            form.setConteudoLiquido(found.conteudoLiquido || found.quantidadeLiquida || "");
             form.setUmv(found.umv || "");
+            form.setPack(found.pack || detectPackFromDescription(found.descricaoArtigo || ""));
             form.setObservacoes(found.observacoes || "");
             setIsFoundInDb(true);
           }
         } catch (e) {
-          console.error(
-            "Error loading Shopping Livre product details for editing:",
-            e,
-          );
+          console.error("Error loading product details for editing:", e);
         }
       } else {
         // Reset form to blank
@@ -390,14 +428,16 @@ export default function NewProduct() {
         conteudoLiquido: form.conteudoLiquido,
         quantidadeLiquida: form.conteudoLiquido,
         umv: form.umv,
+        pack: form.pack || "UN",
         observacoes: form.observacoes?.trim() || null,
         recolhido: true,
         dataRecolha: new Date().toISOString(),
-        descricaoArea: catFilter?.area || "PERECIVEIS ESPECIALIZADOS",
-        descricaoDivisao: catFilter?.divisao || "OUTROS",
-        descricaoFamilia: catFilter?.familia || "OUTROS",
-        descricaoCategoria: catFilter?.categoria || category || "OUTROS",
-        descricaoSubCategoria: "ADICIONADO MANUALMENTE",
+        descricaoArea: "Outros",
+        descricaoDivisao: "Outros",
+        descricaoFamilia: "Outros",
+        descricaoCategoria: "Outros",
+        descricaoSubCategoria: "Artigos Criados",
+        isCreatedArticle: true,
         numeroCabaz: basketId || "230",
         descricaoCabaz: (basketName && basketName !== "CABAZ SEMANAL") ? basketName : "CENTRAL TOTAL",
       };
@@ -455,20 +495,36 @@ export default function NewProduct() {
             await updateWeeklyStatsCacheForNew(week);
           }
 
-          // Add to local cache list so it displays in the offline product list immediately
+          // Update in local cache list and deduplicate (preventing duplicate articles)
           const cached = (await getCachedProducts(week, insignia, loja, basketId)) || [];
-          cached.push(newProductWithId);
-          await cacheProducts(week, insignia, loja, cached, basketId);
+          const cleanTargetEan = String(newProductWithId.ean || newProductWithId.codigoArtigo || "").trim().replace(/^0+/, "");
+          const existingIdx = cached.findIndex((item: any) => {
+            if (id && String(item.id) === String(id)) return true;
+            if (item.id === newProductWithId.id) return true;
+            const itemEan = String(item.ean || item.codigoArtigo || "").trim().replace(/^0+/, "");
+            return cleanTargetEan && itemEan === cleanTargetEan;
+          });
+
+          let updatedCached: any[];
+          if (existingIdx >= 0) {
+            updatedCached = [...cached];
+            updatedCached[existingIdx] = { ...updatedCached[existingIdx], ...newProductWithId };
+          } else {
+            updatedCached = [...cached, newProductWithId];
+          }
+          updatedCached = deduplicateArticles(updatedCached);
+          await cacheProducts(week, insignia, loja, updatedCached, basketId);
         }
 
         recordArticleCollectionGps();
 
+        const successMsg = id ? "Produto atualizado com sucesso!" : "Produto adicionado com sucesso!";
         if (Platform.OS === "web") {
-          alert("Produto adicionado com sucesso!");
+          alert(successMsg);
         } else {
-          Alert.alert("Sucesso", "Produto adicionado com sucesso!");
+          Alert.alert("Sucesso", successMsg);
         }
-        router.replace("/(drawer)/listOfProducts");
+        router.replace({ pathname: "/listOfProducts", params: { returnTo } });
       };
 
       if (Platform.OS === "web") {
@@ -619,7 +675,13 @@ export default function NewProduct() {
               ref={nomeProdutoRef}
               value={form.nomeProduto}
               editable={!isReadOnly}
-              onChangeText={form.setNomeProduto}
+              onChangeText={(text) => {
+                form.setNomeProduto(text);
+                const detected = detectPackFromDescription(text);
+                if (detected !== "UN" || form.pack === "UN") {
+                  form.setPack(detected);
+                }
+              }}
               placeholder="Insira o nome do Produto"
               style={GLOBAL_STYLES.textInputForm}
               returnKeyType="next"
@@ -767,6 +829,8 @@ export default function NewProduct() {
             Keyboard.dismiss();
             nomeProdutoRef.current?.blur();
             eanInputRef.current?.blur();
+            setUmvDropdownOpen(false);
+            setPackDropdownOpen(false);
             setTipoMarcaDropdownOpen(!tipoMarcaDropdownOpen);
           }}
         >
@@ -870,6 +934,8 @@ export default function NewProduct() {
           Keyboard.dismiss();
           nomeProdutoRef.current?.blur();
           eanInputRef.current?.blur();
+          setTipoMarcaDropdownOpen(false);
+          setPackDropdownOpen(false);
           setUmvDropdownOpen(!umvDropdownOpen);
         }}>
           <View
@@ -927,6 +993,97 @@ export default function NewProduct() {
                 </Text>
               </TouchableOpacity>
             ))}
+          </View>
+        )}
+
+        <Text
+          style={{
+            color: COLORS.black,
+            fontSize: FONT_SIZE.large,
+            marginTop: 20,
+            marginBottom: 10,
+          }}
+        >
+          PACK
+        </Text>
+        <TouchableOpacity
+          disabled={isReadOnly}
+          onPress={() => {
+            Keyboard.dismiss();
+            nomeProdutoRef.current?.blur();
+            eanInputRef.current?.blur();
+            setTipoMarcaDropdownOpen(false);
+            setUmvDropdownOpen(false);
+            setPackDropdownOpen(!packDropdownOpen);
+          }}
+        >
+          <View
+            style={[
+              GLOBAL_STYLES.backgroundFormTextInput,
+              {
+                justifyContent: "space-between",
+                height: 50,
+                paddingHorizontal: 15,
+              },
+            ]}
+          >
+            <Text
+              style={{
+                fontSize: 16,
+                color: form.pack ? COLORS.black : COLORS.gray,
+              }}
+            >
+              {form.pack || "UN"}
+            </Text>
+            <Ionicons
+              name={packDropdownOpen ? "chevron-up" : "chevron-down"}
+              size={20}
+              color={COLORS.primary}
+            />
+          </View>
+        </TouchableOpacity>
+        {packDropdownOpen && (
+          <View
+            style={{
+              backgroundColor: "#F9F9F9",
+              borderRadius: 8,
+              borderWidth: 1,
+              borderColor: "#CCC",
+              marginTop: 5,
+              padding: 5,
+              maxHeight: 220,
+            }}
+          >
+            <ScrollView nestedScrollEnabled={true} style={{ maxHeight: 210 }}>
+              {ALLOWED_PACKS.map((option, idx) => (
+                <TouchableOpacity
+                  key={option}
+                  style={{
+                    paddingVertical: 12,
+                    paddingHorizontal: 15,
+                    borderBottomWidth: idx !== ALLOWED_PACKS.length - 1 ? 1 : 0,
+                    borderBottomColor: "#EEE",
+                    backgroundColor:
+                      form.pack === option ? "#E8F5E9" : "transparent",
+                  }}
+                  onPress={() => {
+                    form.setPack(option);
+                    setPackDropdownOpen(false);
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 16,
+                      color:
+                        form.pack === option ? COLORS.primary : COLORS.black,
+                      fontWeight: form.pack === option ? "bold" : "normal",
+                    }}
+                  >
+                    {option}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
           </View>
         )}
 

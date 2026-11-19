@@ -26,6 +26,7 @@ export function useFormScan() {
   const [tipoMarca, setTipoMarca] = useState("");
   const [conteudoLiquido, setConteudoLiquido] = useState("");
   const [umv, setUmv] = useState("");
+  const [pack, setPack] = useState("UN");
   const [observacoes, setObservacoes] = useState("");
   const [pesoVariavel, setPesoVariavel] = useState(false);
 
@@ -304,6 +305,9 @@ export function useFormScan() {
 
     umv,
     setUmv,
+
+    pack,
+    setPack,
 
     observacoes,
     setObservacoes,

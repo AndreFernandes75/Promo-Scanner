@@ -269,8 +269,57 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
     - `npx tsc --noEmit`: 0 erros de compilação.
     - 28 testes unitários aprovados com 100% de sucesso.
     - Features protegidas 100% preservadas.
-
-### 2026-11-15 (Migração Completa para a Semana W47 - 202647 e Atualização do Dicionário Offline)
+- **15. Resolução da Ausência da Parafarmácia 4 em Produção (Correção Exclusiva a Nível de Base de Dados)**:
+  - **Problema Reportado**: Em ambiente de produção (`165.227.173.57`), o cabaz de Parafarmácia 4 (`numero_cabaz = 184`) não constava como descarregável para as shoppers, surgindo em falta na lista de seleção.
+  - **Diagnóstico e Causa Raiz Identificada na BD**:
+    - No carregamento inicial da semana `202647` em `cabaz_semanal`, foram inseridos 7 registos duplicados no fim do lote (IDs 18914 a 18920) com `numero_cabaz = '184'`, mas com descrições incorretas de outros cabazes (`PARAFARMÁCIA 1600 1`, `1600 5`, `1600 6`) e com descrição de artigo e EAN vazios.
+    - Os legítimos 35 artigos da Parafarmácia 4 estavam todos presentes em `numero_cabaz = '184'` com `descricao_cabaz = 'PARAFARMÁCIA 1600 4'`.
+    - Contudo, na query do backend (`SELECT DISTINCT c.numeroCabaz, c.descricaoCabaz FROM CabazSemanal c WHERE c.semana = :semana ORDER BY c.descricaoCabaz ASC`), a ordenação alfabética colocava `'PARAFARMÁCIA 1600 1'` antes de `'PARAFARMÁCIA 1600 4'`.
+    - Ao agrupar por `numeroCabaz`, o backend associava o cabaz `184` à descrição `"PARAFARMÁCIA 1600 1"`.
+    - Consequentemente, no telemóvel das shoppers surgiam dois cabazes com o nome `"PARAFARMÁCIA 1600 1"` e nenhum com `"PARAFARMÁCIA 1600 4"`, ocultando a Parafarmácia 4.
+  - **Resolução Implementada (Sem Necessidade de Build na App)**:
+    - **Backup Seguro Criado**: Criada a tabela de salvaguarda `cabaz_semanal_backup_w47_184` no PostgreSQL de produção com os 7 registos.
+    - **Remoção dos Registos Corrompidos**: Eliminados os 7 IDs anómalos de `cabaz_semanal` no servidor de produção (`165.227.173.57`) e replicado no servidor de desenvolvimento (`159.173.143.87`).
+    - **Resultados Imediatos na BD de Produção**:
+      - `181` | `PARAFARMÁCIA 1600 1`: 42 artigos
+      - `182` | `PARAFARMÁCIA 1600 2`: 37 artigos
+      - `183` | `PARAFARMÁCIA 1600 3`: 36 artigos
+      - `184` | `PARAFARMÁCIA 1600 4`: 35 artigos (100% restaurado)
+      - `185` | `PARAFARMÁCIA 1600 5`: 39 artigos
+      - `186` | `PARAFARMÁCIA 1600 6`: 37 artigos
+      - `230` | `CENTRAL TOTAL`: 1830 artigos
+    - **Validação de API**: O endpoint `/api/cabaz/cabazes-unicos?semana=202647` em produção passa a responder imediatamente com `{"numeroCabaz": "184", "descricaoCabaz": "PARAFARMÁCIA 1600 4"}`. As apps instaladas nas shoppers exibem de imediato a Parafarmácia 4 sem necessidade de qualquer atualização de versão ou APK.
+- **16. Área Exclusiva "Outros" na Estrutura Mercadológica, Deduplicação de Artigos Criados e Edição Total (`categoriesPage.tsx`, `listOfProducts.tsx`, `newProduct.tsx`, `offlineService.js`, `CabazSemanalController.java`)**:
+  - **Problema Reportado**:
+    1. Shoppers queixavam-se de que, ao criar novos artigos na app, estes apareciam duplicados na lista de produtos.
+    2. Quando um artigo era criado com um determinado filtro ativo, ficava disperso ou invisível; o utilizador solicitou que todos os artigos criados fiquem numa área exclusiva denominada **"Outros"**, que deve ser estritamente a última área na Estrutura Mercadológica.
+    3. Ao aceder à área "Outros", o shopper deve visualizar todos os artigos criados e poder editar **todos os campos** (incluindo o nome do produto inserido originalmente).
+  - **Causa Raiz da Duplicação Identificada**:
+    - Ao guardar um artigo no `newProduct.tsx`, era feito `cached.push(newProductWithId)` sem verificar se já existia entrada com aquele EAN/código no cache local.
+    - No `mergePendingWithProducts`, o `seenIdentities` não registava antecipadamente os produtos base carregados da API, permitindo que cópias locais com ID negativo fossem adicionadas no início (`unshift`) ao lado do produto do servidor.
+    - Além disso, no `deduplicateArticles`, o mapeamento de chaves num Map simples com extração por referências causava a coexistência de instâncias desatualizadas e mescladas.
+  - **Resoluções Implementadas**:
+    - **1. Deduplicação Estrita Indexada (`offlineService.js`)**:
+      - Reescrita a função `deduplicateArticles(items)` com indexação posicional única (`uniqueArticles[]` + `keyToIndex Map`). O matching unifica identificadores por EAN normalizado (sem zeros à esquerda), código de artigo e ID local.
+      - Ao fundir duplicados, preserva o estado mais recente/recolhido e atualiza todos os ponteiros de chave para o mesmo índice.
+      - Suíte de testes unitários (`test_dedup.js`) com 5 cenários (duplicados por cliques múltiplos, mesclagem base + pendente, zeros à esquerda) validada com 100% de sucesso.
+      - `mergePendingWithProducts` regista antecipadamente todas as identidades na lista base, impedindo duplicações.
+    - **2. Área Exclusiva "Outros" na Estrutura Mercadológica (`categoriesPage.tsx`)**:
+      - Todos os artigos criados são salvos com `descricaoArea: "Outros"`, `descricaoSubCategoria: "Artigos Criados"` e flag `isCreatedArticle: true`.
+      - Na Estrutura Mercadológica (`categoriesPage.tsx`), a área "Outros" é garantida e posicionada estritamente como o **último elemento** da lista de áreas.
+      - Ao tocar em "Outros", a navegação vai diretamente para a `listOfProducts` filtrando por `{ area: "Outros" }` sem passar por subníveis inexistentes, exibindo todos os artigos criados pelo shopper.
+    - **3. Edição Completa de Todos os Campos (`newProduct.tsx`, `formScan.tsx`, `listOfProducts.tsx`)**:
+      - Ao tocar num artigo criado na lista de produtos (`listOfProducts.tsx`) ou no scanner (`scanProduct.tsx` / `formScan.tsx`), a app encaminha diretamente para `newProduct.tsx` com `id`, `ean` e `returnTo`.
+      - O ecrã `newProduct.tsx` preenche todos os campos (nome do produto, EAN, preços de prateleira e promoção, pack, UMV, tipo de marca, quantidade líquida e observações).
+      - Todos os campos, incluindo o nome do artigo (`nomeProduto`), são 100% editáveis pelo shopper. Ao salvar, atualiza in-place no cache local, executa deduplicação e sincroniza com o backend.
+    - **4. Backend Java e Base de Dados Dev (`159.173.143.87`)**:
+      - Em `CabazSemanalController.java`, garantida a gravação de `newMaster.setDescricaoArtigo(articleDesc)` e `descricaoArea = "Outros"` ao criar novos artigos.
+      - Quando um shopper edita a descrição de um artigo já criado, o backend atualiza `master.setDescricaoArtigo(...)` na tabela `cabaz_semanal`.
+      - Adicionado o campo `pack` às entidades `CabazRecolha`, `ArtigoCriadoApp` e `ShoppingLivreRecolha`, e migrada a tabela no PostgreSQL de desenvolvimento.
+  - **Validação e Testes**:
+    - `npx tsc --noEmit`: 0 erros de compilação TypeScript em todo o frontend Expo.
+    - `fc.exe /b`: 0 diferenças entre `lib/` e `app/` para `offlineService.js`, `selectionService.js`, `config.js` e `useFormScan.ts`.
+    - Features protegidas #1–#4 (bloqueio do leitor, JWT 30 dias, retry offline, alertas) 100% preservadas.
 - **1. Carregamento Integral da Semana W47 (`202647`) a Partir dos Ficheiros Oficiais**:
   - Diretoria fonte: `C:\Users\gonca\Desktop\DadosPDPW\Dados novos`
   - Ficheiros processados:

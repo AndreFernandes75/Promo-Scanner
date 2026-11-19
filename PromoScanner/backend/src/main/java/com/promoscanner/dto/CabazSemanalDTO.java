@@ -177,4 +177,9 @@ public class CabazSemanalDTO {
 
     public Boolean getPesoVariavelPermitido() { return pesoVariavelPermitido != null ? pesoVariavelPermitido : false; }
     public void setPesoVariavelPermitido(Boolean pesoVariavelPermitido) { this.pesoVariavelPermitido = pesoVariavelPermitido; }
+
+    private String pack;
+
+    public String getPack() { return pack; }
+    public void setPack(String pack) { this.pack = pack; }
 }

@@ -168,6 +168,23 @@ export default function ScanProduct() {
 
       if (scanResult.status === "FOUND" && scanResult.product) {
         setScanNotice(null);
+        const isCreated = Boolean(
+          scanResult.product.isCreatedArticle ||
+          String(scanResult.product.descricaoArea || "").toUpperCase() === "OUTROS" ||
+          (scanResult.product.id !== undefined && Number(scanResult.product.id) < 0) ||
+          scanResult.product.descricaoSubCategoria === "Artigos Criados"
+        );
+        if (isCreated) {
+          router.replace({
+            pathname: "/newProduct",
+            params: {
+              id: scanResult.product.id ? String(scanResult.product.id) : undefined,
+              ean: validBarcode,
+              returnTo: params.returnTo || "scanProduct",
+            },
+          });
+          return;
+        }
         router.replace({
           pathname: "/formScan",
           params: {

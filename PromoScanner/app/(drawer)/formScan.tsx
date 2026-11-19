@@ -41,6 +41,7 @@ import {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { cleanAndValidateBarcode, isQrOr2DCode } from "@/lib/barcodeValidation";
 import { recordArticleCollectionGps } from "@/lib/services/gpsService";
+import { ALLOWED_PACKS, detectPackFromDescription } from "@/lib/packUtils";
 
 export default function FormScan() {
   const navigation = useNavigation();
@@ -63,6 +64,7 @@ export default function FormScan() {
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [tipoMarcaDropdownOpen, setTipoMarcaDropdownOpen] = useState(false);
   const [umvDropdownOpen, setUmvDropdownOpen] = useState(false);
+  const [packDropdownOpen, setPackDropdownOpen] = useState(false);
   const [pesoVariavel, setPesoVariavel] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
   const [isAutoLookupLoading, setIsAutoLookupLoading] = useState(false);
@@ -138,6 +140,8 @@ export default function FormScan() {
       foundProduct.conteudoLiquido || foundProduct.quantidadeLiquida || "",
     );
     form.setUmv(foundProduct.umv || "");
+    const initialPack = foundProduct.pack || detectPackFromDescription(foundProduct.descricaoArtigo || foundProduct.descricaoArtigoConcorrente || "");
+    form.setPack(initialPack);
     setSemEtiqueta(!!foundProduct.semEtiqueta);
     
     // Auto-launch price keyboard only if not marked semEtiqueta
@@ -167,6 +171,7 @@ export default function FormScan() {
       form.setTipoMarca("");
       form.setConteudoLiquido("");
       form.setUmv("");
+      form.setPack("UN");
       form.setObservacoes("");
       form.setActivePriceField(null);
       setIsChecked(false);
@@ -377,6 +382,24 @@ export default function FormScan() {
         }
 
         if (foundProduct) {
+          const isCreated = Boolean(
+            foundProduct.isCreatedArticle ||
+            String(foundProduct.descricaoArea || "").toUpperCase() === "OUTROS" ||
+            (foundProduct.id !== undefined && Number(foundProduct.id) < 0) ||
+            foundProduct.descricaoSubCategoria === "Artigos Criados"
+          );
+          if (isCreated) {
+            router.replace({
+              pathname: "/newProduct",
+              params: {
+                id: foundProduct.id ? String(foundProduct.id) : undefined,
+                ean: foundProduct.ean || foundProduct.codigoArtigo || (ean ? String(ean) : undefined),
+                returnTo: returnTo || "listOfProducts",
+              },
+            });
+            return;
+          }
+
           applyFoundProductToForm(foundProduct, ean ? String(ean) : "");
           const formatPrice = (val: any) => {
             if (val === undefined || val === null || val === "") return "";
@@ -389,6 +412,9 @@ export default function FormScan() {
           setNaoEncontrado(!!foundProduct.naoEncontrado);
           setSemEtiqueta(!!foundProduct.semEtiqueta);
           setPesoVariavel(!!foundProduct.pesoVariavel);
+          if (foundProduct.pack) {
+            form.setPack(foundProduct.pack);
+          }
           form.setObservacoes(foundProduct.observacoes || "");
         } else {
           // If in Cabaz Semanal mode and an EAN was scanned:
@@ -654,6 +680,7 @@ export default function FormScan() {
         quantidadeLiquida: form.conteudoLiquido || "",
         tipoMarca: form.tipoMarca || "PROPRIA",
         umv: form.umv || "UN",
+        pack: form.pack || "UN",
         numeroCabaz: basketId || "230",
         recolhido: false,
       };
@@ -694,6 +721,7 @@ export default function FormScan() {
         tipoMarca: form.tipoMarca || targetProduct?.tipoMarca || "PROPRIA",
         conteudoLiquido: form.conteudoLiquido || targetProduct?.quantidadeLiquida || "",
         umv: form.umv || targetProduct?.umv || "UN",
+        pack: form.pack || targetProduct?.pack || "UN",
         pesoVariavel: pesoVariavel,
         cabazSemanalId: targetProduct?.id,
         semana: week || targetProduct?.semana || "202647",
@@ -881,6 +909,7 @@ export default function FormScan() {
         tipoMarca: form.tipoMarca || targetProduct?.tipoMarca || "PROPRIA",
         conteudoLiquido: form.conteudoLiquido || targetProduct?.conteudoLiquido || targetProduct?.quantidadeLiquida || "",
         umv: form.umv || targetProduct?.umv || "UN",
+        pack: form.pack || targetProduct?.pack || "UN",
         observacoes: form.observacoes || "",
         pesoVariavel: pesoVariavel,
         cabazSemanalId: (targetProduct?.numeroCabaz && basketId && String(targetProduct.numeroCabaz) !== String(basketId) && ["181", "182", "183", "184", "185", "186"].includes(String(basketId))) ? undefined : targetProduct?.id,
@@ -1390,7 +1419,7 @@ export default function FormScan() {
         )}
 
         {/* Brand details: TIPO MARCA | UMV */}
-        <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 15, zIndex: 10 }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 15, zIndex: 12 }}>
           {/* Tipo de Marca */}
           <View style={{ width: "48%" }}>
             <Text style={{ color: COLORS.black, fontSize: 12, fontWeight: "600", marginBottom: 5 }}>
@@ -1400,6 +1429,7 @@ export default function FormScan() {
               onPress={() => {
                 Keyboard.dismiss();
                 setUmvDropdownOpen(false);
+                setPackDropdownOpen(false);
                 setTipoMarcaDropdownOpen(!tipoMarcaDropdownOpen);
               }}
               activeOpacity={0.7}
@@ -1479,6 +1509,7 @@ export default function FormScan() {
               onPress={() => {
                 Keyboard.dismiss();
                 setTipoMarcaDropdownOpen(false);
+                setPackDropdownOpen(false);
                 setUmvDropdownOpen(!umvDropdownOpen);
               }}
               activeOpacity={0.7}
@@ -1550,33 +1581,123 @@ export default function FormScan() {
           </View>
         </View>
 
-        {/* Custom Weight / Conteúdo Líquido */}
-        <View style={{ marginTop: 15 }}>
-          <Text style={{ color: COLORS.black, fontSize: 12, fontWeight: "600", marginBottom: 5 }}>
-            {pesoVariavel ? "PESO LÍQUIDO (PESO VARIÁVEL)" : "CONTEÚDO LÍQUIDO / PESO"}
-          </Text>
-          <TouchableOpacity
-            onPress={() => {
-              Keyboard.dismiss();
-              if (!form.conteudoLiquido && (product?.quantidadeLiquida || product?.conteudoLiquido)) {
-                form.setConteudoLiquido(String(product?.conteudoLiquido || product?.quantidadeLiquida));
-              }
-              form.setActivePriceField("conteudoLiquido");
-            }}
-            activeOpacity={0.7}
-          >
-            <View style={[GLOBAL_STYLES.backgroundFormTextInput, { height: 45, justifyContent: "center" }]}>
-              <TextInput
-                value={form.conteudoLiquido || (product?.conteudoLiquido ? String(product.conteudoLiquido) : (product?.quantidadeLiquida ? String(product.quantidadeLiquida) : ""))}
-                placeholder="Insira o peso / conteúdo líquido"
-                placeholderTextColor={COLORS.gray}
-                editable={false}
-                pointerEvents="none"
-                showSoftInputOnFocus={false}
-                style={GLOBAL_STYLES.textInputForm}
-              />
-            </View>
-          </TouchableOpacity>
+        {/* Row 2: PACK | CONTEÚDO LÍQUIDO */}
+        <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 15, zIndex: 11 }}>
+          {/* PACK */}
+          <View style={{ width: "48%" }}>
+            <Text style={{ color: COLORS.black, fontSize: 12, fontWeight: "600", marginBottom: 5 }}>
+              PACK
+            </Text>
+            <TouchableOpacity
+              onPress={() => {
+                Keyboard.dismiss();
+                setTipoMarcaDropdownOpen(false);
+                setUmvDropdownOpen(false);
+                setPackDropdownOpen(!packDropdownOpen);
+              }}
+              activeOpacity={0.7}
+            >
+              <View
+                style={[
+                  GLOBAL_STYLES.backgroundFormTextInput,
+                  {
+                    justifyContent: "space-between",
+                    height: 45,
+                    paddingHorizontal: 10,
+                  },
+                ]}
+              >
+                <Text
+                  style={{
+                    fontSize: 14,
+                    color: form.pack ? COLORS.black : COLORS.gray,
+                    fontWeight: "600",
+                  }}
+                  numberOfLines={1}
+                >
+                  {form.pack || "UN"}
+                </Text>
+                <Ionicons
+                  name={packDropdownOpen ? "chevron-up" : "chevron-down"}
+                  size={18}
+                  color={COLORS.primary}
+                />
+              </View>
+            </TouchableOpacity>
+
+            {packDropdownOpen && (
+              <View
+                style={{
+                  backgroundColor: COLORS.white,
+                  borderRadius: 8,
+                  borderWidth: 1,
+                  borderColor: "#CCC",
+                  marginTop: 4,
+                  padding: 2,
+                  maxHeight: 220,
+                  elevation: 6,
+                  shadowColor: "#000",
+                  shadowOffset: { width: 0, height: 2 },
+                  shadowOpacity: 0.15,
+                  shadowRadius: 4,
+                }}
+              >
+                <ScrollView nestedScrollEnabled={true} showsVerticalScrollIndicator={true}>
+                  {ALLOWED_PACKS.map((option, idx) => (
+                    <TouchableOpacity
+                      key={option}
+                      style={{
+                        paddingVertical: 10,
+                        paddingHorizontal: 12,
+                        borderBottomWidth: idx !== ALLOWED_PACKS.length - 1 ? 1 : 0,
+                        borderBottomColor: "#EEE",
+                      }}
+                      onPress={() => {
+                        form.setPack(option);
+                        setPackDropdownOpen(false);
+                      }}
+                    >
+                      <Text style={{ fontSize: 14, color: COLORS.black, fontWeight: form.pack === option ? "700" : "400" }}>
+                        {option}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </View>
+            )}
+          </View>
+
+          {/* Custom Weight / Conteúdo Líquido */}
+          <View style={{ width: "48%" }}>
+            <Text style={{ color: COLORS.black, fontSize: 12, fontWeight: "600", marginBottom: 5 }} numberOfLines={1}>
+              {pesoVariavel ? "PESO LÍQ. (VAR)" : "CONT. LÍQUIDO"}
+            </Text>
+            <TouchableOpacity
+              onPress={() => {
+                Keyboard.dismiss();
+                setTipoMarcaDropdownOpen(false);
+                setUmvDropdownOpen(false);
+                setPackDropdownOpen(false);
+                if (!form.conteudoLiquido && (product?.quantidadeLiquida || product?.conteudoLiquido)) {
+                  form.setConteudoLiquido(String(product?.conteudoLiquido || product?.quantidadeLiquida));
+                }
+                form.setActivePriceField("conteudoLiquido");
+              }}
+              activeOpacity={0.7}
+            >
+              <View style={[GLOBAL_STYLES.backgroundFormTextInput, { height: 45, justifyContent: "center" }]}>
+                <TextInput
+                  value={form.conteudoLiquido || (product?.conteudoLiquido ? String(product.conteudoLiquido) : (product?.quantidadeLiquida ? String(product.quantidadeLiquida) : ""))}
+                  placeholder="Insira o peso"
+                  placeholderTextColor={COLORS.gray}
+                  editable={false}
+                  pointerEvents="none"
+                  showSoftInputOnFocus={false}
+                  style={GLOBAL_STYLES.textInputForm}
+                />
+              </View>
+            </TouchableOpacity>
+          </View>
         </View>
 
         {/* Warning messages */}

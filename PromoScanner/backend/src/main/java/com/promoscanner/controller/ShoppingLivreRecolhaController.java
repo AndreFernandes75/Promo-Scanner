@@ -69,6 +69,9 @@ public class ShoppingLivreRecolhaController {
         if (recolha.getDataRecolha() == null) {
             recolha.setDataRecolha(LocalDateTime.now());
         }
+        if (recolha.getPack() == null || recolha.getPack().trim().isEmpty()) {
+            recolha.setPack("UN");
+        }
         ShoppingLivreRecolha saved = repository.save(recolha);
         return ResponseEntity.ok(saved);
     }
@@ -83,6 +86,9 @@ public class ShoppingLivreRecolhaController {
             item.setFinalizado(false);
             if (item.getDataRecolha() == null) {
                 item.setDataRecolha(LocalDateTime.now());
+            }
+            if (item.getPack() == null || item.getPack().trim().isEmpty()) {
+                item.setPack("UN");
             }
         }
         List<ShoppingLivreRecolha> saved = repository.saveAll(list);
