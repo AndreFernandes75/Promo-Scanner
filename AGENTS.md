@@ -250,6 +250,11 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
   - **Botão "Atualizar Cabaz" (`scanOptions.tsx`)**:
     - Reestruturado com cor verde mais escura (`#3A601A` com contorno `#4E7B24`), distinguindo-se com elegância e hierarquia visual dos restantes 3 botões em verde-lima claro (`#8BC43F`).
     - Adicionado contentor circular translúcido para o ícone (`cloud-download-outline` / `ActivityIndicator`), título em caixa alta de 16px, subtítulo descritivo em 12px ("Descarregar artigos e preços da loja" / "A transferir dados do servidor..."), indicador de avanço/espera à direita e elevação nativa com sombras.
+  - **Build EAS Preview (APK) Concluída com Sucesso (`levelsource-lda`)**:
+    - Build ID: `063be82c-9890-4145-bd45-18b9dbc85d10`
+    - Perfil: `preview` (APK direto para teste em telemóveis e PDAs).
+    - URL de Instalação: `https://expo.dev/accounts/levelsource-lda/projects/PromoScanner/builds/063be82c-9890-4145-bd45-18b9dbc85d10`
+    - Nome da App: `"Promo Scanner [DEV]"` apontando dinamicamente para o backend dev (`159.173.143.87:8080`).
   - **Validação e Testes**:
     - `npx tsc --noEmit`: 0 erros de compilação.
     - Features protegidas 100% preservadas.
