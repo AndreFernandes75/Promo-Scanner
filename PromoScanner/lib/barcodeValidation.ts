@@ -48,6 +48,14 @@ export function isQrOr2DCode(type: any, data: string | null | undefined): boolea
   // 2. Data payload heuristics
   if (data) {
     const raw = String(data).trim();
+    if (!raw) return false;
+
+    // Length check: Standard retail 1D barcodes are AT MOST 14 digits (ITF-14).
+    // Any code longer than 14 characters/digits (e.g. 15-digit 172783921047201, GS1-128, DataMatrix or QR payloads) is a 2D/QR code
+    const cleanDigits = raw.replace(/\D/g, "");
+    if (raw.length > 14 || cleanDigits.length > 14) {
+      return true;
+    }
 
     // URLs and web protocols
     if (
@@ -66,15 +74,18 @@ export function isQrOr2DCode(type: any, data: string | null | undefined): boolea
     }
 
     // Common QR code delimiters and parameters
-    if (/[\/?=&%#@|\\^~<>]/.test(raw)) {
+    if (/[\/?=&%#@|\\^~<>,;:!$]/.test(raw)) {
       return true;
     }
 
-    // GS1 Digital Link, 2D Application Identifiers or AIM prefixes
+    // GS1 Digital Link, 2D Application Identifiers or AIM prefixes (]Q for QR, ]d for DataMatrix, ]z for Aztec, ]L for PDF417)
     if (
       raw.includes("id.gs1.org") ||
       /^\(01\)/.test(raw) ||
-      /^\][QqDd]/.test(raw)
+      /^\(10\)/.test(raw) ||
+      /^\(17\)/.test(raw) ||
+      /^\(21\)/.test(raw) ||
+      /^\][QqDdZzLl]/.test(raw)
     ) {
       return true;
     }
@@ -118,8 +129,9 @@ export function isStrict1DBarcode(data: string | null | undefined): boolean {
     return false;
   }
 
-  // Retail 1D barcodes range from 6 digits (UPC-E/CNP/internal code) up to 14 digits (ITF-14 / GTIN-14)
-  if (clean.length < 6 || clean.length > 14) {
+  // Retail 1D barcodes have strictly defined valid lengths:
+  // 6 (UPC-E), 7 (CNP), 8 (EAN-8), 12 (UPC-A), 13 (EAN-13), 14 (ITF-14)
+  if (![6, 7, 8, 12, 13, 14].includes(clean.length)) {
     return false;
   }
 

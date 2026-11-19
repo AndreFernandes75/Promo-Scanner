@@ -232,6 +232,19 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
     - Perfil: `preview` (APK direto para teste em dispositivos móveis e PDAs).
     - URL de Instalação: `https://expo.dev/accounts/oneperspectiveoflife/projects/PromoScanner/builds/d4580aaf-0bc9-43f0-8a62-e9815c482a27`
     - Nome da App: `"Promo Scanner [DEV]"` apontando dinamicamente para o backend dev (`159.173.143.87:8080`).
+- **12. Rejeição Estrita de QR Codes Numéricos e Limpeza Total do Buffer de Hardware (`scanProduct.tsx`, `barcodeValidation.ts`)**:
+  - **Problema Reportado**: Ao ler um QR Code puramente numérico (ex: `172783921047201`), o código era colocado na caixa "CÓDIGO DIGITALIZADO". Como nenhum alerta bloqueador era emitido e o código não era um EAN válido, ficava retido no input. Ao digitalizar em seguida um EAN válido, o novo código era concatenado com o anterior (`172783921047201` + `1928844920111221323` = `1727839210472011928844920111221323`).
+  - **Causa Raiz**: O código `172783921047201` (15 dígitos) não continha pontuação ou letras de URL, passando na verificação inicial de `isQrOr2DCode`. Como excedia 14 dígitos, falhava a validação de 1D e ficava estagnado na variável de estado `hardwareInput` do `TextInput`, concatenando-se com a leitura seguinte do leitor laser.
+  - **Resolução Implementada**:
+    - **Validação de Comprimento Global de 1D (`barcodeValidation.ts`)**: O padrão mundial de retalho 1D admite no máximo 14 dígitos (ITF-14). Qualquer payload numérico com mais de 14 dígitos (`raw.length > 14 || cleanDigits.length > 14`) é agora classificado de imediato como código 2D/QR. Adicionado suporte a identificadores AIM (`]Q`, `]d`, `]z`, `]L`) e limites estritos de comprimento de retalho (`[6, 7, 8, 12, 13, 14]`).
+    - **Rejeição Imediata sem Exibição na Caixa (`scanProduct.tsx`)**: No evento `onChangeText`, a verificação de QR code e comprimento ocorre ANTES de qualquer atribuição ao estado. Se for QR code ou > 14 dígitos, a caixa é limpa instantaneamente (`setHardwareInput("")`) e nada é exibido.
+    - **Desconcatenamento por Burst de Tempo (`lastInputTimeRef`)**: Se decorrerem mais de 250ms desde o último caracter (fim da leitura laser anterior), qualquer nova leitura descarta restos anteriores em vez de concatenar.
+    - **Timer Automático de Limpeza de Fragmentos**: Se um input não formar um código de barras válido após 200ms de inatividade, o buffer visual é limpo automaticamente para que a caixa fique sempre livre para a próxima leitura.
+    - **Proteção Replicada em Modais**: `PriceKeyboardModal.tsx` e `formScan.tsx` receberam a mesma proteção estrita contra códigos > 14 e rejeição de QR codes.
+  - **Validação e Testes**:
+    - Suíte de validação de QR e de-concatenamento de buffer aprovada com 100% de sucesso.
+    - `npx tsc --noEmit`: 0 erros de compilação.
+    - Features protegidas 100% preservadas.
 
 ### 2026-11-15 (Migração Completa para a Semana W47 - 202647 e Atualização do Dicionário Offline)
 - **1. Carregamento Integral da Semana W47 (`202647`) a Partir dos Ficheiros Oficiais**:

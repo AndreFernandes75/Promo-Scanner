@@ -74,7 +74,7 @@ export default function FormScan() {
 
   useEffect(() => {
     if (modalScannerInput.length >= 6) {
-      if (isQrOr2DCode(undefined, modalScannerInput)) {
+      if (isQrOr2DCode(undefined, modalScannerInput) || modalScannerInput.length > 14) {
         setModalScannerInput("");
         return;
       }
@@ -1758,14 +1758,15 @@ export default function FormScan() {
               showSoftInputOnFocus={false}
               value={modalScannerInput}
               onChangeText={(text) => {
-                if (isQrOr2DCode(undefined, text)) {
+                if (isQrOr2DCode(undefined, text) || text.length > 14) {
                   setModalScannerInput("");
                   return;
                 }
                 setModalScannerInput(text);
               }}
               onSubmitEditing={(e) => {
-                if (isQrOr2DCode(undefined, e.nativeEvent.text)) {
+                const text = e.nativeEvent.text || "";
+                if (isQrOr2DCode(undefined, text) || text.length > 14) {
                   setModalScannerInput("");
                   return;
                 }

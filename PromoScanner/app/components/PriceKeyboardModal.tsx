@@ -95,7 +95,6 @@ export default function PriceKeyboardModal({
               showSoftInputOnFocus={false}
               value={scannerInput}
               onChangeText={(text) => {
-                setScannerInput(text);
                 if (scanTimerRef.current) {
                   clearTimeout(scanTimerRef.current);
                   scanTimerRef.current = null;
@@ -104,19 +103,29 @@ export default function PriceKeyboardModal({
                   handleScanSubmit(text);
                   return;
                 }
-                if (isQrOr2DCode(undefined, text)) {
+                if (isQrOr2DCode(undefined, text) || text.length > 14) {
                   setScannerInput("");
                   return;
                 }
+                setScannerInput(text);
                 const val = cleanAndValidateBarcode(text);
                 if (val) {
                   scanTimerRef.current = setTimeout(() => {
                     handleScanSubmit(val);
-                  }, 300);
+                  }, 200);
+                } else {
+                  scanTimerRef.current = setTimeout(() => {
+                    setScannerInput("");
+                  }, 250);
                 }
               }}
               onSubmitEditing={(e) => {
-                handleScanSubmit(e.nativeEvent.text);
+                const text = e.nativeEvent.text || "";
+                if (isQrOr2DCode(undefined, text) || text.length > 14) {
+                  setScannerInput("");
+                  return;
+                }
+                handleScanSubmit(text);
               }}
             />
           ) : null}

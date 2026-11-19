@@ -36,6 +36,7 @@ export default function ScanProduct() {
   const [hardwareInput, setHardwareInput] = useState("");
   const inputRef = useRef<TextInput>(null);
   const scanDebounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastInputTimeRef = useRef(0);
   const isProcessingScanRef = useRef(false);
   const isFocused = useIsFocused();
 
@@ -275,18 +276,18 @@ export default function ScanProduct() {
       scanDebounceTimerRef.current = null;
     }
 
-    const cleanData = (data || "").trim();
+    setHardwareInput(""); // Always wipe input buffer immediately
+
+    const cleanData = (data || "").trim().replace(/\r|\n/g, "");
     if (!cleanData) return;
 
-    // Reject QR codes or non-1D barcodes silently without throwing blocking Alert modals
-    if (isQrOr2DCode(undefined, cleanData)) {
-      setHardwareInput("");
+    // Reject QR codes or codes > 14 digits silently without throwing blocking Alert modals
+    if (isQrOr2DCode(undefined, cleanData) || cleanData.length > 14) {
       return;
     }
 
     const validBarcode = cleanAndValidateBarcode(cleanData);
     if (!validBarcode) {
-      setHardwareInput("");
       return;
     }
 
@@ -394,35 +395,56 @@ export default function ScanProduct() {
               style={styles.hardwareTextInput}
               value={hardwareInput}
               onChangeText={(text) => {
-                setHardwareInput(text);
+                const now = Date.now();
+                const timeSinceLastChar = now - lastInputTimeRef.current;
+                lastInputTimeRef.current = now;
+
                 if (scanDebounceTimerRef.current) {
                   clearTimeout(scanDebounceTimerRef.current);
                   scanDebounceTimerRef.current = null;
                 }
 
-                // If hardware laser sends newline/return suffix, submit immediately
-                if (text.includes("\n") || text.includes("\r")) {
-                  handleHardwareScan(text);
-                  return;
+                // If more than 250ms elapsed since previous character, treat as brand new scan burst
+                let incomingText = text;
+                if (timeSinceLastChar > 250 && hardwareInput.length > 0 && text.startsWith(hardwareInput)) {
+                  incomingText = text.slice(hardwareInput.length);
                 }
 
-                // If text contains QR code characters (letters, slashes, urls), reset buffer immediately
-                if (isQrOr2DCode(undefined, text)) {
+                if (!incomingText) {
                   setHardwareInput("");
                   return;
                 }
 
-                const valid = cleanAndValidateBarcode(text);
+                // If hardware laser sends newline/return suffix, submit immediately
+                if (incomingText.includes("\n") || incomingText.includes("\r")) {
+                  handleHardwareScan(incomingText);
+                  return;
+                }
+
+                // If text is a QR code or exceeds retail barcode max (14 digits), wipe immediately and never display in box!
+                if (isQrOr2DCode(undefined, incomingText) || incomingText.length > 14) {
+                  setHardwareInput("");
+                  return;
+                }
+
+                setHardwareInput(incomingText);
+
+                const valid = cleanAndValidateBarcode(incomingText);
                 if (valid) {
                   // For complete standard barcodes (13 or 14 digits), submit immediately without waiting
                   if (valid.length >= 13) {
                     handleHardwareScan(valid);
                     return;
                   }
-                  // For shorter barcodes (e.g. 7-digit CNP), use a fast 100ms debounce
+                  // For shorter barcodes (e.g. 7-digit CNP, 8-digit EAN-8), wait 100ms for remaining digits
                   scanDebounceTimerRef.current = setTimeout(() => {
                     handleHardwareScan(valid);
                   }, 100);
+                } else {
+                  // Incomplete or non-matching barcode: auto-wipe after 200ms so it never stays or accumulates
+                  scanDebounceTimerRef.current = setTimeout(() => {
+                    setHardwareInput("");
+                  }, 200);
                 }
               }}
               onSubmitEditing={(e) => {
@@ -430,7 +452,12 @@ export default function ScanProduct() {
                   clearTimeout(scanDebounceTimerRef.current);
                   scanDebounceTimerRef.current = null;
                 }
-                handleHardwareScan(e.nativeEvent.text);
+                const text = e.nativeEvent.text || "";
+                if (isQrOr2DCode(undefined, text) || text.length > 14) {
+                  setHardwareInput("");
+                  return;
+                }
+                handleHardwareScan(text);
               }}
               autoFocus={true}
               blurOnSubmit={false}
@@ -452,7 +479,11 @@ export default function ScanProduct() {
 
           <TouchableOpacity
             style={styles.confirmButton}
-            onPress={() => handleHardwareScan(hardwareInput)}
+            onPress={() => {
+              if (hardwareInput) {
+                handleHardwareScan(hardwareInput);
+              }
+            }}
           >
             <Text style={styles.confirmButtonText}>CONFIRMAR MANUAL</Text>
           </TouchableOpacity>
