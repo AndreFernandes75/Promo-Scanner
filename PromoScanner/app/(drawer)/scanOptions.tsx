@@ -193,32 +193,81 @@ export default function ScanOptions() {
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={[
-            GLOBAL_STYLES.button,
-            {
-              marginTop: 30,
-              flexDirection: "row",
-              justifyContent: "center",
-              alignItems: "center",
-              opacity: updating ? 0.7 : 1,
-            },
-          ]}
+          style={{
+            marginTop: 35,
+            width: "90%",
+            minHeight: 70,
+            backgroundColor: "#3A601A",
+            borderRadius: 12,
+            borderWidth: 1.5,
+            borderColor: "#4E7B24",
+            flexDirection: "row",
+            alignItems: "center",
+            paddingHorizontal: 16,
+            paddingVertical: 12,
+            shadowColor: "#000",
+            shadowOffset: { width: 0, height: 3 },
+            shadowOpacity: 0.2,
+            shadowRadius: 5,
+            elevation: 4,
+            opacity: updating ? 0.85 : 1,
+          }}
+          activeOpacity={0.85}
           disabled={updating}
           onPress={handleUpdateCabaz}
         >
-          {updating ? (
-            <ActivityIndicator size="small" color={COLORS.white} style={{ marginRight: 8 }} />
-          ) : (
-            <Ionicons
-              name="cloud-download-outline"
-              size={22}
-              color={COLORS.white}
-              style={{ marginRight: 8 }}
-            />
-          )}
-          <Text style={GLOBAL_STYLES.buttonText}>
-            {updating ? "A ATUALIZAR CABAZ..." : "ATUALIZAR CABAZ"}
-          </Text>
+          <View
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: 22,
+              backgroundColor: "rgba(255, 255, 255, 0.16)",
+              justifyContent: "center",
+              alignItems: "center",
+              marginRight: 14,
+            }}
+          >
+            {updating ? (
+              <ActivityIndicator size="small" color={COLORS.white} />
+            ) : (
+              <Ionicons
+                name="cloud-download-outline"
+                size={24}
+                color={COLORS.white}
+              />
+            )}
+          </View>
+
+          <View style={{ flex: 1, justifyContent: "center" }}>
+            <Text
+              style={{
+                color: COLORS.white,
+                fontSize: 16,
+                fontWeight: "bold",
+                letterSpacing: 0.5,
+              }}
+            >
+              {updating ? "A ATUALIZAR CABAZ..." : "ATUALIZAR CABAZ"}
+            </Text>
+            <Text
+              style={{
+                color: "rgba(255, 255, 255, 0.85)",
+                fontSize: 12,
+                fontWeight: "500",
+                marginTop: 2,
+              }}
+            >
+              {updating
+                ? "A transferir dados do servidor..."
+                : "Descarregar artigos e preços da loja"}
+            </Text>
+          </View>
+
+          <Ionicons
+            name={updating ? "hourglass-outline" : "chevron-forward"}
+            size={22}
+            color="rgba(255, 255, 255, 0.65)"
+          />
         </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>

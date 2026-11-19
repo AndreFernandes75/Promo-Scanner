@@ -644,29 +644,6 @@ export default function ListOfProducts() {
           <View style={{ flexDirection: "row", alignItems: "center" }}>
             <TouchableOpacity
               style={{
-                width: 40,
-                height: 44,
-                justifyContent: "center",
-                alignItems: "center",
-                marginRight: 2,
-              }}
-              disabled={refreshing || isContextUpdating}
-              onPress={handleRefresh}
-              accessibilityLabel="Atualizar produtos"
-            >
-              {refreshing ? (
-                <ActivityIndicator size="small" color={COLORS.white} />
-              ) : (
-                <Ionicons
-                  name="sync-outline"
-                  size={24}
-                  color={COLORS.white}
-                />
-              )}
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={{
                 width: 44,
                 height: 44,
                 justifyContent: "center",

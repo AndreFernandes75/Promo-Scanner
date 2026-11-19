@@ -245,6 +245,14 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
     - Suíte de validação de QR e de-concatenamento de buffer aprovada com 100% de sucesso.
     - `npx tsc --noEmit`: 0 erros de compilação.
     - Features protegidas 100% preservadas.
+- **13. Remoção do Botão Atualizar do Topo e Melhoria de UI/UX do Botão "Atualizar Cabaz" (`listOfProducts.tsx`, `scanOptions.tsx`)**:
+  - **Topo Banner (`listOfProducts.tsx`)**: Removido o botão de atualizar (`sync-outline`) da barra de navegação superior, mantendo o topo limpo com navegação traseira, logótipo, ícone de scan e menu drawer.
+  - **Botão "Atualizar Cabaz" (`scanOptions.tsx`)**:
+    - Reestruturado com cor verde mais escura (`#3A601A` com contorno `#4E7B24`), distinguindo-se com elegância e hierarquia visual dos restantes 3 botões em verde-lima claro (`#8BC43F`).
+    - Adicionado contentor circular translúcido para o ícone (`cloud-download-outline` / `ActivityIndicator`), título em caixa alta de 16px, subtítulo descritivo em 12px ("Descarregar artigos e preços da loja" / "A transferir dados do servidor..."), indicador de avanço/espera à direita e elevação nativa com sombras.
+  - **Validação e Testes**:
+    - `npx tsc --noEmit`: 0 erros de compilação.
+    - Features protegidas 100% preservadas.
 
 ### 2026-11-15 (Migração Completa para a Semana W47 - 202647 e Atualização do Dicionário Offline)
 - **1. Carregamento Integral da Semana W47 (`202647`) a Partir dos Ficheiros Oficiais**:
