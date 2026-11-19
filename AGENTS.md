@@ -158,7 +158,16 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
     - Utilizador `shopping` (Intermarché Ovar): 1827 artigos (1819 oficiais + 8 criados); artigos criados visíveis = **8** (todos com `recolhido: True`).
     - Utilizador `rosa` (Auchan Gondomar): 1820 artigos; artigos criados visíveis = **1** (com `recolhido: True`).
     - Utilizador `rosa` (Intermarché Ovar): artigos criados visíveis = **0** (isolamento entre shoppers 100% validado).
-- **2. Validação Global**:
+- **2. Build EAS Preview (APK) Concluída (`levelsource-lda`)**:
+  - Build ID: `5154d422-9082-46a8-ac41-9160e19d52d1`
+  - Perfil: `preview` (APK direto).
+  - URL de Instalação: `https://expo.dev/accounts/levelsource-lda/projects/PromoScanner/builds/5154d422-9082-46a8-ac41-9160e19d52d1`
+  - Inclui: isolamento estrito de artigos criados, área Outros, deduplicação e edição integral de campos.
+- **3. Extração Integral de Recolhas W47 de Produção (`Recolhas_W47_Todas_Shoppers_2026-11-19.xlsx`)**:
+  - Total de recolhas efetuadas na semana 47 até à data: **6.002 artigos** (Auchan 1.605, Mercadona 1.604, Intermarché 1.296, Aldi 757, Continente 740).
+  - Ficheiro gerado com o formato oficial exato de 20 colunas solicitado pelo utilizador (`Semana`, `Dia`, `Descricao Categoria`, `Codigo do  Artigo`, `Descricao Artigo`, `UMV`, `Marca Shopping`, `Descrição insignia`, `Descrição de Loja`, `Nome Category Manager`, `Codigo Area`, `Descricao Area`, `Codigo Divisao`, `Descricao Divisao`, `Codigo Familia`, `Descricao Familia`, `Codigo Categoria`, `Descricao Categoria`, `Codigo Sub Categoria`, `Descricao Sub Categoria`).
+  - Separadores por insígnia e separador com detalhe completo de preços incluídos.
+- **4. Validação Global**:
   - `npx tsc --noEmit`: 0 erros de compilação TypeScript no frontend.
   - `fc.exe /b`: 0 diferenças entre ficheiros gémeos `lib/` e `app/`.
   - Features protegidas #1–#4 (bloqueio do leitor, JWT 30 dias, retry offline, alertas) 100% preservadas.
