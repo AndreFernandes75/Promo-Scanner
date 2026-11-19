@@ -316,6 +316,11 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
       - Em `CabazSemanalController.java`, garantida a gravação de `newMaster.setDescricaoArtigo(articleDesc)` e `descricaoArea = "Outros"` ao criar novos artigos.
       - Quando um shopper edita a descrição de um artigo já criado, o backend atualiza `master.setDescricaoArtigo(...)` na tabela `cabaz_semanal`.
       - Adicionado o campo `pack` às entidades `CabazRecolha`, `ArtigoCriadoApp` e `ShoppingLivreRecolha`, e migrada a tabela no PostgreSQL de desenvolvimento.
+  - **Build EAS Preview (APK) Concluída com Sucesso (`levelsource-lda`)**:
+    - Build ID: `35462cd9-c4c3-4cc3-9537-7059949ea247`
+    - Perfil: `preview` (APK direto para teste em telemóveis e PDAs).
+    - URL de Instalação: `https://expo.dev/accounts/levelsource-lda/projects/PromoScanner/builds/35462cd9-c4c3-4cc3-9537-7059949ea247`
+    - Nome da App: `"Promo Scanner [DEV]"` apontando dinamicamente para o backend dev (`159.173.143.87:8080`).
   - **Validação e Testes**:
     - `npx tsc --noEmit`: 0 erros de compilação TypeScript em todo o frontend Expo.
     - `fc.exe /b`: 0 diferenças entre `lib/` e `app/` para `offlineService.js`, `selectionService.js`, `config.js` e `useFormScan.ts`.
