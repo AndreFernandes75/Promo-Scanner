@@ -131,6 +131,26 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-21 (Resiliência de Download e Atualização Offline/Online Sem Loops)
+- **1. Resiliência do Botão "DESCARREGAR" e Eliminação de Bloqueio de 2 Minutos**:
+  - **Problema**: Ao carregar em "DESCARREGAR" na Home com cartões iniciados mas não submetidos, a app tentava sincronizar `syncPendingCollections` com `timeout: 120000` (2 minutos). Se os dados estivessem desligados ou a religar, a aplicação ficava congelada durante 120s sem qualquer feedback visual de carregamento.
+  - **Resolução Implementada**:
+    - `PromoScanner/lib/storage/offlineService.js` e `PromoScanner/app/storage/offlineService.js`: Timeout de `syncPendingCollections` reduzido para 15 segundos (`timeout: 15000, retries: 1`).
+    - `PromoScanner/app/(drawer)/home.tsx`: `handleSyncAndNavigate` ativa agora o overlay com texto contextual `"A sincronizar dados..."` e desativa no bloco `finally`, prevenindo duplo-clique.
+- **2. Blindagem do Botão "ATUALIZAR" na Lista de Produtos (`listOfProducts.tsx`)**:
+  - **Problema**: O botão "Atualizar" / "Descarregar Artigos do Cabaz" executava `apiFetch` sem limites explícitos de timeout e falhava em silêncio absoluto quando não havia rede ou se o servidor retornasse erro, deixando a lista vazia e sem qualquer feedback ao utilizador.
+  - **Resolução Implementada**:
+    - Chamada delimitada com `{ timeout: 25000, retries: 2 }`.
+    - Adicionados alertas explicativos com contagem de artigos em caso de Sucesso, indicação de código HTTP em erro de servidor (`!res?.ok`) e mensagem clara em caso de falha de rede (`catch`).
+    - `finally { setRefreshing(false); }` assegura que o spinner nunca fica preso.
+- **3. Bounded Timeouts em Escolha de Loja e Serviço de Autenticação**:
+  - `locationPage.tsx`: `apiFetch` ao selecionar loja configurado com `{ timeout: 25000, retries: 1 }`.
+  - `authService.js` (lib e app): Método `login` protegido com `AbortController` (timeout 10s) para nunca bloquear o ciclo de autenticação silenciosa.
+- **4. Validações**:
+  - `npx tsc --noEmit`: 0 erros.
+  - `fc.exe /b`: 0 diferenças entre ficheiros gémeos `lib/` e `app/`.
+  - Git Commit: `24b51122` em `develop`.
+
 ### 2026-11-21 (Segregação de Parafarmácias para Criação de Artigos e Supressão de Teclado no Scanner)
 - **1. Regra de Segregação Estrita de Parafarmácias vs Criação de Artigos Novos**:
   - **Problema**: O método `findProductInBasket` devolvia incondicionalmente `OTHER_BASKET` sempre que um artigo scaneado existia no dicionário geral ou catálogo, impedindo a criação de artigos novos no Cabaz 230 (Central Total) e noutros cabazes.
