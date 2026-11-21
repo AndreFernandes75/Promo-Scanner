@@ -76,6 +76,7 @@ export default function Home() {
   const spinValue = useRef(new Animated.Value(0)).current;
   const [loading, setLoading] = useState(false);
   const [isHomeUpdating, setIsHomeUpdating] = useState(false);
+  const [updatingText, setUpdatingText] = useState("A atualizar página inicial...");
   const navigation = useNavigation();
 
   const spin = spinValue.interpolate({
@@ -524,6 +525,8 @@ export default function Home() {
 
   const handleSyncAndNavigate = async () => {
     if (isHomeUpdating) return;
+    setIsHomeUpdating(true);
+    setUpdatingText("A sincronizar dados...");
     if (currentWeekIndex !== -1 && weeks[currentWeekIndex]) {
       const weekStr = weeks[currentWeekIndex];
       await saveSelectedWeek(weekStr);
@@ -551,6 +554,7 @@ export default function Home() {
           const weekStr = weeks[currentWeekIndex];
           const resStats = await apiFetch(
             `/api/cabaz/progresso?semana=${encodeURIComponent(weekStr)}`,
+            { timeout: 10000, retries: 1 }
           );
           if (resStats.ok) {
             const data = await resStats.json();
@@ -569,6 +573,8 @@ export default function Home() {
       }
     } catch (e) {
       console.error(e);
+    } finally {
+      setIsHomeUpdating(false);
     }
     await fetchOfflineDictionary(true);
     router.replace("/basketPage");
@@ -1165,7 +1171,7 @@ export default function Home() {
                 textAlign: "center",
               }}
             >
-              A atualizar página inicial...
+              {updatingText}
             </Text>
           </View>
         </View>

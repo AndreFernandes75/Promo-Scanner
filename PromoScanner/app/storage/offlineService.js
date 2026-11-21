@@ -200,7 +200,7 @@ export const syncPendingCollections = async () => {
     const response = await apiFetch("/api/cabaz/bulk", {
       method: "POST",
       body: JSON.stringify(items),
-      timeout: 120000,
+      timeout: 15000,
       retries: 1,
     });
     

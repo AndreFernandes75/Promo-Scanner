@@ -414,8 +414,8 @@ export default function ListOfProducts() {
       if (type === "livre") {
         let activeCollections = await getShoppingLivreLocally();
         setProducts(activeCollections);
-        const res = await apiFetch("/api/shopping-livre");
-        if (res.ok) {
+        const res = await apiFetch("/api/shopping-livre", { timeout: 15000, retries: 1 });
+        if (res?.ok) {
           const remoteCollections = await res.json();
           activeCollections = mergeShoppingLivreCollections(
             activeCollections,
@@ -429,6 +429,9 @@ export default function ListOfProducts() {
             JSON.stringify(activeCollections),
           );
           setProducts(activeCollections);
+          Alert.alert("Sucesso", `Shopping Livre atualizado com sucesso!\n\n${remoteCollections.length} artigos carregados.`);
+        } else {
+          Alert.alert("Erro ao Atualizar", `Não foi possível carregar o Shopping Livre (HTTP ${res?.status || "indisponível"}).`);
         }
       } else {
         const category = await getSelectedCategory();
@@ -436,8 +439,9 @@ export default function ListOfProducts() {
         const basketId = await getSelectedBasketId();
         const res = await apiFetch(
           `/api/cabaz/search?semana=${encodeURIComponent(week)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&numeroCabaz=${encodeURIComponent(basketId || "")}&size=3000`,
+          { timeout: 25000, retries: 2 }
         );
-        if (res.ok) {
+        if (res?.ok) {
           const data = await res.json();
           const rawArticles = data.content || [];
           let articles = await mergePendingWithProducts(rawArticles, week, insignia, loja, basketId);
@@ -485,10 +489,23 @@ export default function ListOfProducts() {
             return descA < descB ? -1 : descA > descB ? 1 : 0;
           });
           setProducts(articles);
+          Alert.alert(
+            "Sucesso",
+            `Cabaz atualizado com sucesso!\n\nForam carregados ${rawArticles.length} artigos para esta loja.`
+          );
+        } else {
+          Alert.alert(
+            "Erro ao Atualizar",
+            `Não foi possível carregar os artigos do servidor (HTTP ${res?.status || "indisponível"}).\n\nVerifique a sua ligação e tente novamente.`
+          );
         }
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error("Refresh error:", err);
+      Alert.alert(
+        "Erro ao Atualizar",
+        `Não foi possível descarregar os artigos: ${err?.message || "Sem ligação à rede"}.\n\nVerifique se os dados móveis estão ativos e tente novamente.`
+      );
     } finally {
       setRefreshing(false);
     }

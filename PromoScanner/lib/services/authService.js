@@ -12,6 +12,14 @@ const getBaseUrl = () => {
 };
 
 export const login = async (loginVal, password) => {
+  let controller = null;
+  let timeoutId = null;
+  if (typeof AbortController !== "undefined") {
+    controller = new AbortController();
+    timeoutId = setTimeout(() => {
+      try { controller.abort(); } catch (_e) {}
+    }, 10000);
+  }
   try {
     const response = await fetch(`${getBaseUrl()}/auth/login`, {
       method: "POST",
@@ -19,6 +27,7 @@ export const login = async (loginVal, password) => {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ login: loginVal, password }),
+      signal: controller ? controller.signal : undefined,
     });
 
     if (!response.ok) {
@@ -30,6 +39,8 @@ export const login = async (loginVal, password) => {
   } catch (error) {
     console.error("Login error:", error);
     return null;
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
   }
 };
 
