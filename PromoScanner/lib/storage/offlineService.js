@@ -1274,7 +1274,8 @@ export const saveOfflineDictionary = async (dictList) => {
         const entry = {
           codigoArtigo: String(codArtigo).trim(),
           nome: item.nome || "",
-          conteudo: item.conteudo || ""
+          conteudo: item.conteudo || "",
+          numeroCabaz: item.numero_cabaz ? String(item.numero_cabaz).trim() : (item.numeroCabaz ? String(item.numeroCabaz).trim() : "")
         };
         map[ean] = entry;
         const noZeros = ean.replace(/^0+/, "");
@@ -1311,6 +1312,14 @@ export const getOfflineArtigoByEan = async (rawEan) => {
     await preloadOfflineDictionary();
   }
   return getOfflineArtigoByEanSync(rawEan);
+};
+
+export const PARAFARMACIA_BASKET_IDS = ["181", "182", "183", "184", "185", "186"];
+
+export const isParafarmaciaBasket = (basketId) => {
+  if (!basketId) return false;
+  const norm = String(basketId).trim();
+  return PARAFARMACIA_BASKET_IDS.includes(norm);
 };
 
 export const isBasketMatch = (itemNumeroCabaz, activeBasketId) => {
@@ -1423,23 +1432,78 @@ export const findProductInBasket = async (barcode, semana, insignia, loja, baske
   } catch (e) {}
 
   // 4. NOT in active basket!
-  // Check if it is recognized in catalog (offline dictionary) or general database
-  if (dictEntry) {
-    return { status: "OTHER_BASKET", product: null, dictEntry };
-  }
+  // Rule: Only articles belonging to a different parafarmácia (181..186) indicate
+  // belonging to another basket when scanned inside a parafarmácia.
+  // In all other cases (e.g. Cabaz 230, or article not in another parafarmácia),
+  // return NOT_RECOGNIZED so the user can create a new article!
+  const activeIsPara = isParafarmaciaBasket(basketId);
 
-  try {
-    const url = `/api/cabaz/ean/${encodeURIComponent(targetEan)}`;
-    const res = await apiFetch(url, { timeout: 800, retries: 1 });
-    if (res?.ok) {
-      const prod = await res.json();
-      if (prod && (prod.id || prod.codigoArtigo)) {
-        return { status: "OTHER_BASKET", product: null, dictEntry: prod };
+  if (activeIsPara) {
+    const normActiveBasket = String(basketId).trim();
+    let otherBasketFound = null;
+
+    // A. Check if dictEntry already has a parafarmacia basket different from active
+    const dictBasket = dictEntry?.numeroCabaz || dictEntry?.numero_cabaz;
+    if (dictBasket && isParafarmaciaBasket(dictBasket) && String(dictBasket).trim() !== normActiveBasket) {
+      otherBasketFound = String(dictBasket).trim();
+    }
+
+    // B. Check other cached parafarmacia baskets for this store
+    if (!otherBasketFound) {
+      for (const pId of PARAFARMACIA_BASKET_IDS) {
+        if (pId === normActiveBasket) continue;
+        try {
+          const otherCached = await getCachedProducts(semana, insignia, loja, pId);
+          if (otherCached && Array.isArray(otherCached) && otherCached.length > 0) {
+            const matchesOther = otherCached.find((p) => {
+              const prodEan = String(p.ean || "").trim();
+              const cleanProdEan = prodEan.replace(/^0+/, "");
+              const prodCod = String(p.codigoArtigo || "").trim();
+              const cleanProdCod = prodCod.replace(/^0+/, "");
+              return (
+                (prodEan && (prodEan === targetEan || cleanProdEan === cleanTargetEan)) ||
+                (prodCod && (prodCod === targetEan || cleanProdCod === cleanTargetEan)) ||
+                (dictCod && (prodCod === dictCod || cleanProdCod === cleanDictCod))
+              );
+            });
+            if (matchesOther) {
+              otherBasketFound = pId;
+              break;
+            }
+          }
+        } catch (_) {}
       }
     }
-  } catch (e) {}
 
-  // 5. Truly unrecognized article
+    // C. Check online API if still not found
+    if (!otherBasketFound) {
+      try {
+        const url = `/api/cabaz/ean/${encodeURIComponent(targetEan)}`;
+        const res = await apiFetch(url, { timeout: 800, retries: 1 });
+        if (res?.ok) {
+          const prod = await res.json();
+          if (
+            prod &&
+            prod.numeroCabaz &&
+            isParafarmaciaBasket(prod.numeroCabaz) &&
+            String(prod.numeroCabaz).trim() !== normActiveBasket
+          ) {
+            otherBasketFound = String(prod.numeroCabaz).trim();
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (otherBasketFound) {
+      return {
+        status: "OTHER_BASKET",
+        product: null,
+        dictEntry: { ...(dictEntry || {}), numeroCabaz: otherBasketFound },
+      };
+    }
+  }
+
+  // 5. Truly unrecognized in active basket -> allow user to create article!
   return { status: "NOT_RECOGNIZED", product: null };
 };
 

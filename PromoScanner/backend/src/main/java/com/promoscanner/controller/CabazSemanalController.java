@@ -57,7 +57,8 @@ public class CabazSemanalController {
         String sql = "SELECT e.ean, e.codigo_artigo, " +
                      "       COALESCE(MAX(c.descricao_artigo_concorrente), MAX(cs.descricao_artigo)) as nome, " +
                      "       COALESCE(MAX(c.quantidade_liquida), MAX(cs.quantidade_liquida)) as conteudo, " +
-                     "       COALESCE(MAX(NULLIF(cs.tipo_marca, '')), 'FORNECEDOR') as tipo_marca " +
+                     "       COALESCE(MAX(NULLIF(cs.tipo_marca, '')), 'FORNECEDOR') as tipo_marca, " +
+                     "       MAX(cs.numero_cabaz) as numero_cabaz " +
                      "FROM artigos_ean e " +
                      "LEFT JOIN artigos_concorrencia c ON e.codigo_artigo = c.codigo_artigo AND LOWER(TRIM(e.insignia)) = LOWER(TRIM(c.insignia)) " +
                      "LEFT JOIN cabaz_semanal cs ON e.codigo_artigo = cs.codigo_artigo " +

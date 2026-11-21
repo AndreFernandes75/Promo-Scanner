@@ -37,6 +37,7 @@ import {
   removePendingCollection,
   getOfflineArtigoByEan,
   isBasketMatch,
+  isParafarmaciaBasket,
 } from "@/lib/storage/offlineService";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { cleanAndValidateBarcode, isQrOr2DCode } from "@/lib/barcodeValidation";
@@ -419,11 +420,15 @@ export default function FormScan() {
         } else {
           // If in Cabaz Semanal mode and an EAN was scanned:
           if (isCabazMode && isBarcodeScan) {
-            if (dictEntry) {
-              // Recognized in store catalog, but belongs to another cabaz!
+            const activeIsPara = isParafarmaciaBasket(basketId);
+            const dictBasket = dictEntry?.numeroCabaz || dictEntry?.numero_cabaz;
+            const isOtherPara = activeIsPara && dictBasket && isParafarmaciaBasket(dictBasket) && String(dictBasket).trim() !== String(basketId).trim();
+
+            if (isOtherPara) {
+              // Recognized in another parafarmacia cabaz!
               Alert.alert(
                 "Artigo Fora do Cabaz",
-                `O artigo scaneado (${ean}) não pertence à lista deste cabaz.`,
+                `O artigo scaneado (${ean}) pertence a outra parafarmácia.`,
                 [
                   {
                     text: "OK",
@@ -445,15 +450,13 @@ export default function FormScan() {
               );
               return;
             } else {
-              // Unrecognized article -> provide option to create new article!
+              // Unrecognized in active basket -> provide option to create new article!
               form.setcodigoEan(ean ? String(ean) : "");
-              form.setNomeProduto("");
+              form.setNomeProduto(dictEntry?.nome || "");
               setNotFoundEan(String(ean));
-              setNotFoundProductName("");
+              setNotFoundProductName(dictEntry?.nome || "");
               setShowNotFoundModal(true);
-              setTimeout(() => {
-                notFoundInputRef.current?.focus();
-              }, 300);
+              Keyboard.dismiss();
               return;
             }
           }
@@ -464,9 +467,7 @@ export default function FormScan() {
             setNotFoundEan(String(ean));
             setNotFoundProductName("");
             setShowNotFoundModal(true);
-            setTimeout(() => {
-                notFoundInputRef.current?.focus();
-            }, 300);
+            Keyboard.dismiss();
           }
         }
       } catch (e) {
@@ -1875,7 +1876,7 @@ export default function FormScan() {
             <TextInput
               ref={notFoundInputRef}
               style={{ width: 1, height: 1, opacity: 0 }}
-              autoFocus={true}
+              autoFocus={false}
               showSoftInputOnFocus={false}
               value={modalScannerInput}
               onChangeText={(text) => {

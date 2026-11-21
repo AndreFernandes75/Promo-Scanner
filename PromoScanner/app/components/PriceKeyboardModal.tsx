@@ -91,7 +91,7 @@ export default function PriceKeyboardModal({
           {onHardwareScan ? (
             <TextInput
               style={{ width: 1, height: 1, opacity: 0, position: 'absolute' }}
-              autoFocus={true}
+              autoFocus={false}
               showSoftInputOnFocus={false}
               value={scannerInput}
               onChangeText={(text) => {

@@ -1,5 +1,17 @@
 import { useState, useCallback, useRef, useEffect } from "react";
-import { View, Text, StyleSheet, Dimensions, Button, TouchableOpacity, TextInput, Alert, BackHandler } from "react-native";
+import {
+  View,
+  Text,
+  StyleSheet,
+  Dimensions,
+  Button,
+  TouchableOpacity,
+  TextInput,
+  Alert,
+  BackHandler,
+  Modal,
+  Keyboard,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { COLORS, FONT_SIZE } from "@/styles/styles";
 import {
@@ -41,6 +53,8 @@ export default function ScanProduct() {
   const [scanMode, setScanMode] = useState<"select" | "camera" | "hardware">("select");
   const [hardwareInput, setHardwareInput] = useState("");
   const [scanNotice, setScanNotice] = useState<ScanNotice | null>(null);
+  const [isManualModalVisible, setIsManualModalVisible] = useState(false);
+  const [manualSearchInput, setManualSearchInput] = useState("");
   const scanNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inputRef = useRef<TextInput>(null);
   const scanDebounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -55,6 +69,9 @@ export default function ScanProduct() {
       setScanned(false);
       setHardwareInput("");
       setScanNotice(null);
+      setIsManualModalVisible(false);
+      setManualSearchInput("");
+      Keyboard.dismiss();
       isProcessingScanRef.current = false;
       if (scanDebounceTimerRef.current) {
         clearTimeout(scanDebounceTimerRef.current);
@@ -108,6 +125,11 @@ export default function ScanProduct() {
   useFocusEffect(
     useCallback(() => {
       const onBackPress = () => {
+        if (isManualModalVisible) {
+          Keyboard.dismiss();
+          setIsManualModalVisible(false);
+          return true;
+        }
         handleBackNavigation();
         return true;
       };
@@ -118,18 +140,19 @@ export default function ScanProduct() {
       );
 
       return () => subscription.remove();
-    }, [params.returnTo, scanMode])
+    }, [params.returnTo, scanMode, isManualModalVisible])
   );
 
-  // Focus input automatically in hardware scan mode
+  // Focus input automatically in hardware scan mode without popping soft keyboard
   useEffect(() => {
-    if (scanMode === "hardware" && isFocused) {
+    if (scanMode === "hardware" && isFocused && !isManualModalVisible) {
       const timer = setTimeout(() => {
         inputRef.current?.focus();
+        Keyboard.dismiss();
       }, 150);
       return () => clearTimeout(timer);
     }
-  }, [scanMode, isFocused]);
+  }, [scanMode, isFocused, isManualModalVisible]);
 
   if (!permission) {
     return (
@@ -203,6 +226,7 @@ export default function ScanProduct() {
         if (scanMode === "hardware") {
           setTimeout(() => {
             inputRef.current?.focus();
+            Keyboard.dismiss();
           }, 50);
         } else if (scanMethod === "camera") {
           setTimeout(() => {
@@ -235,6 +259,7 @@ export default function ScanProduct() {
         if (scanMode === "hardware") {
           setTimeout(() => {
             inputRef.current?.focus();
+            Keyboard.dismiss();
           }, 50);
         } else if (scanMethod === "camera") {
           setTimeout(() => {
@@ -324,6 +349,90 @@ export default function ScanProduct() {
     setScanNotice(null);
     processScannedBarcode(validBarcode, "hardware");
   };
+
+  const handleManualSearchSubmit = (inputCode: string) => {
+    Keyboard.dismiss();
+    setIsManualModalVisible(false);
+    const trimmed = (inputCode || "").trim().replace(/\r|\n/g, "");
+    if (!trimmed) return;
+    const cleanDigits = trimmed.replace(/\D/g, "");
+    const finalCode = cleanDigits.length >= 3 && cleanDigits.length <= 14 ? cleanDigits : trimmed;
+    setScanNotice(null);
+    processScannedBarcode(finalCode, "hardware");
+  };
+
+  const renderManualSearchModal = () => (
+    <Modal
+      visible={isManualModalVisible}
+      transparent={true}
+      animationType="fade"
+      onRequestClose={() => {
+        Keyboard.dismiss();
+        setIsManualModalVisible(false);
+      }}
+    >
+      <View style={styles.modalOverlay}>
+        <View style={styles.modalContent}>
+          <View style={styles.modalHeader}>
+            <View style={styles.modalHeaderIcon}>
+              <Ionicons name="search" size={24} color={COLORS.primary} />
+            </View>
+            <Text style={styles.modalTitle}>Pesquisa Manual de Código</Text>
+          </View>
+
+          <Text style={styles.modalSubtitle}>
+            Introduza o código de barras (EAN) ou código de artigo:
+          </Text>
+
+          <TextInput
+            style={styles.modalInput}
+            value={manualSearchInput}
+            onChangeText={setManualSearchInput}
+            placeholder="Ex: 5601234567890"
+            placeholderTextColor={COLORS.gray}
+            keyboardType="numeric"
+            autoFocus={true}
+            returnKeyType="search"
+            onSubmitEditing={() => {
+              if (manualSearchInput.trim()) {
+                handleManualSearchSubmit(manualSearchInput.trim());
+              }
+            }}
+          />
+
+          <View style={styles.modalButtonsRow}>
+            <TouchableOpacity
+              style={styles.modalCancelButton}
+              onPress={() => {
+                Keyboard.dismiss();
+                setIsManualModalVisible(false);
+              }}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.modalCancelButtonText}>Cancelar</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[
+                styles.modalSearchButton,
+                !manualSearchInput.trim() && { opacity: 0.5 },
+              ]}
+              disabled={!manualSearchInput.trim()}
+              onPress={() => {
+                if (manualSearchInput.trim()) {
+                  handleManualSearchSubmit(manualSearchInput.trim());
+                }
+              }}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="search-outline" size={18} color={COLORS.white} style={{ marginRight: 6 }} />
+              <Text style={styles.modalSearchButtonText}>Pesquisar</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
 
   const handleSelectMode = async (mode: "camera" | "hardware") => {
     setScanMode(mode);
@@ -480,110 +589,115 @@ export default function ScanProduct() {
             </View>
           )}
 
-          <View style={styles.inputContainer}>
-            <Text style={styles.inputLabel}>CÓDIGO DIGITALIZADO</Text>
-            <TextInput
-              ref={inputRef}
-              style={styles.hardwareTextInput}
-              value={hardwareInput}
-              onChangeText={(text) => {
-                const now = Date.now();
-                const timeSinceLastChar = now - lastInputTimeRef.current;
-                lastInputTimeRef.current = now;
-
-                if (scanDebounceTimerRef.current) {
-                  clearTimeout(scanDebounceTimerRef.current);
-                  scanDebounceTimerRef.current = null;
-                }
-
-                // If more than 250ms elapsed since previous character, treat as brand new scan burst
-                let incomingText = text;
-                if (timeSinceLastChar > 250 && hardwareInput.length > 0 && text.startsWith(hardwareInput)) {
-                  incomingText = text.slice(hardwareInput.length);
-                }
-
-                if (!incomingText) {
-                  setHardwareInput("");
-                  return;
-                }
-
-                if (scanNotice) {
-                  setScanNotice(null);
-                }
-
-                // If hardware laser sends newline/return suffix, submit immediately
-                if (incomingText.includes("\n") || incomingText.includes("\r")) {
-                  handleHardwareScan(incomingText);
-                  return;
-                }
-
-                // If text is a QR code or exceeds retail barcode max (14 digits), wipe immediately and never display in box!
-                if (isQrOr2DCode(undefined, incomingText) || incomingText.length > 14) {
-                  setHardwareInput("");
-                  return;
-                }
-
-                setHardwareInput(incomingText);
-
-                const valid = cleanAndValidateBarcode(incomingText);
-                if (valid) {
-                  // For complete standard barcodes (13 or 14 digits), submit immediately without waiting
-                  if (valid.length >= 13) {
-                    handleHardwareScan(valid);
-                    return;
-                  }
-                  // For shorter barcodes (e.g. 7-digit CNP, 8-digit EAN-8), wait 100ms for remaining digits
-                  scanDebounceTimerRef.current = setTimeout(() => {
-                    handleHardwareScan(valid);
-                  }, 100);
-                } else {
-                  // Incomplete or non-matching barcode: auto-wipe after 200ms so it never stays or accumulates
-                  scanDebounceTimerRef.current = setTimeout(() => {
-                    setHardwareInput("");
-                  }, 200);
-                }
-              }}
-              onSubmitEditing={(e) => {
-                if (scanDebounceTimerRef.current) {
-                  clearTimeout(scanDebounceTimerRef.current);
-                  scanDebounceTimerRef.current = null;
-                }
-                const text = e.nativeEvent.text || "";
-                if (isQrOr2DCode(undefined, text) || text.length > 14) {
-                  setHardwareInput("");
-                  return;
-                }
-                handleHardwareScan(text);
-              }}
-              autoFocus={true}
-              blurOnSubmit={false}
-              onBlur={() => {
-                if (scanMode === "hardware") {
-                  inputRef.current?.focus();
-                }
-              }}
-              placeholder="Aguardando gatilho do PDA..."
-              placeholderTextColor={COLORS.gray}
-              showSoftInputOnFocus={false}
-            />
-            
-            <View style={styles.sensorRow}>
-              <View style={styles.pulseDot} />
-              <Text style={styles.sensorText}>Ligado ao Sensor Físico</Text>
-            </View>
+          {/* Indicador de Estado do Sensor */}
+          <View style={styles.sensorStatusBadge}>
+            <View style={styles.pulseDot} />
+            <Text style={styles.sensorText}>Sensor Laser Ativo</Text>
           </View>
 
+          {/* Botão Explícito para Digitar Código Manualmente */}
           <TouchableOpacity
-            style={styles.confirmButton}
+            style={styles.manualCodeButton}
             onPress={() => {
-              if (hardwareInput) {
-                handleHardwareScan(hardwareInput);
+              setManualSearchInput("");
+              setIsManualModalVisible(true);
+            }}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="keypad-outline" size={22} color={COLORS.primary} style={{ marginRight: 8 }} />
+            <Text style={styles.manualCodeButtonText}>Digitar Código Manual</Text>
+          </TouchableOpacity>
+
+          {/* Leitor laser oculto para captura do PDA sem despoletar teclado virtual */}
+          <TextInput
+            ref={inputRef}
+            style={styles.hiddenHardwareInput}
+            value={hardwareInput}
+            onChangeText={(text) => {
+              const now = Date.now();
+              const timeSinceLastChar = now - lastInputTimeRef.current;
+              lastInputTimeRef.current = now;
+
+              if (scanDebounceTimerRef.current) {
+                clearTimeout(scanDebounceTimerRef.current);
+                scanDebounceTimerRef.current = null;
+              }
+
+              // If more than 250ms elapsed since previous character, treat as brand new scan burst
+              let incomingText = text;
+              if (timeSinceLastChar > 250 && hardwareInput.length > 0 && text.startsWith(hardwareInput)) {
+                incomingText = text.slice(hardwareInput.length);
+              }
+
+              if (!incomingText) {
+                setHardwareInput("");
+                return;
+              }
+
+              if (scanNotice) {
+                setScanNotice(null);
+              }
+
+              // If hardware laser sends newline/return suffix, submit immediately
+              if (incomingText.includes("\n") || incomingText.includes("\r")) {
+                handleHardwareScan(incomingText);
+                return;
+              }
+
+              // If text is a QR code or exceeds retail barcode max (14 digits), wipe immediately
+              if (isQrOr2DCode(undefined, incomingText) || incomingText.length > 14) {
+                setHardwareInput("");
+                return;
+              }
+
+              setHardwareInput(incomingText);
+
+              const valid = cleanAndValidateBarcode(incomingText);
+              if (valid) {
+                // For complete standard barcodes (13 or 14 digits), submit immediately without waiting
+                if (valid.length >= 13) {
+                  handleHardwareScan(valid);
+                  return;
+                }
+                // For shorter barcodes (e.g. 7-digit CNP, 8-digit EAN-8), wait 100ms for remaining digits
+                scanDebounceTimerRef.current = setTimeout(() => {
+                  handleHardwareScan(valid);
+                }, 100);
+              } else {
+                // Incomplete or non-matching barcode: auto-wipe after 200ms
+                scanDebounceTimerRef.current = setTimeout(() => {
+                  setHardwareInput("");
+                }, 200);
               }
             }}
-          >
-            <Text style={styles.confirmButtonText}>CONFIRMAR MANUAL</Text>
-          </TouchableOpacity>
+            onSubmitEditing={(e) => {
+              if (scanDebounceTimerRef.current) {
+                clearTimeout(scanDebounceTimerRef.current);
+                scanDebounceTimerRef.current = null;
+              }
+              const text = e.nativeEvent.text || "";
+              if (isQrOr2DCode(undefined, text) || text.length > 14) {
+                setHardwareInput("");
+                return;
+              }
+              handleHardwareScan(text);
+            }}
+            autoFocus={false}
+            blurOnSubmit={false}
+            onFocus={() => {
+              Keyboard.dismiss();
+            }}
+            onBlur={() => {
+              if (scanMode === "hardware" && !isManualModalVisible) {
+                inputRef.current?.focus();
+                Keyboard.dismiss();
+              }
+            }}
+            showSoftInputOnFocus={false}
+          />
         </View>
+
+        {renderManualSearchModal()}
       </SafeAreaView>
     );
   }
@@ -696,12 +810,27 @@ export default function ScanProduct() {
         </View>
       )}
 
+      {/* Botão Digitar Código Manual na Câmara */}
+      <TouchableOpacity
+        style={styles.cameraManualCodeButton}
+        onPress={() => {
+          setManualSearchInput("");
+          setIsManualModalVisible(true);
+        }}
+        activeOpacity={0.8}
+      >
+        <Ionicons name="keypad-outline" size={18} color={COLORS.white} style={{ marginRight: 8 }} />
+        <Text style={styles.cameraManualCodeButtonText}>Digitar Código Manual</Text>
+      </TouchableOpacity>
+
       {/* Instrução Flutuante */}
       <View style={styles.instructionContainer}>
         <Text style={styles.instructionText}>
           Aponte a câmara para o código EAN
         </Text>
       </View>
+
+      {renderManualSearchModal()}
     </SafeAreaView>
   );
 }
@@ -844,68 +973,165 @@ const styles = StyleSheet.create({
     color: COLORS.gray,
     textAlign: "center",
     lineHeight: 20,
-    marginBottom: 35,
+    marginBottom: 20,
   },
-  inputContainer: {
-    width: "100%",
-    backgroundColor: COLORS.white,
-    borderRadius: 16,
-    padding: 20,
-    elevation: 1,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    marginBottom: 30,
+  hiddenHardwareInput: {
+    position: "absolute",
+    top: -9999,
+    left: -9999,
+    width: 1,
+    height: 1,
+    opacity: 0,
   },
-  inputLabel: {
-    fontSize: 12,
-    fontWeight: "bold",
-    color: COLORS.gray,
-    marginBottom: 10,
-    letterSpacing: 1,
-  },
-  hardwareTextInput: {
-    height: 55,
-    borderWidth: 2,
-    borderColor: COLORS.primary,
-    borderRadius: 10,
-    paddingHorizontal: 15,
-    fontSize: 18,
-    color: COLORS.black,
-    fontWeight: "bold",
-    backgroundColor: "#F9FBF7",
-  },
-  sensorRow: {
+  sensorStatusBadge: {
     flexDirection: "row",
     alignItems: "center",
-    marginTop: 12,
+    backgroundColor: "#E8F5E9",
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    marginTop: 10,
+    marginBottom: 25,
   },
   pulseDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
     backgroundColor: "#4CAF50",
-    marginRight: 6,
+    marginRight: 8,
   },
   sensorText: {
-    fontSize: 12,
-    color: "#4CAF50",
+    fontSize: 13,
+    color: "#2E7D32",
     fontWeight: "600",
   },
-  confirmButton: {
-    backgroundColor: COLORS.secondary,
+  manualCodeButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: COLORS.white,
+    borderWidth: 2,
+    borderColor: COLORS.primary,
+    borderRadius: 14,
     width: "100%",
-    height: 55,
+    height: 54,
+    elevation: 2,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+  },
+  manualCodeButtonText: {
+    color: COLORS.primary,
+    fontSize: 16,
+    fontWeight: "bold",
+  },
+  cameraManualCodeButton: {
+    position: "absolute",
+    bottom: 95,
+    alignSelf: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(0, 0, 0, 0.75)",
+    borderWidth: 1.5,
+    borderColor: "rgba(255, 255, 255, 0.6)",
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 25,
+    zIndex: 10,
+  },
+  cameraManualCodeButtonText: {
+    color: COLORS.white,
+    fontSize: 14,
+    fontWeight: "bold",
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.6)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 20,
+  },
+  modalContent: {
+    width: "100%",
+    maxWidth: 380,
+    backgroundColor: COLORS.white,
+    borderRadius: 18,
+    padding: 24,
+    elevation: 5,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+  },
+  modalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 12,
+  },
+  modalHeaderIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "#E8F5E9",
+    justifyContent: "center",
+    alignItems: "center",
+    marginRight: 12,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: "bold",
+    color: COLORS.darkPrimary,
+  },
+  modalSubtitle: {
+    fontSize: 14,
+    color: COLORS.gray,
+    marginBottom: 18,
+    lineHeight: 20,
+  },
+  modalInput: {
+    height: 52,
+    borderWidth: 1.5,
+    borderColor: COLORS.primary,
     borderRadius: 12,
+    paddingHorizontal: 16,
+    fontSize: 18,
+    color: COLORS.black,
+    fontWeight: "600",
+    backgroundColor: "#F9FBF7",
+    marginBottom: 20,
+  },
+  modalButtonsRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  modalCancelButton: {
+    flex: 1,
+    height: 48,
+    borderRadius: 10,
+    backgroundColor: "#F1F1F1",
     justifyContent: "center",
     alignItems: "center",
   },
-  confirmButtonText: {
+  modalCancelButtonText: {
+    color: COLORS.gray,
+    fontSize: 15,
+    fontWeight: "bold",
+  },
+  modalSearchButton: {
+    flex: 1,
+    height: 48,
+    borderRadius: 10,
+    backgroundColor: COLORS.primary,
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  modalSearchButtonText: {
     color: COLORS.white,
     fontSize: 15,
     fontWeight: "bold",
-    letterSpacing: 0.5,
   },
   // Camera view mask styles
   maskContainer: {

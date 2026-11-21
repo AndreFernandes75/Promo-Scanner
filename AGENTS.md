@@ -131,6 +131,118 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-21 (Segregação de Parafarmácias para Criação de Artigos e Supressão de Teclado no Scanner)
+- **1. Regra de Segregação Estrita de Parafarmácias vs Criação de Artigos Novos**:
+  - **Problema**: O método `findProductInBasket` devolvia incondicionalmente `OTHER_BASKET` sempre que um artigo scaneado existia no dicionário geral ou catálogo, impedindo a criação de artigos novos no Cabaz 230 (Central Total) e noutros cabazes.
+  - **Nova Regra de Negócio Implementada**:
+    - Cabazes de Parafarmácia identificados: `['181', '182', '183', '184', '185', '186']`.
+    - **Cabaz Central 230**: Qualquer leitura de artigo não constante da lista do cabaz da loja devolve estritamente `NOT_RECOGNIZED`, apresentando o banner "Artigo Não Encontrado" e disponibilizando imediatamente o botão **"Criar Artigo Novo"**.
+    - **Cabazes de Parafarmácia (`181..186`)**: Apenas devolve `OTHER_BASKET` ("Pertence a outro cabaz") quando o artigo scaneado pertence comprovadamente a uma **outra** parafarmácia (`181..186`) diferente do cabaz ativo. Se for um artigo de mercearia (Cabaz 230) ou um artigo não catalogado, devolve `NOT_RECOGNIZED`, permitindo ao shopper **"Criar Artigo Novo"**.
+  - **Alterações em Código**:
+    - `PromoScanner/lib/storage/offlineService.js` e `PromoScanner/app/storage/offlineService.js`: Adicionados `PARAFARMACIA_BASKET_IDS`, `isParafarmaciaBasket(basketId)` e reformulado passo 4 de `findProductInBasket`.
+    - `PromoScanner/backend/src/main/java/com/promoscanner/controller/CabazSemanalController.java`: Endpoint `/api/cabaz/offline-dictionary` atualizado para projetar `MAX(cs.numero_cabaz) as numero_cabaz`.
+    - `PromoScanner/app/(drawer)/formScan.tsx`: Alerta "Artigo Fora do Cabaz" restrito a cruzamentos entre parafarmácias; todos os outros casos abrem o fluxo de criação.
+- **2. Supressão Definitiva de Popups de Teclado no Scanner e Inclusão de "Digitar Código Manual"**:
+  - **Problema**: Ao scanejar com laser ou câmara, campos de texto com `autoFocus={true}` e chamadas `.focus()` despoletavam involuntariamente o teclado virtual do sistema operacional sobre o ecrã.
+  - **Resolução Implementada**:
+    - `scanProduct.tsx`:
+      - No modo Hardware, removida a caixa de texto visível "CÓDIGO DIGITALIZADO" e botão "CONFIRMAR MANUAL".
+      - O input recetor de laser de hardware foi posicionado fora do ecrã (`top: -9999, left: -9999, width: 1, height: 1, opacity: 0`) com `showSoftInputOnFocus={false}`, `autoFocus={false}` e chamada de `Keyboard.dismiss()`, garantindo que o teclado virtual nunca salta na leitura.
+      - Adicionado o botão explícito **"Digitar Código Manual"** (no modo Hardware e no modo Câmara).
+      - Criado o modal dedicado `isManualModalVisible`: apenas é despoletado quando o utilizador clica deliberadamente em "Digitar Código Manual", contendo campo numérico de texto com foco, botão "Pesquisar" e "Cancelar".
+    - `formScan.tsx` e `PriceKeyboardModal.tsx`:
+      - Removido `autoFocus={true}` dos inputs de captura secundários em `PriceKeyboardModal.tsx` e no modal de artigo não encontrado em `formScan.tsx`.
+- **3. Validações**:
+  - `fc.exe /b`: 0 diferenças entre `lib/storage/offlineService.js` e `app/storage/offlineService.js`.
+  - `npx tsc --noEmit`: 0 erros de compilação TypeScript no frontend.
+  - Backend Spring Boot compilado com sucesso (`mvn clean package -DskipTests`) e contentor `spring_pingodoce` reconstruído e ativo na porta 8080 em DEV (`159.173.143.87`).
+  - Testes diretos à API `/api/cabaz/offline-dictionary` confirmam 14.394 registos contendo `numero_cabaz`.
+
+### 2026-11-21 (Atualização do Histórico de Preços W46 em DEV e Confronto de Conversões)
+- **1. Atualização do Histórico de Preços para Controlo de Alertas (`precos_historicos_base`)**:
+  - **Origem dos Dados**: Colunas `PVP Conc. Prateleira` (preço regular) e `PVP Conc. c/ Promo` (preço de promoção / prateleira) da folha `Todas as Recolhas` de `C:\Users\gonca\Desktop\DadosPDPW\w46.xlsx`.
+  - **Salvaguarda**: Criada previamente a tabela de backup `precos_historicos_base_backup_w46` (11.496 registos).
+  - **Propagação Continente**: Preços de Continente propagados para as 4 variantes do grupo (`Continente`, `Cnt Modelo`, `Cnt Bom Dia`, `Continente Madeira`), garantindo cobertura aos shoppers em qualquer loja do grupo.
+  - **Resultados em DEV (`159.173.143.87`)**:
+    - Pares válidos extraídos de W46: **3.069**
+    - Registos existentes atualizados com novas variações: **516**
+    - Registos existentes inalterados/idênticos: **2.579**
+    - Novos registos inseridos: **4.543**
+    - Total de registos na tabela `precos_historicos_base`: **16.039** (anteriormente 11.496).
+    - Cobertura: **1.736 dos 2.020 artigos da Semana 48 (85.9%)** possuem agora histórico ativo de validação.
+  - **Validação de API**:
+    - Testes diretos à API REST (`GET /api/cabaz/search`) com autenticação JWT em DEV validados para Aldi (`319522`), Mercadona (`949299`), Continente (`754243`), Cnt Modelo (`754243`) e Cnt Bom Dia (`893465`).
+- **2. Confronto e Otimização de Conversões (`PVP Conc. Convertido` vs `fator_conversao`)**:
+  - **Origem dos Dados**: Relação $\text{fator\_conversao} = \frac{\text{PVP Conc. Convertido}}{\text{PVP Conc. Prateleira}}$ calculada a partir de `w46.xlsx` confrontada contra `artigos_concorrencia.fator_conversao`.
+  - **Resultados**:
+    - Pares analisados: **3.069**
+    - **Concordantes (97.0%)**: **2.978 pares** com paridade absoluta entre a folha W46 e a base de dados.
+    - **Divergentes**: **73 pares** com oportunidade de otimização/refinamento na base de dados.
+    - **Sem Registo na BD**: **18 pares** presentes em W46 sem correspondência em `artigos_concorrencia`.
+  - **Relatório Gerado**: Ficheiro Excel detalhado criado em `C:\Users\gonca\Desktop\site\Promo-Scanner\Confronto_Conversoes_W46_vs_BD.xlsx` com separadores individuais para cada categoria.
+
+### 2026-11-21 (Alimentação da Semana 48 em DEV e Correção de Segregação Estrita de Observações)
+- **1. Correção da Segregação de Observações e Descrição de Artigo Concorrente**:
+  - **Problema Reportado**: Quando se registavam observações nos artigos scaneados, o campo/coluna da descrição de artigo concorrente estava a ser preenchido/overwritten por essas observações. As observações devem ir estritamente para o campo de observações.
+  - **Causa Raiz Identificada**: Na query de extração/exportação do ficheiro `Recolhas_W47_Segunda_a_Sexta_Todas_Shoppers.xlsx` (e `test_w47_extraction.py`), a coluna `Desc Artigo Concorrente` usava indevidamente:
+    `COALESCE(ac.descricao_artigo_concorrente, crapp.descricao_artigo, r.observacoes, '') as desc_artigo_concorrente`
+    Sempre que um artigo recolhido não possuía artigo concorrente oficial associado na base de dados (`ac.descricao_artigo_concorrente` nulo), a query caía em `r.observacoes`, projetando o texto da observação (ex.: "1kg", "2-3kg", "Pack2", "Pk 4", "Promo", "Pack6") tanto na coluna de descrição concorrente como na coluna de observações (57 ocorrências).
+  - **Validação na Base de Dados**:
+    - Confirmado que na tabela `artigos_concorrencia` (tanto em DEV como em PROD), a coluna `descricao_artigo_concorrente` está 100% íntegra (0 registos corrompidos por observações).
+    - Na tabela `cabaz_recolha`, as observações são gravadas isoladamente na coluna `observacoes`.
+  - **Resolução Implementada**:
+    - Removido `r.observacoes` do `COALESCE` da coluna `desc_artigo_concorrente` em todos os scripts de extração:
+      `COALESCE(ac.descricao_artigo_concorrente, crapp.descricao_artigo, '') as desc_artigo_concorrente`
+    - Ficheiro `Recolhas_W47_Segunda_a_Sexta_Todas_Shoppers.xlsx` regenerado integralmente com 8.799 linhas. O campo `Desc Artigo Concorrente` apresenta agora estritamente a descrição concorrente oficial ou vazio, e o campo `Observações` preserva 100% das observações recolhidas.
+- **2. Atualização e Alimentação da Semana 48 (`202648`) em DEV (`159.173.143.87`)**:
+  - **Ficheiros Fonte Processados (`C:\Users\gonca\Desktop\site\Promo-Scanner\Dados Novos`)**:
+    - `Cabaz de Shopping_central_parafarmacia 20261120.xlsx`: 2.021 linhas inseridas em `cabaz_semanal` (Cabaz 230: 1.795 artigos; Cabazes 181..186: 226 artigos; 2.020 artigos únicos).
+    - `20261120_EANs_cabaz total.xlsx`: 9.485 EANs base/master válidos (`Geral`) associados aos artigos do cabaz W48.
+    - `20261120_Relações_Insígnias.xlsx`: 5.022 relações com estatuto 'Aprovado' integradas em `artigos_concorrencia` e `artigos_ean`.
+    - `20261120_Recolha Manual_Insígnias.xlsx`: 1.451 pares `(insignia, artigo)` atualizados com `peso_variavel_permitido = true` (incluindo padaria/pastelaria).
+  - **2. Propagação Cruzada do Grupo Continente**:
+    - **Regra de Negócio Implementada**: Qualquer relação de concorrência que indique `CONTINENTE`, `CNT BOM DIA` ou `CONTINENTE MADEIRA` propaga automaticamente as suas características de artigo concorrente (descrição de artigo concorrente, quantidades líquidas, fator de conversão e mapeamentos EAN) para as 4 variantes: `['Continente', 'Cnt Bom Dia', 'Continente Madeira', 'Cnt Modelo']`.
+    - **Resultado**: 7.001 registos de concorrência gerados; relações de Continente perfeitamente sincronizadas em todas as insígnias do grupo.
+  - **3. Sincronização Estrita de EANs e Preservação de Artigos Criados**:
+    - Tabela `artigos_ean` truncada e repovoada com 17.613 registos (14.383 EANs únicos).
+    - Preservados os 25 EANs de artigos criados na app (`artigos_criados_app`).
+    - Eliminados todos os mapeamentos de semanas anteriores que não constam na lista oficial da Semana 48.
+    - Contentor `spring_pingodoce` reiniciado em DEV para recarregar caches em memória do `EanMappingService`.
+  - **4. Validação e Testes com 100% de Sucesso em DEV (`159.173.143.87:8080`)**:
+    - `GET /api/cabaz/semanas` $\rightarrow$ inclui `'202648'`.
+    - `GET /api/cabaz/search` (Cabaz 230 Central Total) $\rightarrow$ **1.795 artigos** exatos.
+    - `GET /api/cabaz/ean/4056489204046` (EAN obsoleto) $\rightarrow$ **HTTP 404 Not Found** (rejeitado).
+    - `GET /api/cabaz/ean/4068264001481` (EAN Aldi W48) $\rightarrow$ **HTTP 200 OK** (Artigo `691349`).
+    - Propagação Continente (EAN `5601312513735` / Artigo `856787` de CNT BOM DIA) $\rightarrow$ devolve com sucesso `COXINHAS FRANGO FORNO CNT 360G` em `Continente`, `Cnt Bom Dia` e `Cnt Modelo`.
+    - `/api/cabaz/offline-dictionary` $\rightarrow$ 14.393 entradas; EAN obsoleto **ausente** (`False`); novos EANs **presentes** (`True`).
+  - **5. Salvaguardas**: Base de dados de produção (`165.227.173.57`) **não foi tocada**. Criadas tabelas de backup em DEV: `cabaz_semanal_backup_w48`, `artigos_ean_backup_w48`, `artigos_concorrencia_backup_w48`.
+
+### 2026-11-20 (Sincronização Estrita de EANs na BD de DEV com a Lista W47 e Eliminação de Histórico Obsoleto)
+- **1. Eliminação de Mapeamentos Obsoletos em DEV (`159.173.143.87`)**:
+  - **Problema Reportado**: Ao pistolar o EAN `4056489204046` (ou `4056789204046`), o sistema devolvia o artigo Pingo Doce `986428` (`BARRA AVEIA C CARAMELO E AMÊNDOAS 140G C`), exatamente como no EAN `4335619332850`. O primeiro EAN pertencia a histórico antigo e não consta no ficheiro de relações da Semana 47.
+  - **Causa Raiz**: A tabela `artigos_ean` acumulou 34.418 registos de semanas anteriores. Na semana 47, o Lidl alterou o EAN para `4335619332850`, mas o EAN anterior `4056489204046` permaneceu na base de dados (`ON CONFLICT DO NOTHING`). Havia 11.017 mapeamentos de concorrência obsoletos na BD.
+  - **Resolução Executada em DEV**:
+    - Criada tabela de backup `artigos_ean_backup_20261120`.
+    - Extraídos os 6.835 mapeamentos concorrentes oficiais de `20261113_Relações_Insígnias.xlsx`.
+    - Extraídos os 9.498 EANs base/master Pingo Doce de `20261113_EANs_cabaz total.xlsx` (`Geral`).
+    - Preservados os 25 EANs de artigos criados na app (`artigos_criados_app`).
+    - Tabela `artigos_ean` truncada e repovoada com os 16.358 registos estritamente válidos da Semana 47.
+    - Contentor `spring_pingodoce` reiniciado em DEV para atualizar a cache do `EanMappingService`.
+  - **Validação com Testes de API em DEV (`159.173.143.87:8080`)**:
+    - `GET /api/cabaz/ean/4056489204046` $\rightarrow$ **HTTP 404 Not Found** (artigo não reconhecido, não abre formulário).
+    - `GET /api/cabaz/ean/4335619332850` $\rightarrow$ **HTTP 200 OK** (devolve artigo `986428` com sucesso).
+    - `/api/cabaz/offline-dictionary` $\rightarrow$ `4056489204046` com **0 ocorrências**; `4335619332850` presente com `nome: "BARRA AVEIA C CARAMELO E AMÊNDOAS 140G C"`.
+- **2. Extração Integral de Recolhas W47 Segunda a Sexta (8.799 Registos)**:
+  - Ficheiro gerado: `Recolhas_W47_Segunda_a_Sexta_Todas_Shoppers.xlsx`.
+  - Formato estrito oficial de 29 colunas (`Semana`, `Dia` [YYYYMMDD], `Descricao Categoria`, `Codigo do  Artigo`, `Descricao Artigo`, `UMV`, `Marca Shopping`, `Descrição insignia`, `Descrição de Loja`, `PVP Conc. c/ Promo`, `PVP Conc. Convertido c/ Promo`, `PVP Conc. Prateleira`, `PVP Conc. Convertido`, `Desc Artigo Concorrente`, `Promoção`, `Observações`, `Shopper`, `Nome Director`, `Nome Category Manager`, `Codigo Area`, `Descricao Area`, `Codigo Divisao`, `Descricao Divisao`, `Codigo Familia`, `Descricao Familia`, `Codigo Categoria`, `Descricao Categoria`, `Codigo Sub Categoria`, `Descricao Sub Categoria`).
+  - Campo `Promoção` formatado com `"Promoção"` ou célula vazia.
+  - Separadores individuais por insígnia (`Aldi`, `Auchan`, `Continente`, `Intermarche`, `Lidl`, `Mercadona`) incluídos.
+- **3. Ficheiros de Apoio Gerados**:
+  - `Recolhas_Rosa_Artigos_Criados_W47.xlsx`: Análise detalhada das recolhas da Rosa com 8 artigos criados, 21 artigos com CNP/referências na descrição e 7 artigos criados em semanas anteriores.
+  - `Artigos_Criados_Shopping_Hoje_2026-11-20.xlsx`: 6 artigos criados pelo utilizador shopping em Continente Ovar.
+  - `Artigos_Criados_Claudia_W47.xlsx`: 4 artigos criados hoje no Lidl Alverca + 4 artigos criados no Mercadona Alverca.
+  - `Artigos_Criados_Lidl_Semana45.xlsx`: 5 artigos criados/recolhidos no Lidl Alverca na Semana 45.
+
 ### 2026-11-19 (Isolamento Estrito de Artigos Criados por Shopper e Cartão de Visita, Deduplicação e Área Outros)
 - **1. Isolamento Estrito de Artigos Criados por Shopper e Cartão de Visita**:
   - **Problema Reportado**: Quando um shopper criava um artigo na app (ex.: "lata pepsi 350ml" pelo user Gonçalo), ao descarregar o cabaz semanal por outro shopper (ex.: user André), esse artigo criado surgia indevidamente na lista "Por Recolher" do segundo shopper.
