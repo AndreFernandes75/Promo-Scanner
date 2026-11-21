@@ -150,7 +150,7 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
   - `npx tsc --noEmit`: 0 erros.
   - `fc.exe /b`: 0 diferenças entre ficheiros gémeos `lib/` e `app/`.
   - Git Commit: `24b51122` em `develop`.
-  - EAS Build Preview APK: `c69f1950-8865-45ec-b638-f5bb5460af40` (em curso).
+  - EAS Build Preview APK: `c69f1950-8865-45ec-b638-f5bb5460af40` (concluído: `https://expo.dev/artifacts/eas/RQN9kL8JilvGRpcsCI4oyi9dxG3IKCBkBVu_VM10S2s.apk`).
 
 ### 2026-11-21 (Segregação de Parafarmácias para Criação de Artigos e Supressão de Teclado no Scanner)
 - **1. Regra de Segregação Estrita de Parafarmácias vs Criação de Artigos Novos**:
