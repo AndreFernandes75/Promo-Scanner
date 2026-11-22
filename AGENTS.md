@@ -152,6 +152,12 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
   - `fc.exe /b`: 0 diferenças entre ficheiros gémeos `lib/` e `app/`.
   - Suíte de testes unitários `test_rapid_scanner.js`: 6 testes aprovados com 100% de sucesso.
   - Commits integrados em `fix/scanner-rapid-mode`, `main` e `develop` (`100716d6`).
+- **5. Build EAS Preview (APK de Produção)**:
+  - **ID**: `70d7f9be-a01a-4bd5-bde1-620ccf8b06c0`
+  - **Perfil**: `preview` (APK autónomo para Android)
+  - **Estado**: Finished (Sucesso)
+  - **Link de Download do APK**: `https://expo.dev/artifacts/eas/CG1zt1ktlVFvccGqiOjWotpwStS0YXFFgDS-18QkmBM.apk`
+  - **Dashboard Expo**: `https://expo.dev/accounts/levelsource-lda/projects/PromoScanner/builds/70d7f9be-a01a-4bd5-bde1-620ccf8b06c0`
 
 ### 2026-11-22 (Migração Concluída para Produção: BD, Backend Spring Boot e APK EAS)
 - **1. Preservação Estrita de Utilizadores e Recolhas de Campo em PROD (`165.227.173.57`)**:
