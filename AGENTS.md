@@ -131,6 +131,28 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-22 (Resolução Definitiva de Bloqueios e Aceleração do Scanner Físico PDA)
+- **1. Resolução do Encravamento por Dessincronização do Buffer Nativo Android (`EditText`)**:
+  - **Problema**: O leitor de hardware envia caracteres como HID keyboard. Ao detetar 13 dígitos, o código chamava `setHardwareInput("")` (estado assíncrono do React), mas nunca chamava `inputRef.current?.clear()` no `EditText` nativo do Android. O sufixo Enter (`\r\n`) ou o código da leitura seguinte concatenava no buffer nativo (26, 39 caracteres), ativando o filtro de rejeição silenciosa `incomingText.length > 14` e congelando o scanner permanentemente.
+  - **Resolução Implementada**:
+    - Adicionada chamada síncrona `inputRef.current?.clear()` em todos os pontos de limpeza e foco do leitor.
+    - Implementada recuperação automática de códigos concatenados em `handleHardwareScan`: se chegarem $>14$ dígitos por rajada rápida, o leitor extrai automaticamente o último código válido nos dígitos finais (13 dígitos EAN-13, 14 dígitos ITF, 8 dígitos EAN-8, 7 dígitos CNP) e limpa o buffer nativo de imediato, garantindo que leituras em sucessão rápida nunca são descartadas nem encravam.
+    - Adicionada janela de deduplicação de 450ms (`lastProcessedBarcodeRef`) para suprimir disparos repetidos gerados pelo sufixo `\n`/Enter do mesmo scan.
+    - Adicionado watchdog de segurança de 600ms para destravar incondicionalmente a flag `isProcessingScanRef`.
+- **2. Eliminação de Chamadas de Rede Bloqueadoras no `findProductInBasket`**:
+  - **Problema**: Ao ler um artigo não constante do cabaz ativo com dados carregados, o serviço executava `apiFetch('/api/cabaz/search')` com timeout de 800ms + retries e pesquisas sequenciais noutros cabazes, bloqueando a thread do scanner por 1.6s a 2.4s por artigo em ambiente de loja sem rede.
+  - **Resolução Implementada**:
+    - `PromoScanner/lib/storage/offlineService.js` e `PromoScanner/app/storage/offlineService.js`: Se `cached` estiver presente em memória/cache, a verificação é 100% síncrona/em-memória. Se o artigo não consta do cabaz, verifica instantaneamente o dicionário offline (`dictEntry.numeroCabaz`) em $<0.1$ms e retorna de imediato `OTHER_BASKET` (para parafarmácias) ou `NOT_RECOGNIZED` (para mercearia/cabaz 230). Chamadas de rede só ocorrem como fallback se o cabaz não tiver sido descarregado previamente.
+- **3. Foco Imediato e Cache de Contexto em Memória**:
+  - Removido delay de 150ms na entrada de ecrã para foco instantâneo do leitor laser.
+  - Adicionado `onTouchStart` no container de hardware para auto-recuperação de foco e dismiss do teclado virtual em qualquer toque no ecrã.
+  - Adicionado `storeContextRef` no ecrã do scanner para evitar 5 leituras repetidas de `AsyncStorage` (`week, insignia, loja, basketId, cabazType`) a cada leitura de código de barras.
+- **4. Validações**:
+  - `npx tsc --noEmit`: 0 erros de compilação.
+  - `fc.exe /b`: 0 diferenças entre ficheiros gémeos `lib/` e `app/`.
+  - Suíte de testes unitários `test_rapid_scanner.js`: 6 testes aprovados com 100% de sucesso.
+  - Commits integrados em `fix/scanner-rapid-mode`, `main` e `develop` (`100716d6`).
+
 ### 2026-11-22 (Migração Concluída para Produção: BD, Backend Spring Boot e APK EAS)
 - **1. Preservação Estrita de Utilizadores e Recolhas de Campo em PROD (`165.227.173.57`)**:
   - Tabela `users`: **33 utilizadores e respetivas passwords com hash BCrypt 100% preservados**. Nenhuma conta foi alterada ou apagada.
