@@ -1411,12 +1411,28 @@ export const findProductInBasket = async (barcode, semana, insignia, loja, baske
       if (uncollected) return { status: "FOUND", product: uncollected };
       const anyMatch = cached.find(matchesProduct);
       if (anyMatch) return { status: "FOUND", product: anyMatch };
+
+      // Scanned product is NOT in active basket, and the basket is fully cached locally!
+      // NEVER make blocking network calls (apiFetch) which cause PDA scanner latency and dropped scans.
+      const activeIsPara = isParafarmaciaBasket(basketId);
+      if (activeIsPara) {
+        const normActiveBasket = String(basketId).trim();
+        const dictBasket = dictEntry?.numeroCabaz || dictEntry?.numero_cabaz;
+        if (dictBasket && isParafarmaciaBasket(dictBasket) && String(dictBasket).trim() !== normActiveBasket) {
+          return {
+            status: "OTHER_BASKET",
+            product: null,
+            dictEntry: { ...(dictEntry || {}), numeroCabaz: String(dictBasket).trim() },
+          };
+        }
+      }
+      return { status: "NOT_RECOGNIZED", product: null };
     }
   } catch (e) {
     console.warn("findProductInBasket cache error:", e);
   }
 
-  // 3. Fallback: scoped API search if network is available
+  // 3. Fallback: only if cache was NOT available (e.g. initial download incomplete)
   try {
     const normBasket = basketId || "230";
     const res = await apiFetch(

@@ -60,6 +60,14 @@ export default function ScanProduct() {
   const scanDebounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastInputTimeRef = useRef(0);
   const isProcessingScanRef = useRef(false);
+  const lastProcessedBarcodeRef = useRef({ code: "", timestamp: 0 });
+  const storeContextRef = useRef<{
+    cabazType: string | null;
+    week: string | null;
+    insignia: string | null;
+    loja: string | null;
+    basketId: string | null;
+  } | null>(null);
   const isFocused = useIsFocused();
 
   const [permission, requestPermission] = useCameraPermissions();
@@ -68,6 +76,7 @@ export default function ScanProduct() {
     useCallback(() => {
       setScanned(false);
       setHardwareInput("");
+      inputRef.current?.clear();
       setScanNotice(null);
       setIsManualModalVisible(false);
       setManualSearchInput("");
@@ -82,14 +91,35 @@ export default function ScanProduct() {
         scanNoticeTimerRef.current = null;
       }
 
+      // Preload store context in memory to avoid 5 AsyncStorage disk reads on every scan
+      Promise.all([
+        getSelectedCabazType(),
+        getSelectedWeek(),
+        getSelectedInsignia(),
+        getSelectedLoja(),
+        getSelectedBasketId(),
+      ]).then(([cabazType, week, insignia, loja, basketId]) => {
+        storeContextRef.current = { cabazType, week, insignia, loja, basketId };
+      }).catch(() => {});
+
       const loadPreferredMode = async () => {
         if (params.scanMethod === "camera" || params.scanMethod === "hardware") {
           setScanMode(params.scanMethod);
           await savePreferredScanMode(params.scanMethod);
+          if (params.scanMethod === "hardware") {
+            inputRef.current?.clear();
+            inputRef.current?.focus();
+            Keyboard.dismiss();
+          }
         } else {
           const pref = await getPreferredScanMode();
           if (pref === "camera" || pref === "hardware") {
             setScanMode(pref);
+            if (pref === "hardware") {
+              inputRef.current?.clear();
+              inputRef.current?.focus();
+              Keyboard.dismiss();
+            }
           } else {
             setScanMode("select");
           }
@@ -146,11 +176,9 @@ export default function ScanProduct() {
   // Focus input automatically in hardware scan mode without popping soft keyboard
   useEffect(() => {
     if (scanMode === "hardware" && isFocused && !isManualModalVisible) {
-      const timer = setTimeout(() => {
-        inputRef.current?.focus();
-        Keyboard.dismiss();
-      }, 150);
-      return () => clearTimeout(timer);
+      inputRef.current?.clear();
+      inputRef.current?.focus();
+      Keyboard.dismiss();
     }
   }, [scanMode, isFocused, isManualModalVisible]);
 
@@ -163,15 +191,44 @@ export default function ScanProduct() {
   }
 
   const processScannedBarcode = async (validBarcode: string, scanMethod: "camera" | "hardware") => {
+    const now = Date.now();
+    if (
+      lastProcessedBarcodeRef.current.code === validBarcode &&
+      now - lastProcessedBarcodeRef.current.timestamp < 450
+    ) {
+      // Duplicate trigger from the same scan burst (e.g. trailing Enter keystroke)
+      inputRef.current?.clear();
+      setHardwareInput("");
+      return;
+    }
+
     if (isProcessingScanRef.current) return;
     isProcessingScanRef.current = true;
+    lastProcessedBarcodeRef.current = { code: validBarcode, timestamp: now };
     setScanned(true);
 
+    const unlockWatchdog = setTimeout(() => {
+      isProcessingScanRef.current = false;
+      setScanned(false);
+    }, 600);
+
     try {
-      const cabazType = await getSelectedCabazType();
+      let ctx = storeContextRef.current;
+      if (!ctx || !ctx.week) {
+        const [cabazType, week, insignia, loja, basketId] = await Promise.all([
+          getSelectedCabazType(),
+          getSelectedWeek(),
+          getSelectedInsignia(),
+          getSelectedLoja(),
+          getSelectedBasketId(),
+        ]);
+        ctx = { cabazType, week, insignia, loja, basketId };
+        storeContextRef.current = ctx;
+      }
 
       // In Shopping Livre mode, allow scanning any article freely
-      if (cabazType === "livre") {
+      if (ctx.cabazType === "livre") {
+        clearTimeout(unlockWatchdog);
         router.replace({
           pathname: "/formScan",
           params: { ean: validBarcode, fromScan: "true", scanMethod, returnTo: params.returnTo },
@@ -179,17 +236,11 @@ export default function ScanProduct() {
         return;
       }
 
-      // Cabaz Semanal mode: strictly validate against active basket!
-      const [week, insignia, loja, basketId] = await Promise.all([
-        getSelectedWeek(),
-        getSelectedInsignia(),
-        getSelectedLoja(),
-        getSelectedBasketId(),
-      ]);
-
-      const scanResult = await findProductInBasket(validBarcode, week, insignia, loja, basketId);
+      // Cabaz Semanal mode: validate against active basket!
+      const scanResult = await findProductInBasket(validBarcode, ctx.week, ctx.insignia, ctx.loja, ctx.basketId);
 
       if (scanResult.status === "FOUND" && scanResult.product) {
+        clearTimeout(unlockWatchdog);
         setScanNotice(null);
         const isCreated = Boolean(
           scanResult.product.isCreatedArticle ||
@@ -220,19 +271,19 @@ export default function ScanProduct() {
         });
       } else if (scanResult.status === "OTHER_BASKET") {
         // Scanned article belongs to ANOTHER cabaz!
+        clearTimeout(unlockWatchdog);
+        inputRef.current?.clear();
         setHardwareInput("");
         isProcessingScanRef.current = false;
         setScanned(false);
         if (scanMode === "hardware") {
-          setTimeout(() => {
-            inputRef.current?.focus();
-            Keyboard.dismiss();
-          }, 50);
+          inputRef.current?.focus();
+          Keyboard.dismiss();
         } else if (scanMethod === "camera") {
           setTimeout(() => {
             setScanned(false);
             isProcessingScanRef.current = false;
-          }, 1200);
+          }, 1000);
         }
 
         try {
@@ -253,19 +304,19 @@ export default function ScanProduct() {
       } else {
         // Scanned article was NOT recognized anywhere (not found in active basket or catalog)
         // Never block with Alert.alert! Scanner stays 100% live and ready for next scan!
+        clearTimeout(unlockWatchdog);
+        inputRef.current?.clear();
         setHardwareInput("");
         isProcessingScanRef.current = false;
         setScanned(false);
         if (scanMode === "hardware") {
-          setTimeout(() => {
-            inputRef.current?.focus();
-            Keyboard.dismiss();
-          }, 50);
+          inputRef.current?.focus();
+          Keyboard.dismiss();
         } else if (scanMethod === "camera") {
           setTimeout(() => {
             setScanned(false);
             isProcessingScanRef.current = false;
-          }, 1200);
+          }, 1000);
         }
 
         try {
@@ -285,7 +336,12 @@ export default function ScanProduct() {
         }, 6000);
       }
     } catch (err) {
+      clearTimeout(unlockWatchdog);
       console.warn("Error verifying basket article in scanner:", err);
+      inputRef.current?.clear();
+      setHardwareInput("");
+      isProcessingScanRef.current = false;
+      setScanned(false);
       setScanNotice(null);
       router.replace({
         pathname: "/formScan",
@@ -331,17 +387,36 @@ export default function ScanProduct() {
       scanDebounceTimerRef.current = null;
     }
 
-    setHardwareInput(""); // Always wipe input buffer immediately
-
     const cleanData = (data || "").trim().replace(/\r|\n/g, "");
-    if (!cleanData) return;
-
-    // Reject QR codes or codes > 14 digits silently without throwing blocking Alert modals
-    if (isQrOr2DCode(undefined, cleanData) || cleanData.length > 14) {
+    if (!cleanData) {
+      inputRef.current?.clear();
+      setHardwareInput("");
       return;
     }
 
-    const validBarcode = cleanAndValidateBarcode(cleanData);
+    // Direct match check first
+    let validBarcode = cleanAndValidateBarcode(cleanData);
+
+    // If cleanData is > 14 or concatenated multiple scans (e.g. 26 digits),
+    // recover the valid retail barcode from the trailing digits (EAN-13, ITF-14, EAN-8, CNP)
+    if (!validBarcode && cleanData.length >= 7) {
+      const cleanDigits = cleanData.replace(/\D/g, "");
+      for (const len of [13, 14, 8, 7]) {
+        if (cleanDigits.length >= len) {
+          const candidate = cleanDigits.slice(-len);
+          const candidateValid = cleanAndValidateBarcode(candidate);
+          if (candidateValid) {
+            validBarcode = candidateValid;
+            break;
+          }
+        }
+      }
+    }
+
+    // Always synchronously clear the native Android EditText and state buffer
+    inputRef.current?.clear();
+    setHardwareInput("");
+
     if (!validBarcode) {
       return;
     }
@@ -507,7 +582,15 @@ export default function ScanProduct() {
   // Render Hardware Scan Mode
   if (scanMode === "hardware") {
     return (
-      <SafeAreaView style={styles.hardwareContainer}>
+      <SafeAreaView
+        style={styles.hardwareContainer}
+        onTouchStart={() => {
+          if (scanMode === "hardware" && !isManualModalVisible) {
+            inputRef.current?.focus();
+            Keyboard.dismiss();
+          }
+        }}
+      >
         <View style={styles.hardwareHeader}>
           <TouchableOpacity 
             style={styles.backButtonHeader} 
@@ -630,6 +713,7 @@ export default function ScanProduct() {
               }
 
               if (!incomingText) {
+                inputRef.current?.clear();
                 setHardwareInput("");
                 return;
               }
@@ -644,9 +728,9 @@ export default function ScanProduct() {
                 return;
               }
 
-              // If text is a QR code or exceeds retail barcode max (14 digits), wipe immediately
+              // If text exceeds retail barcode max (14 digits) or QR, handleHardwareScan recovers trailing barcode & wipes native buffer
               if (isQrOr2DCode(undefined, incomingText) || incomingText.length > 14) {
-                setHardwareInput("");
+                handleHardwareScan(incomingText);
                 return;
               }
 
@@ -659,15 +743,16 @@ export default function ScanProduct() {
                   handleHardwareScan(valid);
                   return;
                 }
-                // For shorter barcodes (e.g. 7-digit CNP, 8-digit EAN-8), wait 100ms for remaining digits
+                // For shorter barcodes (e.g. 7-digit CNP, 8-digit EAN-8), wait 75ms for remaining digits
                 scanDebounceTimerRef.current = setTimeout(() => {
                   handleHardwareScan(valid);
-                }, 100);
+                }, 75);
               } else {
-                // Incomplete or non-matching barcode: auto-wipe after 200ms
+                // Incomplete or non-matching barcode: auto-wipe after 180ms
                 scanDebounceTimerRef.current = setTimeout(() => {
+                  inputRef.current?.clear();
                   setHardwareInput("");
-                }, 200);
+                }, 180);
               }
             }}
             onSubmitEditing={(e) => {
@@ -676,10 +761,6 @@ export default function ScanProduct() {
                 scanDebounceTimerRef.current = null;
               }
               const text = e.nativeEvent.text || "";
-              if (isQrOr2DCode(undefined, text) || text.length > 14) {
-                setHardwareInput("");
-                return;
-              }
               handleHardwareScan(text);
             }}
             autoFocus={false}
