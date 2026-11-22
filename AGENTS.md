@@ -131,6 +131,41 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-22 (Migração Concluída para Produção: BD, Backend Spring Boot e APK EAS)
+- **1. Preservação Estrita de Utilizadores e Recolhas de Campo em PROD (`165.227.173.57`)**:
+  - Tabela `users`: **33 utilizadores e respetivas passwords com hash BCrypt 100% preservados**. Nenhuma conta foi alterada ou apagada.
+  - Tabela `cabaz_recolha`: **28.223 registos de recolha de campo efetuados pelas shoppers 100% preservados**.
+  - Tabela `artigos_criados_app`: Truncada conforme instrução explícita do utilizador, iniciando a Semana 48 a limpo.
+  - Tabelas de salvaguarda criadas antes da migração: `cabaz_semanal_backup_pre_w48`, `artigos_ean_backup_pre_w48`, `artigos_concorrencia_backup_pre_w48`, `precos_historicos_base_backup_pre_w48`, `artigos_criados_app_backup_pre_w48`.
+- **2. Sincronização Integral da Base de Dados (DEV $\rightarrow$ PROD)**:
+  - `cabaz_semanal`: Carregada a **Semana 202648 com 2.023 artigos** (1.795 no Cabaz Central 230 e 228 nos Cabazes de Parafarmácia 181..186). Histórico de semanas anteriores (`202647`, `202646`, etc.) preservado intacto (total: 12.799 linhas).
+  - `artigos_concorrencia`: **20.877 registos** sincronizados com regras de padaria/recolha manual de peso variável e propagação cruzada de Continente para as 4 insígnias do grupo (`Continente`, `Cnt Modelo`, `Cnt Bom Dia`, `Continente Madeira`).
+  - `artigos_ean`: **17.615 registos** com mapeamento estrito da Semana 48 (Geral 9.485, Continente 1.073, Cnt Modelo 1.069, Cnt Bom Dia 1.069, Continente Madeira 1.069, Intermarché 813, Lidl 794, Mercadona 770, Auchan 757, Aldi 716). Todos os EANs obsoletos de semanas anteriores foram purgados.
+  - `precos_historicos_base`: **16.039 registos** com histórico de preços atualizado a partir de W46 e propagação Continente, garantindo cobertura de 85.9% nos limites de alerta de preços para as shoppers.
+  - Sequences sincronizadas com `setval` para todas as tabelas.
+- **3. Atualização e Deploy do Backend Spring Boot em Produção (`spring_pingodoce`)**:
+  - Código fonte atualizado transferido para `/home/app/backend` via SCP com backup prévio em `/home/app/backend_backup_pre_w48`.
+  - Recompilação Maven (`BUILD SUCCESS`) e contentor Docker reconstruído via `docker compose up -d --build backend`.
+  - Contentor `spring_pingodoce` ativo e operacional na porta 8080.
+  - **Validação de Endpoints de Produção via REST API**:
+    - `GET /api/cabaz/semanas` $\rightarrow$ HTTP 200 (inclui `'202648'`).
+    - `GET /api/cabaz/offline-dictionary` $\rightarrow$ HTTP 200 (14.395 artigos, chave `numero_cabaz` presente e projetada para segregação de parafarmácias).
+    - `GET /api/cabaz/lojas-insignias?semana=202648` $\rightarrow$ HTTP 200 (132 lojas e insígnias ativas).
+    - `GET /api/cabaz/search` $\rightarrow$ HTTP 200 (1.795 artigos no Cabaz Central 230).
+    - `GET /api/cabaz/ean/4056489204046` (EAN obsoleto) $\rightarrow$ HTTP 404 Not Found (rejeitado corretamente).
+    - `GET /api/cabaz/ean/4068264001481` (EAN Aldi W48) $\rightarrow$ HTTP 200 OK.
+    - `GET /api/cabaz/ean/5601312513735` (EAN Continente Cruzado) $\rightarrow$ HTTP 200 OK.
+- **4. Merge para `main` e Build EAS de Produção**:
+  - Fast-forward merge de `develop` para `main` (0 conflitos).
+  - Verificação de tipos TypeScript: `npx tsc --noEmit` $\rightarrow$ 0 erros.
+  - Roteamento dinâmico em `app.config.js`: Detecta `main`, define `isProduction = true`, nome da app `"Promo Scanner"` e API `http://165.227.173.57:8080`.
+  - **EAS Build de Produção (APK)**:
+    - **ID**: `dc51b2cf-55cd-43ef-8205-37ae355e6f49`
+    - **Perfil**: `preview` (APK autónomo para Android)
+    - **Estado**: Finished (Sucesso)
+    - **Link de Download do APK**: `https://expo.dev/artifacts/eas/FQID_LREeWBRUgI5J6ndwOT_kv_pbVAPj6o2SX1AzN0.apk`
+    - **Dashboard Expo**: `https://expo.dev/accounts/levelsource-lda/projects/PromoScanner/builds/dc51b2cf-55cd-43ef-8205-37ae355e6f49`
+
 ### 2026-11-21 (Resiliência de Download e Atualização Offline/Online Sem Loops)
 - **1. Resiliência do Botão "DESCARREGAR" e Eliminação de Bloqueio de 2 Minutos**:
   - **Problema**: Ao carregar em "DESCARREGAR" na Home com cartões iniciados mas não submetidos, a app tentava sincronizar `syncPendingCollections` com `timeout: 120000` (2 minutos). Se os dados estivessem desligados ou a religar, a aplicação ficava congelada durante 120s sem qualquer feedback visual de carregamento.
