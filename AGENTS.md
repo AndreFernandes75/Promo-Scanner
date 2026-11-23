@@ -131,6 +131,29 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-23 (Eliminação Total de Delays e Travamentos no Scan Sequencial Rápido)
+- **1. Diagnóstico do Travamento de Vários Segundos ao Pistolar Sequencialmente**:
+  - **Problema Relatado**: "Ainda existe um certo delay quando estou a pistolar sequencialmente os codigos de barra, por vezes trava uns segundos ate deixar novamente pistolar codigos".
+  - **Causa Raiz 1 (Chamadas de Rede Bloqueadoras `apiFetch` no Scanner)**:
+    - Em `offlineService.js` (linhas 1489-1502 e 1547-1565), caso um artigo não estivesse em cache ou ocorresse disparidade de chave de cabaz, `findProductInBasket` efetuava chamadas HTTP (`apiFetch`) com timeout de 800ms e retries automáticos. Em ambiente de supermercado com rede oscilante, isto bloqueava a execução durante **1.6s a 3.2s**.
+    - **Solução Implementada**: Removidas todas as chamadas de rede de `findProductInBasket`. A resolução é estritamente offline-first: se o artigo não constar do cabaz local nem do dicionário, devolve instantaneamente `NOT_RECOGNIZED` a **0.05ms**, permitindo ao leitor continuar imediatamente sem esperar pela rede.
+  - **Causa Raiz 2 (Disparidade de Chaves de Cache `#` vs `#230`)**:
+    - `getSelectedBasketId()` devolvia `""` para o cabaz central (230). Diferentes métodos gravavam com chave terminada em `#` e outros em `#230`, quebrando a correspondência de cache em memória (`inMemoryStoreKey === key`).
+    - **Solução Implementada**: Criada função `normalizeBasketKeyId(basketId)` que mapeia consistentemente `""`, `null`, `undefined` e `"230"` para `"230"`.
+  - **Causa Raiz 3 (Inundação de Foco no Android via `setInterval` a 150ms)**:
+    - O intervalo chamando `inputRef.current?.focus()` a cada 150ms sobrecarregava o `InputConnection` e `ViewRootImpl` nativo do Android, interrompendo rajadas de caracteres do leitor laser e travando a thread de UI durante 1-2 segundos.
+    - **Solução Implementada**: Removido o loop contínuo de 150ms. O foco é assegurado nativamente nos eventos de montagem, transição, `onBlur`, retorno de background (`AppState`), toque e desobstrução da fila FIFO.
+  - **Causa Raiz 4 (Enfileiramento Fantasma do Trailing Enter)**:
+    - Quando o leitor laser enviava o sufixo Enter após 130-200ms, a janela de deduplicação de 120ms falhava e enfileirava o mesmo código novamente na fila, forçando uma pesquisa redundante e travando o leitor.
+    - **Solução Implementada**: Janela de deduplicação expandida para **600ms** para o *mesmo* código de barras, enquanto códigos *distintos* são admitidos a 0ms e enfileirados numa fila array FIFO `queuedBarcodesRef`.
+  - **Causa Raiz 5 (Pré-Aquecimento da Cache e Dicionário em Memória)**:
+    - Ao entrar no ecrã de scan (`useFocusEffect`), os produtos do cabaz e o dicionário offline são imediatamente pré-carregados para a RAM em segundo plano, garantindo que o primeiro disparo do gatilho já encontra tudo em memória.
+- **2. Validações**:
+  - `npx tsc --noEmit`: 0 erros de compilação TypeScript.
+  - `fc.exe /b`: 0 diferenças entre `lib/storage/offlineService.js` e `app/storage/offlineService.js`, e entre os `selectionService.js` gémeos.
+  - Suíte de testes unitários `test_rapid_scanner.js`: 10/10 testes aprovados com 100% de sucesso.
+  - Merge efetuado em `develop` e `main`.
+
 ### 2026-11-23 (Migração de Recolhas DEV -> PROD, Merge para Main e Build de Produção)
 - **1. Migração Segura da Base de Dados DEV para PROD**:
   - **Objetivo**: Integrar na Base de Dados de Produção (`165.227.173.57`) as 426 recolhas e 61 logs de GPS submetidos durante a tarde no ambiente DEV (`159.173.143.87`), sem perder nem corromper nenhuma das 1181 recolhas da manhã já existentes em PROD.
