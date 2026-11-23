@@ -131,6 +131,29 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-23 (Resposta Imediata Sensorial a Cada Disparo do Gatilho Laser e Fast-Path Instantâneo)
+- **1. Eliminação Total da Sensação de Espera no Scanner de Hardware (Zero-Wait Trigger Response)**:
+  - **Problema Relatado**: "A ideia é que todo o disparo tenha resposta no imediato do gatilho do scan mode, de modo ao user não esperar".
+  - **Causa Raiz 1 (Ausência de Feedback Sensorial Imediato a 0ms)**:
+    - Anteriormente, ao puxar o gatilho físico, o ecrã permanecia estático com "Gatilho de Hardware Pronto" e "Sensor Laser Ativo" (ponto verde fixo). Sem vibração e sem atualização visual imediata, o shopper não sabia se o disparo tinha sido registado e puxava repetidamente o gatilho.
+    - **Solução Implementada**:
+      - **Resposta Tátil a 0ms**: Disparo imediato de vibração física (`Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)`) no exato milissegundo em que o código de barras é decodificado pelo leitor.
+      - **Badge Visual de Leitura Ativa**: O crachá de estado muda instantaneamente de "Sensor Laser Ativo" para `[ ⚡ Lido: 560xxxxxxxxx (A processar...) ]` com fundo âmbar/laranja vibrante e ícone de raio. Ao encontrar o artigo, transita para `[ ✓ Artigo Encontrado! A abrir... ]` com fundo verde esmeralda e vibração de confirmação média (`Medium`).
+      - Se um novo disparo chegar enquanto a transição de ecrã está em curso, a app vibra e exibe `[ ⚡ Em fila: 560xxxxxxxxx ]`, garantindo que o utilizador tem 100% de certeza sensorial de que o disparo foi acolhido.
+  - **Causa Raiz 2 (Interferência de Foco do `Keyboard.dismiss()` no Android)**:
+    - Como `showSoftInputOnFocus={false}` já se encontra ativo no `TextInput`, o teclado virtual é suprimido nativamente pelo SO Android.
+    - Chamar `Keyboard.dismiss()` a cada pulso de foco de 150ms ou no evento `onFocus` despoletava ciclos de `clearFocus()` no gestor de janelas do Android, retirando momentaneamente o foco do `EditText`.
+    - **Solução Implementada**: Removidas todas as chamadas supérfluas a `Keyboard.dismiss()` dos ciclos de foco e toque em hardware mode, mantendo-as estritamente no modal de digitação manual de código.
+  - **Causa Raiz 3 (Fast-Path de Memória Abrangente com Dicionário Offline Síncrono)**:
+    - `findProductInBasket` em `lib/storage/offlineService.js` e `app/storage/offlineService.js` integra agora a verificação síncrona do dicionário offline (`getOfflineArtigoByEanSync`) e priorização de não recolhidos (`!p.recolhido`) diretamente na camada de cache em memória (`cachedFast`).
+    - Artigos scaneados (sejam por EAN direto, código de artigo ou ponte de dicionário) resolvem em **<0.05ms** sem qualquer leitura de disco ou SQLite.
+    - Debounce de candidatos curtos (<13 dígitos) reduzido de 250ms para **70ms**, tornando a resposta a códigos curtos três vezes e meia mais rápida.
+- **2. Validações**:
+  - `npx tsc --noEmit`: 0 erros de compilação TypeScript.
+  - `fc.exe /b`: 0 diferenças entre `lib/storage/offlineService.js` e `app/storage/offlineService.js` (100% de paridade).
+  - Suíte de testes unitários `test_rapid_scanner.js`: 10 testes aprovados com 100% de sucesso (incluindo teste de simulação Fast-Path e Dict Bridge).
+  - Integrado na branch `develop` (commit `42d6b2a7`).
+
 ### 2026-11-23 (Blindagem Total do Gatilho de Hardware: Fila FIFO, Foco Imune e Fast-Path de Memória)
 - **1. Diagnóstico do Bloqueio de Gatilho de Hardware ao Pistolar Agressivamente**:
   - **Problema Relatado**: Ao disparar o gatilho laser repetidamente e de forma rápida ("a pistolar de forma agressiva"), o leitor ficava bloqueado no ecrã de hardware ("Gatilho de Hardware Pronto" com "Sensor Laser Ativo"), sem responder aos novos disparos físicos.
