@@ -54,6 +54,11 @@ export default function ScanProduct() {
   const [scanMode, setScanMode] = useState<"select" | "camera" | "hardware">("select");
   const hardwareBufferRef = useRef("");
   const [scanNotice, setScanNotice] = useState<ScanNotice | null>(null);
+  const [activeScanFeedback, setActiveScanFeedback] = useState<{
+    barcode: string;
+    state: "reading" | "found" | "queued";
+  } | null>(null);
+  const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isManualModalVisible, setIsManualModalVisible] = useState(false);
   const [manualSearchInput, setManualSearchInput] = useState("");
   const scanNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -80,9 +85,13 @@ export default function ScanProduct() {
       hardwareBufferRef.current = "";
       inputRef.current?.clear();
       setScanNotice(null);
+      setActiveScanFeedback(null);
+      if (feedbackTimerRef.current) {
+        clearTimeout(feedbackTimerRef.current);
+        feedbackTimerRef.current = null;
+      }
       setIsManualModalVisible(false);
       setManualSearchInput("");
-      Keyboard.dismiss();
       isProcessingScanRef.current = false;
       nextQueuedBarcodeRef.current = null;
       if (scanDebounceTimerRef.current) {
@@ -125,7 +134,6 @@ export default function ScanProduct() {
           hardwareBufferRef.current = "";
           inputRef.current?.clear();
           inputRef.current?.focus();
-          Keyboard.dismiss();
         }
       };
 
@@ -135,14 +143,12 @@ export default function ScanProduct() {
       const focusT1 = setTimeout(() => {
         if (!isManualModalVisible) {
           inputRef.current?.focus();
-          Keyboard.dismiss();
         }
       }, 100);
 
       const focusT2 = setTimeout(() => {
         if (!isManualModalVisible) {
           inputRef.current?.focus();
-          Keyboard.dismiss();
         }
       }, 300);
 
@@ -202,7 +208,6 @@ export default function ScanProduct() {
       hardwareBufferRef.current = "";
       inputRef.current?.clear();
       inputRef.current?.focus();
-      Keyboard.dismiss();
     }
   }, [scanMode, isFocused, isManualModalVisible]);
 
@@ -213,7 +218,6 @@ export default function ScanProduct() {
     const pulseFocus = () => {
       if (!inputRef.current?.isFocused() && !isManualModalVisible) {
         inputRef.current?.focus();
-        Keyboard.dismiss();
       }
     };
 
@@ -228,7 +232,6 @@ export default function ScanProduct() {
     const subscription = AppState.addEventListener("change", (nextAppState) => {
       if (nextAppState === "active" && scanMode === "hardware" && isFocused && !isManualModalVisible) {
         inputRef.current?.focus();
-        Keyboard.dismiss();
       }
     });
     return () => subscription.remove();
@@ -257,6 +260,10 @@ export default function ScanProduct() {
     if (isProcessingScanRef.current) {
       // Hardware scanner is busy processing previous item; queue this scan so rapid trigger pulls are never dropped
       nextQueuedBarcodeRef.current = { barcode: validBarcode, method: scanMethod };
+      setActiveScanFeedback({ barcode: validBarcode, state: "queued" });
+      try {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      } catch (_) {}
       return;
     }
 
@@ -271,12 +278,19 @@ export default function ScanProduct() {
         const next = nextQueuedBarcodeRef.current;
         nextQueuedBarcodeRef.current = null;
         processScannedBarcode(next.barcode, next.method);
+      } else {
+        if (feedbackTimerRef.current) {
+          clearTimeout(feedbackTimerRef.current);
+        }
+        feedbackTimerRef.current = setTimeout(() => {
+          setActiveScanFeedback(null);
+        }, 1200);
       }
     };
 
     const unlockWatchdog = setTimeout(() => {
       unlockAndDrainQueue();
-    }, 450);
+    }, 300);
 
     try {
       let ctx = storeContextRef.current;
@@ -298,6 +312,10 @@ export default function ScanProduct() {
         isProcessingScanRef.current = false;
         setScanned(false);
         nextQueuedBarcodeRef.current = null;
+        setActiveScanFeedback({ barcode: validBarcode, state: "found" });
+        try {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+        } catch (_) {}
         router.replace({
           pathname: "/formScan",
           params: { ean: validBarcode, fromScan: "true", scanMethod, returnTo: params.returnTo },
@@ -314,6 +332,10 @@ export default function ScanProduct() {
         setScanned(false);
         nextQueuedBarcodeRef.current = null;
         setScanNotice(null);
+        setActiveScanFeedback({ barcode: validBarcode, state: "found" });
+        try {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+        } catch (_) {}
         const isCreated = Boolean(
           scanResult.product.isCreatedArticle ||
           String(scanResult.product.descricaoArea || "").toUpperCase() === "OUTROS" ||
@@ -346,9 +368,9 @@ export default function ScanProduct() {
         clearTimeout(unlockWatchdog);
         inputRef.current?.clear();
         hardwareBufferRef.current = "";
+        setActiveScanFeedback(null);
         if (scanMode === "hardware") {
           inputRef.current?.focus();
-          Keyboard.dismiss();
         }
 
         try {
@@ -374,9 +396,9 @@ export default function ScanProduct() {
         clearTimeout(unlockWatchdog);
         inputRef.current?.clear();
         hardwareBufferRef.current = "";
+        setActiveScanFeedback(null);
         if (scanMode === "hardware") {
           inputRef.current?.focus();
-          Keyboard.dismiss();
         }
 
         try {
@@ -402,6 +424,7 @@ export default function ScanProduct() {
       console.warn("Error verifying basket article in scanner:", err);
       inputRef.current?.clear();
       hardwareBufferRef.current = "";
+      setActiveScanFeedback(null);
       unlockAndDrainQueue();
       router.replace({
         pathname: "/formScan",
@@ -480,6 +503,16 @@ export default function ScanProduct() {
     if (!validBarcode) {
       return;
     }
+
+    // IMMEDIATE SENSORY RESPONSE: 0ms Haptic kick & visual state update on EVERY trigger pull!
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    } catch (_) {}
+
+    if (feedbackTimerRef.current) {
+      clearTimeout(feedbackTimerRef.current);
+    }
+    setActiveScanFeedback({ barcode: validBarcode, state: "reading" });
 
     setScanNotice(null);
     processScannedBarcode(validBarcode, "hardware");
@@ -647,13 +680,11 @@ export default function ScanProduct() {
         onTouchStart={() => {
           if (scanMode === "hardware" && !isManualModalVisible) {
             inputRef.current?.focus();
-            Keyboard.dismiss();
           }
         }}
         onTouchEnd={() => {
           if (scanMode === "hardware" && !isManualModalVisible) {
             inputRef.current?.focus();
-            Keyboard.dismiss();
           }
         }}
       >
@@ -669,13 +700,45 @@ export default function ScanProduct() {
         </View>
 
         <View style={styles.hardwareContent}>
-          <View style={styles.iconScanContainer} focusable={false}>
-            <MaterialCommunityIcons name="barcode-scan" size={90} color={COLORS.primary} />
+          <View
+            style={[
+              styles.iconScanContainer,
+              activeScanFeedback?.state === "found" && styles.iconScanContainerFound,
+              activeScanFeedback?.state === "reading" && styles.iconScanContainerReading,
+              activeScanFeedback?.state === "queued" && styles.iconScanContainerQueued,
+            ]}
+            focusable={false}
+          >
+            <MaterialCommunityIcons
+              name={activeScanFeedback?.state === "found" ? "check-circle" : "barcode-scan"}
+              size={90}
+              color={
+                activeScanFeedback?.state === "found"
+                  ? "#16A34A"
+                  : activeScanFeedback?.state === "reading"
+                  ? "#D97706"
+                  : COLORS.primary
+              }
+            />
           </View>
           
-          <Text style={styles.hardwareTitle}>Gatilho de Hardware Pronto</Text>
+          <Text style={styles.hardwareTitle}>
+            {activeScanFeedback?.state === "found"
+              ? "Artigo Encontrado!"
+              : activeScanFeedback?.state === "reading"
+              ? "Leitura Detetada!"
+              : activeScanFeedback?.state === "queued"
+              ? "Leitura em Fila!"
+              : "Gatilho de Hardware Pronto"}
+          </Text>
           <Text style={styles.hardwareInstruction}>
-            Pressione o gatilho lateral ou traseiro do seu PDA para digitalizar o código de barras.
+            {activeScanFeedback?.state === "found"
+              ? `EAN: ${activeScanFeedback.barcode} — A abrir formulário...`
+              : activeScanFeedback?.state === "reading"
+              ? `EAN: ${activeScanFeedback.barcode} (A processar...)`
+              : activeScanFeedback?.state === "queued"
+              ? `EAN: ${activeScanFeedback.barcode} (Aguarde conclusão...)`
+              : "Pressione o gatilho lateral ou traseiro do seu PDA para digitalizar o código de barras."}
           </Text>
 
           {/* Aviso Flutuante / Inline de Não Encontrado ou Outro Cabaz (Não-Bloqueador) */}
@@ -742,11 +805,64 @@ export default function ScanProduct() {
             </View>
           )}
 
-          {/* Indicador de Estado do Sensor */}
-          <View style={styles.sensorStatusBadge} focusable={false}>
-            <View style={styles.pulseDot} />
-            <Text style={styles.sensorText}>Sensor Laser Ativo</Text>
-          </View>
+          {/* Indicador de Estado do Sensor com Resposta Imediata ao Disparo */}
+          {activeScanFeedback ? (
+            <View
+              style={[
+                styles.sensorStatusBadge,
+                activeScanFeedback.state === "found"
+                  ? styles.sensorBadgeFound
+                  : activeScanFeedback.state === "queued"
+                  ? styles.sensorBadgeQueued
+                  : styles.sensorBadgeReading,
+              ]}
+              focusable={false}
+            >
+              <Ionicons
+                name={
+                  activeScanFeedback.state === "found"
+                    ? "checkmark-circle"
+                    : activeScanFeedback.state === "queued"
+                    ? "hourglass"
+                    : "flash"
+                }
+                size={16}
+                color={
+                  activeScanFeedback.state === "found"
+                    ? "#15803D"
+                    : activeScanFeedback.state === "queued"
+                    ? "#1D4ED8"
+                    : "#B45309"
+                }
+                style={{ marginRight: 6 }}
+              />
+              <Text
+                style={[
+                  styles.sensorText,
+                  {
+                    color:
+                      activeScanFeedback.state === "found"
+                        ? "#15803D"
+                        : activeScanFeedback.state === "queued"
+                        ? "#1D4ED8"
+                        : "#B45309",
+                    fontWeight: "700",
+                  },
+                ]}
+              >
+                {activeScanFeedback.state === "found"
+                  ? `✓ Lido: ${activeScanFeedback.barcode}`
+                  : activeScanFeedback.state === "queued"
+                  ? `⚡ Em fila: ${activeScanFeedback.barcode}`
+                  : `⚡ Lido: ${activeScanFeedback.barcode}`}
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.sensorStatusBadge} focusable={false}>
+              <View style={styles.pulseDot} />
+              <Text style={styles.sensorText}>Sensor Laser Ativo</Text>
+            </View>
+          )}
 
           {/* Botão Explícito para Digitar Código Manualmente */}
           <TouchableOpacity
@@ -817,13 +933,13 @@ export default function ScanProduct() {
                 }
               }
 
-              // Shorter barcode candidates (6 to 12 digits, e.g. CNP, EAN-8, UPC) -> wait 250ms for remaining digits
+              // Shorter barcode candidates (6 to 12 digits, e.g. CNP, EAN-8, UPC) -> wait 70ms for remaining digits
               if (cleanDigits.length >= 6 && cleanDigits.length <= 12) {
                 const valid = cleanAndValidateBarcode(incomingText);
                 if (valid) {
                   scanDebounceTimerRef.current = setTimeout(() => {
                     handleHardwareScan(valid);
-                  }, 250);
+                  }, 70);
                   return;
                 }
               }
@@ -845,14 +961,10 @@ export default function ScanProduct() {
             autoFocus={true}
             focusable={true}
             blurOnSubmit={false}
-            onFocus={() => {
-              Keyboard.dismiss();
-            }}
             onBlur={() => {
               if (scanMode === "hardware" && !isManualModalVisible) {
                 requestAnimationFrame(() => {
                   inputRef.current?.focus();
-                  Keyboard.dismiss();
                 });
               }
             }}
@@ -1129,6 +1241,21 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 25,
   },
+  iconScanContainerReading: {
+    backgroundColor: "#FEF3C7",
+    borderColor: "#F59E0B",
+    borderWidth: 3,
+  },
+  iconScanContainerFound: {
+    backgroundColor: "#DCFCE7",
+    borderColor: "#22C55E",
+    borderWidth: 3,
+  },
+  iconScanContainerQueued: {
+    backgroundColor: "#DBEAFE",
+    borderColor: "#3B82F6",
+    borderWidth: 3,
+  },
   hardwareTitle: {
     fontSize: 22,
     fontWeight: "bold",
@@ -1164,6 +1291,21 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     marginTop: 10,
     marginBottom: 25,
+  },
+  sensorBadgeReading: {
+    backgroundColor: "#FEF3C7",
+    borderColor: "#F59E0B",
+    borderWidth: 1.5,
+  },
+  sensorBadgeFound: {
+    backgroundColor: "#DCFCE7",
+    borderColor: "#22C55E",
+    borderWidth: 1.5,
+  },
+  sensorBadgeQueued: {
+    backgroundColor: "#DBEAFE",
+    borderColor: "#3B82F6",
+    borderWidth: 1.5,
   },
   pulseDot: {
     width: 8,

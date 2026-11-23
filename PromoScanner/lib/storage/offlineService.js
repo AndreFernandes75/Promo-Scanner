@@ -1336,24 +1336,60 @@ export const findProductInBasket = async (barcode, semana, insignia, loja, baske
   const cleanTargetEan = targetEan.replace(/^0+/, "");
   if (!cleanTargetEan) return { status: "NOT_RECOGNIZED", product: null };
 
-  // 1. Instant Fast-Path: Check memory/cached products for direct EAN or codigoArtigo match (<0.05ms)
+  // 1. Instant Fast-Path: Check memory/cached products for direct EAN, dictionary bridge, or CNP match (<0.05ms)
   try {
     const cachedFast = await getCachedProducts(semana, insignia, loja, basketId);
     if (cachedFast && Array.isArray(cachedFast) && cachedFast.length > 0) {
-      const directMatch = cachedFast.find((p) => {
+      const dictEntry = getOfflineArtigoByEanSync(targetEan);
+      const dictCod = dictEntry?.codigoArtigo ? String(dictEntry.codigoArtigo).trim() : "";
+      const cleanDictCod = dictCod.replace(/^0+/, "");
+
+      const matchesProductFast = (p) => {
         if (!isBasketMatch(p.numeroCabaz, basketId)) return false;
         const prodEan = String(p.ean || "").trim();
         const cleanProdEan = prodEan.replace(/^0+/, "");
         const prodCod = String(p.codigoArtigo || "").trim();
         const cleanProdCod = prodCod.replace(/^0+/, "");
-        return (
-          (prodEan && (prodEan === targetEan || cleanProdEan === cleanTargetEan)) ||
-          (prodCod && (prodCod === targetEan || cleanProdCod === cleanTargetEan))
-        );
-      });
-      if (directMatch) {
-        return { status: "FOUND", product: directMatch };
+        const desc = String(p.descricaoArtigo || "");
+        const concDesc = String(p.descricaoArtigoConcorrente || "");
+
+        // A. Direct EAN or article code match
+        if (prodEan && (prodEan === targetEan || cleanProdEan === cleanTargetEan)) return true;
+        if (prodCod && (prodCod === targetEan || cleanProdCod === cleanTargetEan)) return true;
+
+        // B. Offline dictionary bridge match
+        if (dictCod && (prodCod === dictCod || cleanProdCod === cleanDictCod)) return true;
+
+        // C. Embedded CNP match in description
+        if (cleanTargetEan.length >= 6 && cleanTargetEan.length <= 8) {
+          if (
+            desc.includes(targetEan) || desc.includes(cleanTargetEan) ||
+            concDesc.includes(targetEan) || concDesc.includes(cleanTargetEan)
+          ) {
+            return true;
+          }
+        }
+        return false;
+      };
+
+      const uncollected = cachedFast.find((p) => matchesProductFast(p) && !p.recolhido && !p.naoEncontrado);
+      if (uncollected) return { status: "FOUND", product: uncollected };
+      const anyMatch = cachedFast.find(matchesProductFast);
+      if (anyMatch) return { status: "FOUND", product: anyMatch };
+
+      const activeIsPara = isParafarmaciaBasket(basketId);
+      if (activeIsPara) {
+        const normActiveBasket = String(basketId).trim();
+        const dictBasket = dictEntry?.numeroCabaz || dictEntry?.numero_cabaz;
+        if (dictBasket && isParafarmaciaBasket(dictBasket) && String(dictBasket).trim() !== normActiveBasket) {
+          return {
+            status: "OTHER_BASKET",
+            product: null,
+            dictEntry: { ...(dictEntry || {}), numeroCabaz: String(dictBasket).trim() },
+          };
+        }
       }
+      return { status: "NOT_RECOGNIZED", product: null };
     }
   } catch (e) {
     console.warn("findProductInBasket fast-path error:", e);
