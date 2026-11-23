@@ -131,6 +131,28 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-23 (Migração de Recolhas DEV -> PROD, Merge para Main e Build de Produção)
+- **1. Migração Segura da Base de Dados DEV para PROD**:
+  - **Objetivo**: Integrar na Base de Dados de Produção (`165.227.173.57`) as 426 recolhas e 61 logs de GPS submetidos durante a tarde no ambiente DEV (`159.173.143.87`), sem perder nem corromper nenhuma das 1181 recolhas da manhã já existentes em PROD.
+  - **Execução e Salvaguardas**:
+    - Executado `migrate_today_dev_to_prod.py` via túnel SSH.
+    - Confirmada salvaguarda prévia em PROD: 33 users, 1181 recolhas matinais, 6 artigos criados.
+    - Validação de sobreposição: **0 colisões**. Os 426 artigos recolhidos de tarde eram estritamente adicionais.
+    - Mapeamento dinâmico de `cabaz_semanal_id`: como as sequences diferem entre ambientes, o ID de `cabaz_semanal` foi resolvido em tempo de inserção a partir de `(semana, codigo_artigo)`, garantindo integridade referencial a 100%.
+    - Inserção com proteção `ON CONFLICT (user_id, loja_insignia_id, semana, codigo_artigo) DO NOTHING`.
+    - Total de recolhas hoje em PROD após migração: **1607 recolhas** ($1181 + 426 = 1607$).
+      - Claudia (user 34): 771 recolhas (432 de manhã + 339 de tarde na loja Alverca/Mercadona).
+      - Shopping (user 38): 526 recolhas (439 de manhã + 87 de tarde na loja Ovar/Intermarché).
+      - Rosa (user 37): 310 recolhas (de manhã na loja Gondomar/Auchan).
+    - Migrados 61 registos de `shoppers_gps_logs` e sincronizadas as sequences `cabaz_recolha_id_seq` e `shoppers_gps_logs_id_seq`.
+    - Commit definitivo realizado em PROD com sucesso.
+- **2. Promoção para a Branch `main`**:
+  - Merge efetuado de `develop` para `main` sem qualquer conflito.
+  - `app.config.js` avaliado na branch `main`: `isProduction: true`, `apiBaseUrl: "http://165.227.173.57:8080"`, `appEnv: "PROD"`, `name: "Promo Scanner"`.
+  - Verificação de tipos TypeScript: 0 erros.
+  - Paridade binária de ficheiros gémeos: 0 diferenças.
+  - Testes unitários de scanner rápido (`test_rapid_scanner.js`): 10/10 PASS.
+
 ### 2026-11-23 (Desbloqueio Total de Scans Consecutivos: Cancelamento Imediato de Aviso e Foco Imune na Raiz)
 - **1. Diagnóstico do Bloqueio de Scans Consecutivos ao Exibir Aviso de Artigo Não Encontrado**:
   - **Problema Relatado**: Quando se scaneia de forma consecutiva os artigos, o temporizador/cartão de criar artigo novo bloqueava o scan do artigo seguinte até o cartão expirar e desaparecer.
