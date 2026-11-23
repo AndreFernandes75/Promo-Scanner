@@ -160,6 +160,13 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
   - **Commit**: `2e06dc1d6554fb68b70e014f5bd988541962aa17`
   - **Link de Download Direto do APK de Produção**: `https://expo.dev/artifacts/eas/klR7MKuB5ACQftdpIkyB5gMsU6VZKGgi48LNtpXtHjI.apk`
   - **Dashboard Expo**: `https://expo.dev/accounts/levelsource-lda/projects/PromoScanner/builds/f84d234c-8d0b-4fb0-b679-92113c45a752`
+- **4. Build EAS de Desenvolvimento DEV (APK Android)**:
+  - **ID**: `956f6689-3b69-41b1-a33f-3f3690afdb22`
+  - **Perfil**: `preview` (APK autónomo para Android na branch `develop`)
+  - **Ambiente**: DEV (`http://159.173.143.87:8080`), Nome: `Promo Scanner [DEV]`
+  - **Estado**: Em compilação na cloud EAS
+  - **Commit**: `6bfce990`
+  - **Dashboard Expo**: `https://expo.dev/accounts/levelsource-lda/projects/PromoScanner/builds/956f6689-3b69-41b1-a33f-3f3690afdb22`
 
 ### 2026-11-23 (Migração de Recolhas DEV -> PROD, Merge para Main e Build de Produção)
 - **1. Migração Segura da Base de Dados DEV para PROD**:
