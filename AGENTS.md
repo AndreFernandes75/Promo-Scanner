@@ -131,6 +131,28 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-23 (Desbloqueio Total de Scans Consecutivos: Cancelamento Imediato de Aviso e Foco Imune na Raiz)
+- **1. Diagnóstico do Bloqueio de Scans Consecutivos ao Exibir Aviso de Artigo Não Encontrado**:
+  - **Problema Relatado**: Quando se scaneia de forma consecutiva os artigos, o temporizador/cartão de criar artigo novo bloqueava o scan do artigo seguinte até o cartão expirar e desaparecer.
+  - **Causa Raiz 1 (Desvio de Foco do `TextInput` por Montagem de Views Clicáveis com `elevation`)**:
+    - Quando um código lido não constava do cabaz, era exibido o cartão `scanNotice` ("Criar Artigo Novo") com botão interativo `TouchableOpacity` e `elevation: 3`.
+    - No Android, o `FocusFinder` do gestor de janelas transferia o foco da janela para o novo elemento interativo montado ou para a hierarquia do contentor. Como o `TextInput` invisível estava posicionado como último elemento de `hardwareContent`, os eventos `KeyEvent` do leitor laser deixavam de ser entregues ao `TextInput` durante os 6 segundos do cartão.
+    - **Solução Implementada**:
+      - `TextInput` reposicionado para a raiz de `SafeAreaView` (primeiro elemento no nível de topo), ocupando 100% da janela com opacidade 0.001. Fica completamente imune a adições/remoções de elementos filhos no `hardwareContent`.
+      - Desativada a acessibilidade nos botões de cabeçalho e de aviso (`accessible={false}`, `importantForAccessibility="no"`).
+      - Removida a propriedade `elevation` do `noticeBanner` para prevenir qualquer elevação na árvore de foco do Android.
+      - Implementado pulso incondicional do guardião de foco a cada 150ms chamando `inputRef.current?.focus()`.
+  - **Causa Raiz 2 (Temporizador de Aviso Bloqueador)**:
+    - O temporizador de 6 segundos mantinha o cartão visível mesmo quando o shopper disparava o gatilho laser para o produto seguinte.
+    - Ao tentar ler um novo código, se o feedback anterior não tivesse sido atualizado, o ecrã não refletia a nova leitura.
+    - **Solução Implementada**:
+      - Cancelamento a 0ms: no exato milissegundo em que novos caracteres chegam ao `TextInput` (`onChangeText`) ou em `handleHardwareScan`, qualquer temporizador ativo `scanNoticeTimerRef.current` é limpo (`clearTimeout`) e o aviso é removido instantaneamente.
+      - Introduzido estado visual e tátil `"not_found"` em `activeScanFeedback`: o leitor laser vibra e exibe instantaneamente o badge `[ ⚠️ Lido (Fora do Cabaz): 560xxxxxxxxx ]` com ícone de alerta vermelho, dando 100% de confirmação imediata da leitura ao shopper antes de permitir continuar sem qualquer espera.
+- **2. Validações**:
+  - `npx tsc --noEmit`: 0 erros de compilação TypeScript.
+  - `fc.exe /b`: 0 diferenças entre `lib/storage/offlineService.js` e `app/storage/offlineService.js` (100% de paridade).
+  - Suíte de testes unitários `test_rapid_scanner.js`: 10 testes aprovados com 100% de sucesso.
+
 ### 2026-11-23 (Resposta Imediata Sensorial a Cada Disparo do Gatilho Laser e Fast-Path Instantâneo)
 - **1. Eliminação Total da Sensação de Espera no Scanner de Hardware (Zero-Wait Trigger Response)**:
   - **Problema Relatado**: "A ideia é que todo o disparo tenha resposta no imediato do gatilho do scan mode, de modo ao user não esperar".
