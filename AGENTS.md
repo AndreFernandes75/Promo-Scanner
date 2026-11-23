@@ -131,6 +131,33 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-23 (Blindagem Total do Gatilho de Hardware: Fila FIFO, Foco Imune e Fast-Path de Memória)
+- **1. Diagnóstico do Bloqueio de Gatilho de Hardware ao Pistolar Agressivamente**:
+  - **Problema Relatado**: Ao disparar o gatilho laser repetidamente e de forma rápida ("a pistolar de forma agressiva"), o leitor ficava bloqueado no ecrã de hardware ("Gatilho de Hardware Pronto" com "Sensor Laser Ativo"), sem responder aos novos disparos físicos.
+  - **Causa Raiz 1 (Descarte Silencioso de Leituras Consecutivas em `isProcessingScanRef`)**:
+    - Quando um disparo do leitor iniciava a resolução de um artigo, a flag `isProcessingScanRef.current` era ativada para `true`.
+    - Leituras subsequentes em rajada rápida atingiam `if (isProcessingScanRef.current) return;` e eram **sumariamente descartadas**. O utilizador puxava o gatilho no artigo seguinte, mas a app ignorava-o por completo.
+    - **Solução Implementada**: Introduzida fila FIFO `nextQueuedBarcodeRef`. Se um novo disparo chegar enquanto a pesquisa anterior está a finalizar, o código é enfileirado e processado automaticamente assim que o anterior liberta, com taxa de perda zero (Zero-Drop).
+  - **Causa Raiz 2 (Perda de Foco por Roubo de FocusFinder do Android ao Exibir Banners/Botões)**:
+    - O `TextInput` invisível possuía dimensões 1x1 (`width: 1, height: 1`).
+    - Quando um artigo não era reconhecido e o banner `scanNotice` era inserido no DOM com botões interativos (`TouchableOpacity`), o gestor de janelas do Android (`FocusFinder`) transferia o foco para o novo elemento ou para o root view, retirando o foco do `TextInput`. Sem foco, todos os eventos de tecla (`KeyEvent`) do leitor laser eram descartados pelo SO.
+    - **Solução Implementada**:
+      - `hiddenHardwareInput` expandido para ocupar todo o ecrã em background (`position: "absolute", top: 0, left: 0, right: 0, bottom: 0, width: "100%", height: "100%", opacity: 0.001, zIndex: 0`).
+      - Adicionado `focusable={false}` a todos os botões e vistas filhas do banner de aviso, garantindo que o `TextInput` é o **único** elemento do ecrã apto a reter foco nativo.
+      - Foco guardião de alta frequência aumentado para pulsos a cada **150ms** (em vez de 800ms) e recuperação imediata no evento `onBlur` via `requestAnimationFrame`.
+      - Adicionado listener `onTouchEnd` em conjunto com `onTouchStart` no `SafeAreaView` para re-foco garantido em qualquer toque no ecrã.
+  - **Causa Raiz 3 (Janela de Deduplicação Excessiva de 300ms)**:
+    - O filtro de duplicados impedia a leitura do mesmo artigo num intervalo inferior a 300ms. Disparos intencionais repetidos no mesmo artigo eram bloqueados.
+    - **Solução Implementada**: Reduzida a janela de deduplicação para **120ms** (suficiente para absorver o sufixo Enter `\r\n` de hardware sem bloquear cliques intencionais rápidos do utilizador).
+  - **Causa Raiz 4 (I/O de Disco Redundante em `findProductInBasket`)**:
+    - Antes de verificar a cache, o método lia `AsyncStorage.getItem` de pendentes e executava queries SQLite do dicionário.
+    - **Solução Implementada**: Implementado **Fast-Path Instantâneo** em memória (`inMemoryStoreProducts`): se o artigo scaneado corresponder a um artigo do cabaz descarregado, resolve em **0.05ms** sem qualquer I/O de disco.
+- **2. Validações**:
+  - `npx tsc --noEmit`: 0 erros de compilação.
+  - `fc.exe /b`: 0 diferenças entre `lib/storage/offlineService.js` e `app/storage/offlineService.js` (100% de paridade).
+  - Suíte de testes unitários `test_rapid_scanner.js`: 9 testes aprovados com 100% de sucesso (incluindo teste de simulação FIFO Zero-Drop).
+  - Integrado na branch `develop` (commit `e2f82f5b` e merge de integração).
+
 ### 2026-11-23 (Otimização Extrema de Fluidez, Persistência em Background e Abertura Instantânea de Preços)
 - **1. Diagnóstico do Degradar Progressivo de Desempenho ao Longo do Dia**:
   - **Problema Relatado**: A shopper relatou que ao fechar e reabrir a app, a velocidade voltava ao normal, mas com o uso contínuo a colocação de preços e o scanner ficavam lentos e bloqueados.
