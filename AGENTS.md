@@ -152,6 +152,13 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
   - Verificação de tipos TypeScript: 0 erros.
   - Paridade binária de ficheiros gémeos: 0 diferenças.
   - Testes unitários de scanner rápido (`test_rapid_scanner.js`): 10/10 PASS.
+- **3. Build EAS de Produção (APK Android)**:
+  - **ID**: `42188c45-429b-4567-b196-7497e695e27e`
+  - **Perfil**: `preview` (APK autónomo para Android na branch `main`)
+  - **Estado**: Finished (Sucesso)
+  - **Commit**: `aa29eaa368585c8189b795ef1f3b14f3f036de11`
+  - **Link de Download Direto do APK de Produção**: `https://expo.dev/artifacts/eas/sxsnF38Er3hWrPnqIFCKti28Nw_w6-pmAMkfYVTSRYA.apk`
+  - **Dashboard Expo**: `https://expo.dev/accounts/levelsource-lda/projects/PromoScanner/builds/42188c45-429b-4567-b196-7497e695e27e`
 
 ### 2026-11-23 (Desbloqueio Total de Scans Consecutivos: Cancelamento Imediato de Aviso e Foco Imune na Raiz)
 - **1. Diagnóstico do Bloqueio de Scans Consecutivos ao Exibir Aviso de Artigo Não Encontrado**:
