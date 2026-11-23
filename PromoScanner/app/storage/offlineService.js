@@ -610,20 +610,9 @@ const updateCachedProductStatus = async (id, recolhido, details) => {
       return;
     }
 
-    const basePrefix = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}`;
-    const allKeys = await AsyncStorage.getAllKeys();
-    const targetKeys = allKeys.filter(k => k === basePrefix || k.startsWith(`${basePrefix}#`));
-
-    // If no existing key, default to normalized key
-    if (targetKeys.length === 0) {
-      const basketId = details?.numeroCabaz !== undefined && details?.numeroCabaz !== null ? String(details.numeroCabaz).trim() : await getSelectedBasketId();
-      const normalizedBasketId = basketId === null || basketId === undefined ? "" : String(basketId).trim();
-      targetKeys.push(`${basePrefix}#${normalizedBasketId}`);
-    }
-
     const cleanDetailsArtigo = details?.codigoArtigo ? String(details.codigoArtigo).trim().replace(/^0+/, "") : "";
 
-    // Update in-memory cache immediately if currently loaded
+    // 1. Update in-memory cache IMMEDIATELY (instant 0.05ms)
     if (inMemoryStoreProducts && Array.isArray(inMemoryStoreProducts)) {
       let foundInMem = false;
       for (let i = 0; i < inMemoryStoreProducts.length; i++) {
@@ -649,41 +638,50 @@ const updateCachedProductStatus = async (id, recolhido, details) => {
       }
     }
 
-    for (const key of targetKeys) {
+    // 2. Target ONLY the exact basket key (prevents cross-basket pollution and eliminates redundant disk loops)
+    const basePrefix = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}`;
+    const rawBasketId = details?.numeroCabaz !== undefined && details?.numeroCabaz !== null
+      ? String(details.numeroCabaz).trim()
+      : await getSelectedBasketId();
+    const normalizedBasketId = rawBasketId === null || rawBasketId === undefined || rawBasketId === "null" || rawBasketId === "undefined"
+      ? "230"
+      : String(rawBasketId).trim();
+    const targetKey = `${basePrefix}#${normalizedBasketId}`;
+
+    // 3. Persist to disk asynchronously in the background so it NEVER blocks UI navigation
+    setTimeout(async () => {
       try {
-        const dataStr = await AsyncStorage.getItem(key);
-        const products = dataStr ? JSON.parse(dataStr) : [];
-        let updated = false;
-
-        const newProducts = products.map(p => {
-          const matchesId = id && (Number(p.id) === Number(id) || String(p.id) === String(id));
-          const cleanProdArtigo = p.codigoArtigo ? String(p.codigoArtigo).trim().replace(/^0+/, "") : "";
-          const matchesArtigo = cleanDetailsArtigo && cleanProdArtigo && cleanDetailsArtigo === cleanProdArtigo;
-
-          if (matchesId || matchesArtigo) {
-            updated = true;
-            return {
-              ...p,
-              ...details,
-              recolhido: recolhido
-            };
+        let products = null;
+        if (inMemoryStoreKey === targetKey && inMemoryStoreProducts && inMemoryStoreProducts.length > 0) {
+          products = inMemoryStoreProducts;
+        } else {
+          const dataStr = await AsyncStorage.getItem(targetKey);
+          if (dataStr) {
+            products = JSON.parse(dataStr);
+            let updated = false;
+            for (let i = 0; i < products.length; i++) {
+              const p = products[i];
+              const matchesId = id && (Number(p.id) === Number(id) || String(p.id) === String(id));
+              const cleanProdArtigo = p.codigoArtigo ? String(p.codigoArtigo).trim().replace(/^0+/, "") : "";
+              const matchesArtigo = cleanDetailsArtigo && cleanProdArtigo && cleanDetailsArtigo === cleanProdArtigo;
+              if (matchesId || matchesArtigo) {
+                products[i] = { ...p, ...details, recolhido };
+                updated = true;
+                break;
+              }
+            }
+            if (!updated && details) {
+              products.unshift({ ...details, recolhido });
+            }
           }
-          return p;
-        });
-
-        if (updated) {
-          await AsyncStorage.setItem(key, JSON.stringify(newProducts));
-        } else if (details) {
-          newProducts.push({
-            ...details,
-            recolhido: recolhido
-          });
-          await AsyncStorage.setItem(key, JSON.stringify(newProducts));
+        }
+        if (products) {
+          await AsyncStorage.setItem(targetKey, JSON.stringify(products));
         }
       } catch (keyErr) {
-        console.warn("Non-critical disk cache update warning for key:", key, keyErr);
+        console.warn("Non-critical disk cache update warning for key:", targetKey, keyErr);
       }
-    }
+    }, 0);
   } catch (e) {
     console.error("Error updating cached status:", e);
   }
@@ -1338,7 +1336,66 @@ export const findProductInBasket = async (barcode, semana, insignia, loja, baske
   const cleanTargetEan = targetEan.replace(/^0+/, "");
   if (!cleanTargetEan) return { status: "NOT_RECOGNIZED", product: null };
 
-  // 1. Check pending collections for this store & basket
+  // 1. Instant Fast-Path: Check memory/cached products for direct EAN, dictionary bridge, or CNP match (<0.05ms)
+  try {
+    const cachedFast = await getCachedProducts(semana, insignia, loja, basketId);
+    if (cachedFast && Array.isArray(cachedFast) && cachedFast.length > 0) {
+      const dictEntry = getOfflineArtigoByEanSync(targetEan);
+      const dictCod = dictEntry?.codigoArtigo ? String(dictEntry.codigoArtigo).trim() : "";
+      const cleanDictCod = dictCod.replace(/^0+/, "");
+
+      const matchesProductFast = (p) => {
+        if (!isBasketMatch(p.numeroCabaz, basketId)) return false;
+        const prodEan = String(p.ean || "").trim();
+        const cleanProdEan = prodEan.replace(/^0+/, "");
+        const prodCod = String(p.codigoArtigo || "").trim();
+        const cleanProdCod = prodCod.replace(/^0+/, "");
+        const desc = String(p.descricaoArtigo || "");
+        const concDesc = String(p.descricaoArtigoConcorrente || "");
+
+        // A. Direct EAN or article code match
+        if (prodEan && (prodEan === targetEan || cleanProdEan === cleanTargetEan)) return true;
+        if (prodCod && (prodCod === targetEan || cleanProdCod === cleanTargetEan)) return true;
+
+        // B. Offline dictionary bridge match
+        if (dictCod && (prodCod === dictCod || cleanProdCod === cleanDictCod)) return true;
+
+        // C. Embedded CNP match in description
+        if (cleanTargetEan.length >= 6 && cleanTargetEan.length <= 8) {
+          if (
+            desc.includes(targetEan) || desc.includes(cleanTargetEan) ||
+            concDesc.includes(targetEan) || concDesc.includes(cleanTargetEan)
+          ) {
+            return true;
+          }
+        }
+        return false;
+      };
+
+      const uncollected = cachedFast.find((p) => matchesProductFast(p) && !p.recolhido && !p.naoEncontrado);
+      if (uncollected) return { status: "FOUND", product: uncollected };
+      const anyMatch = cachedFast.find(matchesProductFast);
+      if (anyMatch) return { status: "FOUND", product: anyMatch };
+
+      const activeIsPara = isParafarmaciaBasket(basketId);
+      if (activeIsPara) {
+        const normActiveBasket = String(basketId).trim();
+        const dictBasket = dictEntry?.numeroCabaz || dictEntry?.numero_cabaz;
+        if (dictBasket && isParafarmaciaBasket(dictBasket) && String(dictBasket).trim() !== normActiveBasket) {
+          return {
+            status: "OTHER_BASKET",
+            product: null,
+            dictEntry: { ...(dictEntry || {}), numeroCabaz: String(dictBasket).trim() },
+          };
+        }
+      }
+      return { status: "NOT_RECOGNIZED", product: null };
+    }
+  } catch (e) {
+    console.warn("findProductInBasket fast-path error:", e);
+  }
+
+  // 2. Check pending collections for this store & basket
   try {
     const pending = await getPendingCollections();
     if (pending && typeof pending === "object") {

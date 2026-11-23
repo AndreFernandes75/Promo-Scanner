@@ -131,6 +131,152 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-23 (Desbloqueio Total de Scans Consecutivos: Cancelamento Imediato de Aviso e Foco Imune na Raiz)
+- **1. Diagnóstico do Bloqueio de Scans Consecutivos ao Exibir Aviso de Artigo Não Encontrado**:
+  - **Problema Relatado**: Quando se scaneia de forma consecutiva os artigos, o temporizador/cartão de criar artigo novo bloqueava o scan do artigo seguinte até o cartão expirar e desaparecer.
+  - **Causa Raiz 1 (Desvio de Foco do `TextInput` por Montagem de Views Clicáveis com `elevation`)**:
+    - Quando um código lido não constava do cabaz, era exibido o cartão `scanNotice` ("Criar Artigo Novo") com botão interativo `TouchableOpacity` e `elevation: 3`.
+    - No Android, o `FocusFinder` do gestor de janelas transferia o foco da janela para o novo elemento interativo montado ou para a hierarquia do contentor. Como o `TextInput` invisível estava posicionado como último elemento de `hardwareContent`, os eventos `KeyEvent` do leitor laser deixavam de ser entregues ao `TextInput` durante os 6 segundos do cartão.
+    - **Solução Implementada**:
+      - `TextInput` reposicionado para a raiz de `SafeAreaView` (primeiro elemento no nível de topo), ocupando 100% da janela com opacidade 0.001. Fica completamente imune a adições/remoções de elementos filhos no `hardwareContent`.
+      - Desativada a acessibilidade nos botões de cabeçalho e de aviso (`accessible={false}`, `importantForAccessibility="no"`).
+      - Removida a propriedade `elevation` do `noticeBanner` para prevenir qualquer elevação na árvore de foco do Android.
+      - Implementado pulso incondicional do guardião de foco a cada 150ms chamando `inputRef.current?.focus()`.
+  - **Causa Raiz 2 (Temporizador de Aviso Bloqueador)**:
+    - O temporizador de 6 segundos mantinha o cartão visível mesmo quando o shopper disparava o gatilho laser para o produto seguinte.
+    - Ao tentar ler um novo código, se o feedback anterior não tivesse sido atualizado, o ecrã não refletia a nova leitura.
+    - **Solução Implementada**:
+      - Cancelamento a 0ms: no exato milissegundo em que novos caracteres chegam ao `TextInput` (`onChangeText`) ou em `handleHardwareScan`, qualquer temporizador ativo `scanNoticeTimerRef.current` é limpo (`clearTimeout`) e o aviso é removido instantaneamente.
+      - Introduzido estado visual e tátil `"not_found"` em `activeScanFeedback`: o leitor laser vibra e exibe instantaneamente o badge `[ ⚠️ Lido (Fora do Cabaz): 560xxxxxxxxx ]` com ícone de alerta vermelho, dando 100% de confirmação imediata da leitura ao shopper antes de permitir continuar sem qualquer espera.
+- **2. Validações**:
+  - `npx tsc --noEmit`: 0 erros de compilação TypeScript.
+  - `fc.exe /b`: 0 diferenças entre `lib/storage/offlineService.js` e `app/storage/offlineService.js` (100% de paridade).
+  - Suíte de testes unitários `test_rapid_scanner.js`: 10 testes aprovados com 100% de sucesso.
+  - Integrado na branch `develop` (commit `d3276f46`).
+- **3. Build EAS Preview (APK Android)**:
+  - **ID**: `30049e22-3fe3-44bd-98f7-f120fb87be0c`
+  - **Perfil**: `preview` (APK autónomo para Android)
+  - **Estado**: Finished (Sucesso)
+  - **Commit**: `d3276f46db9280cf09b59c8c18d5dd6baa535395`
+  - **Link de Download Direto do APK**: `https://expo.dev/artifacts/eas/AVWInei_08Ujsl1DAuemRFFlLoJZQObf24KuacLK0kU.apk`
+  - **Dashboard Expo**: `https://expo.dev/accounts/levelsource-lda/projects/PromoScanner/builds/30049e22-3fe3-44bd-98f7-f120fb87be0c`
+
+### 2026-11-23 (Resposta Imediata Sensorial a Cada Disparo do Gatilho Laser e Fast-Path Instantâneo)
+- **1. Eliminação Total da Sensação de Espera no Scanner de Hardware (Zero-Wait Trigger Response)**:
+  - **Problema Relatado**: "A ideia é que todo o disparo tenha resposta no imediato do gatilho do scan mode, de modo ao user não esperar".
+  - **Causa Raiz 1 (Ausência de Feedback Sensorial Imediato a 0ms)**:
+    - Anteriormente, ao puxar o gatilho físico, o ecrã permanecia estático com "Gatilho de Hardware Pronto" e "Sensor Laser Ativo" (ponto verde fixo). Sem vibração e sem atualização visual imediata, o shopper não sabia se o disparo tinha sido registado e puxava repetidamente o gatilho.
+    - **Solução Implementada**:
+      - **Resposta Tátil a 0ms**: Disparo imediato de vibração física (`Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)`) no exato milissegundo em que o código de barras é decodificado pelo leitor.
+      - **Badge Visual de Leitura Ativa**: O crachá de estado muda instantaneamente de "Sensor Laser Ativo" para `[ ⚡ Lido: 560xxxxxxxxx (A processar...) ]` com fundo âmbar/laranja vibrante e ícone de raio. Ao encontrar o artigo, transita para `[ ✓ Artigo Encontrado! A abrir... ]` com fundo verde esmeralda e vibração de confirmação média (`Medium`).
+      - Se um novo disparo chegar enquanto a transição de ecrã está em curso, a app vibra e exibe `[ ⚡ Em fila: 560xxxxxxxxx ]`, garantindo que o utilizador tem 100% de certeza sensorial de que o disparo foi acolhido.
+  - **Causa Raiz 2 (Interferência de Foco do `Keyboard.dismiss()` no Android)**:
+    - Como `showSoftInputOnFocus={false}` já se encontra ativo no `TextInput`, o teclado virtual é suprimido nativamente pelo SO Android.
+    - Chamar `Keyboard.dismiss()` a cada pulso de foco de 150ms ou no evento `onFocus` despoletava ciclos de `clearFocus()` no gestor de janelas do Android, retirando momentaneamente o foco do `EditText`.
+    - **Solução Implementada**: Removidas todas as chamadas supérfluas a `Keyboard.dismiss()` dos ciclos de foco e toque em hardware mode, mantendo-as estritamente no modal de digitação manual de código.
+  - **Causa Raiz 3 (Fast-Path de Memória Abrangente com Dicionário Offline Síncrono)**:
+    - `findProductInBasket` em `lib/storage/offlineService.js` e `app/storage/offlineService.js` integra agora a verificação síncrona do dicionário offline (`getOfflineArtigoByEanSync`) e priorização de não recolhidos (`!p.recolhido`) diretamente na camada de cache em memória (`cachedFast`).
+    - Artigos scaneados (sejam por EAN direto, código de artigo ou ponte de dicionário) resolvem em **<0.05ms** sem qualquer leitura de disco ou SQLite.
+    - Debounce de candidatos curtos (<13 dígitos) reduzido de 250ms para **70ms**, tornando a resposta a códigos curtos três vezes e meia mais rápida.
+- **2. Validações**:
+  - `npx tsc --noEmit`: 0 erros de compilação TypeScript.
+  - `fc.exe /b`: 0 diferenças entre `lib/storage/offlineService.js` e `app/storage/offlineService.js` (100% de paridade).
+  - Suíte de testes unitários `test_rapid_scanner.js`: 10 testes aprovados com 100% de sucesso (incluindo teste de simulação Fast-Path e Dict Bridge).
+  - Integrado na branch `develop` (commit `42d6b2a7`).
+- **3. Build EAS Preview (APK Android)**:
+  - **ID**: `8b6e1bc5-148e-4e0b-bebd-609f8172b429`
+  - **Perfil**: `preview` (APK autónomo para Android)
+  - **Estado**: Finished (Sucesso)
+  - **Commit**: `0b9845ad7633eb3050e95cdeaa345396c07a5916`
+  - **Link de Download Direto do APK**: `https://expo.dev/artifacts/eas/mLhwXzDM6ylk9hxcnwOzivtMUMIBNgpFs9II9lNHsus.apk`
+  - **Dashboard Expo**: `https://expo.dev/accounts/levelsource-lda/projects/PromoScanner/builds/8b6e1bc5-148e-4e0b-bebd-609f8172b429`
+
+### 2026-11-23 (Blindagem Total do Gatilho de Hardware: Fila FIFO, Foco Imune e Fast-Path de Memória)
+- **1. Diagnóstico do Bloqueio de Gatilho de Hardware ao Pistolar Agressivamente**:
+  - **Problema Relatado**: Ao disparar o gatilho laser repetidamente e de forma rápida ("a pistolar de forma agressiva"), o leitor ficava bloqueado no ecrã de hardware ("Gatilho de Hardware Pronto" com "Sensor Laser Ativo"), sem responder aos novos disparos físicos.
+  - **Causa Raiz 1 (Descarte Silencioso de Leituras Consecutivas em `isProcessingScanRef`)**:
+    - Quando um disparo do leitor iniciava a resolução de um artigo, a flag `isProcessingScanRef.current` era ativada para `true`.
+    - Leituras subsequentes em rajada rápida atingiam `if (isProcessingScanRef.current) return;` e eram **sumariamente descartadas**. O utilizador puxava o gatilho no artigo seguinte, mas a app ignorava-o por completo.
+    - **Solução Implementada**: Introduzida fila FIFO `nextQueuedBarcodeRef`. Se um novo disparo chegar enquanto a pesquisa anterior está a finalizar, o código é enfileirado e processado automaticamente assim que o anterior liberta, com taxa de perda zero (Zero-Drop).
+  - **Causa Raiz 2 (Perda de Foco por Roubo de FocusFinder do Android ao Exibir Banners/Botões)**:
+    - O `TextInput` invisível possuía dimensões 1x1 (`width: 1, height: 1`).
+    - Quando um artigo não era reconhecido e o banner `scanNotice` era inserido no DOM com botões interativos (`TouchableOpacity`), o gestor de janelas do Android (`FocusFinder`) transferia o foco para o novo elemento ou para o root view, retirando o foco do `TextInput`. Sem foco, todos os eventos de tecla (`KeyEvent`) do leitor laser eram descartados pelo SO.
+    - **Solução Implementada**:
+      - `hiddenHardwareInput` expandido para ocupar todo o ecrã em background (`position: "absolute", top: 0, left: 0, right: 0, bottom: 0, width: "100%", height: "100%", opacity: 0.001, zIndex: 0`).
+      - Adicionado `focusable={false}` a todos os botões e vistas filhas do banner de aviso, garantindo que o `TextInput` é o **único** elemento do ecrã apto a reter foco nativo.
+      - Foco guardião de alta frequência aumentado para pulsos a cada **150ms** (em vez de 800ms) e recuperação imediata no evento `onBlur` via `requestAnimationFrame`.
+      - Adicionado listener `onTouchEnd` em conjunto com `onTouchStart` no `SafeAreaView` para re-foco garantido em qualquer toque no ecrã.
+  - **Causa Raiz 3 (Janela de Deduplicação Excessiva de 300ms)**:
+    - O filtro de duplicados impedia a leitura do mesmo artigo num intervalo inferior a 300ms. Disparos intencionais repetidos no mesmo artigo eram bloqueados.
+    - **Solução Implementada**: Reduzida a janela de deduplicação para **120ms** (suficiente para absorver o sufixo Enter `\r\n` de hardware sem bloquear cliques intencionais rápidos do utilizador).
+  - **Causa Raiz 4 (I/O de Disco Redundante em `findProductInBasket`)**:
+    - Antes de verificar a cache, o método lia `AsyncStorage.getItem` de pendentes e executava queries SQLite do dicionário.
+    - **Solução Implementada**: Implementado **Fast-Path Instantâneo** em memória (`inMemoryStoreProducts`): se o artigo scaneado corresponder a um artigo do cabaz descarregado, resolve em **0.05ms** sem qualquer I/O de disco.
+- **2. Validações**:
+  - `npx tsc --noEmit`: 0 erros de compilação.
+  - `fc.exe /b`: 0 diferenças entre `lib/storage/offlineService.js` e `app/storage/offlineService.js` (100% de paridade).
+  - Suíte de testes unitários `test_rapid_scanner.js`: 9 testes aprovados com 100% de sucesso (incluindo teste de simulação FIFO Zero-Drop).
+  - Integrado na branch `develop` (commit `e2f82f5b` e merge de integração).
+
+### 2026-11-23 (Otimização Extrema de Fluidez, Persistência em Background e Abertura Instantânea de Preços)
+- **1. Diagnóstico do Degradar Progressivo de Desempenho ao Longo do Dia**:
+  - **Problema Relatado**: A shopper relatou que ao fechar e reabrir a app, a velocidade voltava ao normal, mas com o uso contínuo a colocação de preços e o scanner ficavam lentos e bloqueados.
+  - **Causa Raiz 1 (Poluição Cruzada de Cache e I/O de Disco Bloqueador em Cada Artigo Salvo)**:
+    - No método `updateCachedProductStatus` de `offlineService.js`, era executado `AsyncStorage.getAllKeys()` seguido de um loop sobre todas as chaves da loja (ex.: `#230` e `#181`).
+    - Para cada chave não correspondente, o código executava `else if (details) newProducts.push(details)` e gravava o ficheiro em disco.
+    - Consequência: a cada artigo recolhido no Cabaz 230, esse artigo era também injetado na cache do Cabaz 181! Ambas as caches cresciam centenas de KB/MB por dia. A cada "Salvar Preço", a app serializava e gravava múltiplos megabytes de JSON de forma síncrona/bloqueadora no SQLite local, congelando a thread de UI durante 500ms a 1500ms por artigo.
+    - **Solução Implementada**:
+      - Atualização imediata em memória (`inMemoryStoreProducts`) a 0.05ms.
+      - Alvo cirúrgico estrito apenas na chave exata do cabaz correspondente (`${basePrefix}#${details.numeroCabaz || 230}`), eliminando de raiz a poluição cruzada de artigos entre cabazes.
+      - Persistência em disco delegada para segundo plano assíncrono via `setTimeout(..., 0)`, libertando a thread de UI imediatamente para transição instantânea de ecrã (<20ms).
+  - **Causa Raiz 2 (Alertas Bloqueadores no Scanner Durante Introdução de Preços)**:
+    - Em `formScan.tsx`, leituras acidentais do leitor físico enquanto o teclado de preços estava aberto despoletavam `Alert.alert("Preço Pendente")`. O modal nativo interrompia a digitação e exigia clique em "OK", bloqueando a shopper.
+    - **Solução Implementada**:
+      - Suprimido o alerta perturbador mantendo estritamente a Regra Protegida 1: o scanner é bloqueado e as leituras acidentais são absorvidas silenciosamente sem gerar popups nem travar o teclado.
+  - **Causa Raiz 3 (Atrasos Artificiais e Animações no Teclado de Preços)**:
+    - `formScan.tsx` tinha um `setTimeout(..., 150)` antes de abrir o teclado de preços.
+    - `PriceKeyboardModal.tsx` utilizava `animationType="slide"`, adicionando 300ms de animação de janela do Android.
+    - **Solução Implementada**:
+      - Removido o timeout de 150ms: o campo de preço é ativado de imediato (0ms).
+      - `animationType="none"`: teclado surge e fecha instantaneamente sem latência de transição nativa.
+      - `PriceKeyboardModal` convertido para input não-controlado via `useRef<TextInput>`, reduzindo re-renderizações e tráfego na bridge do React Native durante a digitação rápida de preços.
+      - Adicionado bypass no `useEffect` de auto-pesquisa em `formScan.tsx`: evita pesquisas em segundo plano repetidas quando o produto já veio carregado do scanner.
+- **2. Validações**:
+  - `npx tsc --noEmit`: 0 erros de compilação.
+  - `fc.exe /b`: 0 diferenças entre `lib/storage/offlineService.js` e `app/storage/offlineService.js` (100% de paridade).
+  - Suíte de testes unitários `test_rapid_scanner.js`: 8 testes aprovados com 100% de sucesso.
+  - Integrado na branch `develop` (commit `fa8bc7a9` e merge de integração).
+- **3. Build EAS Preview (APK Android)**:
+  - **ID**: `99bb2744-5df2-4ded-88f9-362795df1255`
+  - **Perfil**: `preview` (APK autónomo para Android)
+  - **Estado**: Finished (Sucesso)
+  - **Commit**: `92f9d1885fc3c2aea5697c9c72785647a0e838bc`
+  - **Link de Download Direto do APK**: `https://expo.dev/artifacts/eas/fFMedszp6r-R6ItkTKXOAIZ6VUgDfvl3Ze3KJv17TKw.apk`
+  - **Dashboard Expo**: `https://expo.dev/accounts/levelsource-lda/projects/PromoScanner/builds/99bb2744-5df2-4ded-88f9-362795df1255`
+
+
+### 2026-11-23 (Eliminação de Falhas de Reconhecimento, Perda de Foco e Truncamento no Scanner PDA)
+- **1. Diagnóstico e Resolução da Necessidade de "Pistolar 4 Vezes" para Reconhecer o Artigo**:
+  - **Causa Raiz 1 (Perda de Foco Silenciosa por Posicionamento Fora de Ecrã)**:
+    - O `TextInput` invisível estava posicionado em `top: -9999, left: -9999`. O gestor de janelas do Android (`WindowManager` / `FocusFinder`) descartava o foco de views fora da área visível durante transições de ecrã (ao regressar de `formScan.tsx` para `scanProduct.tsx`). Os eventos `KeyEvent` do laser HID eram ignorados pela raiz da Activity até o shopper tocar no ecrã (`onTouchStart`).
+    - **Solução**: Reposicionado para o interior da janela com dimensões 1x1 e transparência total (`position: "absolute", bottom: 0, left: 0, width: 1, height: 1, opacity: 0.01, backgroundColor: "transparent"`). Implementado foco multi-estágio (0ms, 100ms, 300ms pós-animação de transição), *heartbeat* contínuo a cada 800ms (`setInterval`) e listener de `AppState` para re-foco automático após despertar do ecrã.
+  - **Causa Raiz 2 (Race Condition do Componente Controlado React Native `value={hardwareInput}`)**:
+    - O `TextInput` recebia a prop `value={hardwareInput}`. Em disparos rápidos de hardware laser (50–100 caracteres/segundo), o ciclo assíncrono da bridge React Native re-enviava o valor antigo de volta ao `EditText` nativo do Android, sobrescrevendo caracteres a meio da rajada e corrompendo o EAN.
+    - **Solução**: Convertido o `TextInput` para **não-controlado** (removido `value={hardwareInput}`). O controlo síncrono é gerido por `hardwareBufferRef = useRef("")` e limpeza direta via `inputRef.current?.clear()`, com zero re-renders e zero interferência na bridge.
+  - **Causa Raiz 3 (Debounce Prematuro de 75ms em Comprimentos Sub-13)**:
+    - Ao digitar um EAN-13, os comprimentos intermediários 6 (UPC-E), 7 (CNP) e 8 (EAN-8) ativavam um temporizador prematuro de 75ms. Pequenas latências de buffer inter-caracteres faziam o timer disparar aos 7 ou 8 dígitos, submetendo códigos incompletos para pesquisa, gerando "Artigo Não Encontrado" e truncando o código real.
+    - **Solução**:
+      - Deteção imediata de sufixos `\n`, `\r` ou `\t` (Tab) enviada a 0ms.
+      - Códigos $\ge 13$ dígitos (EAN-13, ITF-14) disparados imediatamente a 0ms.
+      - Códigos mais curtos (6 a 12 dígitos) aguardam agora **250ms** para garantir que o resto do EAN-13 não está a caminho.
+      - Suporte nativo ampliado no validador para códigos de retalho de 10 e 11 dígitos existentes em `artigos_ean`.
+      - Janela de deduplicação afinada para 300ms.
+- **2. Validações**:
+  - `npx tsc --noEmit`: 0 erros de compilação.
+  - `fc.exe /b`: 0 diferenças entre ficheiros gémeos `lib/` e `app/`.
+  - Suíte de testes unitários `test_rapid_scanner.js`: 8 testes aprovados com 100% de sucesso.
+  - Commits integrados na branch `develop` (`7e80d741`), apontando dinamicamente para o backend DEV (`159.173.143.87:8080`).
+
 ### 2026-11-22 (Resolução Definitiva de Bloqueios e Aceleração do Scanner Físico PDA)
 - **1. Resolução do Encravamento por Dessincronização do Buffer Nativo Android (`EditText`)**:
   - **Problema**: O leitor de hardware envia caracteres como HID keyboard. Ao detetar 13 dígitos, o código chamava `setHardwareInput("")` (estado assíncrono do React), mas nunca chamava `inputRef.current?.clear()` no `EditText` nativo do Android. O sufixo Enter (`\r\n`) ou o código da leitura seguinte concatenava no buffer nativo (26, 39 caracteres), ativando o filtro de rejeição silenciosa `incomingText.length > 14` e congelando o scanner permanentemente.

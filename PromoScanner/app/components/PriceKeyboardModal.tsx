@@ -29,12 +29,13 @@ export default function PriceKeyboardModal({
   value = "",
   onHardwareScan,
 }: Props) {
-  const [scannerInput, setScannerInput] = React.useState("");
+  const scannerRef = React.useRef<TextInput>(null);
   const scanTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
   React.useEffect(() => {
     if (visible) {
       Keyboard.dismiss();
+      scannerRef.current?.clear();
     }
     return () => {
       if (scanTimerRef.current) {
@@ -68,12 +69,10 @@ export default function PriceKeyboardModal({
       clearTimeout(scanTimerRef.current);
       scanTimerRef.current = null;
     }
+    scannerRef.current?.clear();
     const val = cleanAndValidateBarcode(text);
     if (val && onHardwareScan) {
       onHardwareScan(val);
-      setScannerInput("");
-    } else {
-      setScannerInput("");
     }
   };
 
@@ -90,10 +89,10 @@ export default function PriceKeyboardModal({
           {/* Hidden input for capturing hardware scans while keyboard is open */}
           {onHardwareScan ? (
             <TextInput
+              ref={scannerRef}
               style={{ width: 1, height: 1, opacity: 0, position: 'absolute' }}
               autoFocus={false}
               showSoftInputOnFocus={false}
-              value={scannerInput}
               onChangeText={(text) => {
                 if (scanTimerRef.current) {
                   clearTimeout(scanTimerRef.current);
@@ -104,10 +103,9 @@ export default function PriceKeyboardModal({
                   return;
                 }
                 if (isQrOr2DCode(undefined, text) || text.length > 14) {
-                  setScannerInput("");
+                  scannerRef.current?.clear();
                   return;
                 }
-                setScannerInput(text);
                 const val = cleanAndValidateBarcode(text);
                 if (val) {
                   scanTimerRef.current = setTimeout(() => {
@@ -115,14 +113,14 @@ export default function PriceKeyboardModal({
                   }, 200);
                 } else {
                   scanTimerRef.current = setTimeout(() => {
-                    setScannerInput("");
+                    scannerRef.current?.clear();
                   }, 250);
                 }
               }}
               onSubmitEditing={(e) => {
                 const text = e.nativeEvent.text || "";
                 if (isQrOr2DCode(undefined, text) || text.length > 14) {
-                  setScannerInput("");
+                  scannerRef.current?.clear();
                   return;
                 }
                 handleScanSubmit(text);
@@ -183,7 +181,7 @@ export default function PriceKeyboardModal({
     <Modal
       visible={visible}
       transparent
-      animationType="slide"
+      animationType="none"
       statusBarTranslucent
       onShow={() => {
         Keyboard.dismiss();
