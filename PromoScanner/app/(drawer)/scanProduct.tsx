@@ -61,6 +61,7 @@ export default function ScanProduct() {
   const scanDebounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastInputTimeRef = useRef(0);
   const isProcessingScanRef = useRef(false);
+  const nextQueuedBarcodeRef = useRef<{ barcode: string; method: "camera" | "hardware" } | null>(null);
   const lastProcessedBarcodeRef = useRef({ code: "", timestamp: 0 });
   const storeContextRef = useRef<{
     cabazType: string | null;
@@ -83,6 +84,7 @@ export default function ScanProduct() {
       setManualSearchInput("");
       Keyboard.dismiss();
       isProcessingScanRef.current = false;
+      nextQueuedBarcodeRef.current = null;
       if (scanDebounceTimerRef.current) {
         clearTimeout(scanDebounceTimerRef.current);
         scanDebounceTimerRef.current = null;
@@ -204,28 +206,29 @@ export default function ScanProduct() {
     }
   }, [scanMode, isFocused, isManualModalVisible]);
 
-  // Keep hardware input continually focused via heartbeat interval (prevents focus loss after rapid scans or backgrounding)
+  // Keep hardware input continually focused via high-frequency pulse (prevents focus loss after rapid scans or backgrounding)
   useEffect(() => {
     if (scanMode !== "hardware" || !isFocused || isManualModalVisible) return;
 
-    const interval = setInterval(() => {
+    const pulseFocus = () => {
       if (!inputRef.current?.isFocused() && !isManualModalVisible) {
         inputRef.current?.focus();
         Keyboard.dismiss();
       }
-    }, 800);
+    };
+
+    pulseFocus();
+    const interval = setInterval(pulseFocus, 150);
 
     return () => clearInterval(interval);
   }, [scanMode, isFocused, isManualModalVisible]);
 
-  // Re-focus on AppState active (e.g. PDA screen turned back on or returning from another app)
+  // Re-focus immediately on AppState active (e.g. PDA screen turned back on or returning from another app)
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (nextAppState) => {
       if (nextAppState === "active" && scanMode === "hardware" && isFocused && !isManualModalVisible) {
-        setTimeout(() => {
-          inputRef.current?.focus();
-          Keyboard.dismiss();
-        }, 150);
+        inputRef.current?.focus();
+        Keyboard.dismiss();
       }
     });
     return () => subscription.remove();
@@ -243,7 +246,7 @@ export default function ScanProduct() {
     const now = Date.now();
     if (
       lastProcessedBarcodeRef.current.code === validBarcode &&
-      now - lastProcessedBarcodeRef.current.timestamp < 300
+      now - lastProcessedBarcodeRef.current.timestamp < 120
     ) {
       // Duplicate trigger from the same scan burst (e.g. trailing Enter keystroke)
       inputRef.current?.clear();
@@ -251,15 +254,29 @@ export default function ScanProduct() {
       return;
     }
 
-    if (isProcessingScanRef.current) return;
+    if (isProcessingScanRef.current) {
+      // Hardware scanner is busy processing previous item; queue this scan so rapid trigger pulls are never dropped
+      nextQueuedBarcodeRef.current = { barcode: validBarcode, method: scanMethod };
+      return;
+    }
+
     isProcessingScanRef.current = true;
     lastProcessedBarcodeRef.current = { code: validBarcode, timestamp: now };
     setScanned(true);
 
-    const unlockWatchdog = setTimeout(() => {
+    const unlockAndDrainQueue = () => {
       isProcessingScanRef.current = false;
       setScanned(false);
-    }, 600);
+      if (nextQueuedBarcodeRef.current) {
+        const next = nextQueuedBarcodeRef.current;
+        nextQueuedBarcodeRef.current = null;
+        processScannedBarcode(next.barcode, next.method);
+      }
+    };
+
+    const unlockWatchdog = setTimeout(() => {
+      unlockAndDrainQueue();
+    }, 450);
 
     try {
       let ctx = storeContextRef.current;
@@ -278,6 +295,9 @@ export default function ScanProduct() {
       // In Shopping Livre mode, allow scanning any article freely
       if (ctx.cabazType === "livre") {
         clearTimeout(unlockWatchdog);
+        isProcessingScanRef.current = false;
+        setScanned(false);
+        nextQueuedBarcodeRef.current = null;
         router.replace({
           pathname: "/formScan",
           params: { ean: validBarcode, fromScan: "true", scanMethod, returnTo: params.returnTo },
@@ -290,6 +310,9 @@ export default function ScanProduct() {
 
       if (scanResult.status === "FOUND" && scanResult.product) {
         clearTimeout(unlockWatchdog);
+        isProcessingScanRef.current = false;
+        setScanned(false);
+        nextQueuedBarcodeRef.current = null;
         setScanNotice(null);
         const isCreated = Boolean(
           scanResult.product.isCreatedArticle ||
@@ -323,16 +346,9 @@ export default function ScanProduct() {
         clearTimeout(unlockWatchdog);
         inputRef.current?.clear();
         hardwareBufferRef.current = "";
-        isProcessingScanRef.current = false;
-        setScanned(false);
         if (scanMode === "hardware") {
           inputRef.current?.focus();
           Keyboard.dismiss();
-        } else if (scanMethod === "camera") {
-          setTimeout(() => {
-            setScanned(false);
-            isProcessingScanRef.current = false;
-          }, 1000);
         }
 
         try {
@@ -350,22 +366,17 @@ export default function ScanProduct() {
         scanNoticeTimerRef.current = setTimeout(() => {
           setScanNotice(null);
         }, 5000);
+
+        unlockAndDrainQueue();
       } else {
         // Scanned article was NOT recognized anywhere (not found in active basket or catalog)
         // Never block with Alert.alert! Scanner stays 100% live and ready for next scan!
         clearTimeout(unlockWatchdog);
         inputRef.current?.clear();
         hardwareBufferRef.current = "";
-        isProcessingScanRef.current = false;
-        setScanned(false);
         if (scanMode === "hardware") {
           inputRef.current?.focus();
           Keyboard.dismiss();
-        } else if (scanMethod === "camera") {
-          setTimeout(() => {
-            setScanned(false);
-            isProcessingScanRef.current = false;
-          }, 1000);
         }
 
         try {
@@ -383,15 +394,15 @@ export default function ScanProduct() {
         scanNoticeTimerRef.current = setTimeout(() => {
           setScanNotice(null);
         }, 6000);
+
+        unlockAndDrainQueue();
       }
     } catch (err) {
       clearTimeout(unlockWatchdog);
       console.warn("Error verifying basket article in scanner:", err);
       inputRef.current?.clear();
       hardwareBufferRef.current = "";
-      isProcessingScanRef.current = false;
-      setScanned(false);
-      setScanNotice(null);
+      unlockAndDrainQueue();
       router.replace({
         pathname: "/formScan",
         params: { ean: validBarcode, fromScan: "true", scanMethod, returnTo: params.returnTo },
@@ -639,9 +650,16 @@ export default function ScanProduct() {
             Keyboard.dismiss();
           }
         }}
+        onTouchEnd={() => {
+          if (scanMode === "hardware" && !isManualModalVisible) {
+            inputRef.current?.focus();
+            Keyboard.dismiss();
+          }
+        }}
       >
         <View style={styles.hardwareHeader}>
           <TouchableOpacity 
+            focusable={false}
             style={styles.backButtonHeader} 
             onPress={handleBackNavigation}
           >
@@ -651,7 +669,7 @@ export default function ScanProduct() {
         </View>
 
         <View style={styles.hardwareContent}>
-          <View style={styles.iconScanContainer}>
+          <View style={styles.iconScanContainer} focusable={false}>
             <MaterialCommunityIcons name="barcode-scan" size={90} color={COLORS.primary} />
           </View>
           
@@ -663,18 +681,19 @@ export default function ScanProduct() {
           {/* Aviso Flutuante / Inline de Não Encontrado ou Outro Cabaz (Não-Bloqueador) */}
           {scanNotice && (
             <View
+              focusable={false}
               style={[
                 styles.noticeBanner,
                 scanNotice.type === "not_found" ? styles.noticeNotFound : styles.noticeOtherBasket,
               ]}
             >
-              <View style={styles.noticeHeader}>
+              <View style={styles.noticeHeader} focusable={false}>
                 <Ionicons
                   name={scanNotice.type === "not_found" ? "alert-circle" : "information-circle"}
                   size={24}
                   color={scanNotice.type === "not_found" ? "#B45309" : "#1D4ED8"}
                 />
-                <View style={{ flex: 1, marginLeft: 10 }}>
+                <View style={{ flex: 1, marginLeft: 10 }} focusable={false}>
                   <Text
                     style={[
                       styles.noticeTitle,
@@ -688,6 +707,7 @@ export default function ScanProduct() {
                   <Text style={styles.noticeEanText}>EAN: {scanNotice.barcode}</Text>
                 </View>
                 <TouchableOpacity
+                  focusable={false}
                   onPress={() => setScanNotice(null)}
                   hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 >
@@ -703,6 +723,7 @@ export default function ScanProduct() {
 
               {scanNotice.type === "not_found" && (
                 <TouchableOpacity
+                  focusable={false}
                   style={styles.noticeCreateButton}
                   activeOpacity={0.8}
                   onPress={() => {
@@ -722,13 +743,14 @@ export default function ScanProduct() {
           )}
 
           {/* Indicador de Estado do Sensor */}
-          <View style={styles.sensorStatusBadge}>
+          <View style={styles.sensorStatusBadge} focusable={false}>
             <View style={styles.pulseDot} />
             <Text style={styles.sensorText}>Sensor Laser Ativo</Text>
           </View>
 
           {/* Botão Explícito para Digitar Código Manualmente */}
           <TouchableOpacity
+            focusable={false}
             style={styles.manualCodeButton}
             onPress={() => {
               setManualSearchInput("");
@@ -820,18 +842,26 @@ export default function ScanProduct() {
               const text = e.nativeEvent.text || "";
               handleHardwareScan(text);
             }}
-            autoFocus={false}
+            autoFocus={true}
+            focusable={true}
             blurOnSubmit={false}
             onFocus={() => {
               Keyboard.dismiss();
             }}
             onBlur={() => {
               if (scanMode === "hardware" && !isManualModalVisible) {
-                inputRef.current?.focus();
-                Keyboard.dismiss();
+                requestAnimationFrame(() => {
+                  inputRef.current?.focus();
+                  Keyboard.dismiss();
+                });
               }
             }}
             showSoftInputOnFocus={false}
+            caretHidden={true}
+            contextMenuHidden={true}
+            disableFullscreenUI={true}
+            selectTextOnFocus={false}
+            importantForAccessibility="no"
           />
         </View>
 
@@ -1115,12 +1145,15 @@ const styles = StyleSheet.create({
   },
   hiddenHardwareInput: {
     position: "absolute",
-    bottom: 0,
+    top: 0,
     left: 0,
-    width: 1,
-    height: 1,
-    opacity: 0.01,
+    right: 0,
+    bottom: 0,
+    width: "100%",
+    height: "100%",
+    opacity: 0.001,
     backgroundColor: "transparent",
+    zIndex: 0,
   },
   sensorStatusBadge: {
     flexDirection: "row",
