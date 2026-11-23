@@ -152,6 +152,14 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
   - `npx tsc --noEmit`: 0 erros de compilação TypeScript.
   - `fc.exe /b`: 0 diferenças entre `lib/storage/offlineService.js` e `app/storage/offlineService.js` (100% de paridade).
   - Suíte de testes unitários `test_rapid_scanner.js`: 10 testes aprovados com 100% de sucesso.
+  - Integrado na branch `develop` (commit `d3276f46`).
+- **3. Build EAS Preview (APK Android)**:
+  - **ID**: `30049e22-3fe3-44bd-98f7-f120fb87be0c`
+  - **Perfil**: `preview` (APK autónomo para Android)
+  - **Estado**: Finished (Sucesso)
+  - **Commit**: `d3276f46db9280cf09b59c8c18d5dd6baa535395`
+  - **Link de Download Direto do APK**: `https://expo.dev/artifacts/eas/AVWInei_08Ujsl1DAuemRFFlLoJZQObf24KuacLK0kU.apk`
+  - **Dashboard Expo**: `https://expo.dev/accounts/levelsource-lda/projects/PromoScanner/builds/30049e22-3fe3-44bd-98f7-f120fb87be0c`
 
 ### 2026-11-23 (Resposta Imediata Sensorial a Cada Disparo do Gatilho Laser e Fast-Path Instantâneo)
 - **1. Eliminação Total da Sensação de Espera no Scanner de Hardware (Zero-Wait Trigger Response)**:
