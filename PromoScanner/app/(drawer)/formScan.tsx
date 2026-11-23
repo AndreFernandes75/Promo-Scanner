@@ -105,12 +105,8 @@ export default function FormScan() {
   const notFoundInputRef = useRef<TextInput>(null);
 
   const handleContinuousScan = (_newEan: string) => {
-    const alertMsg = "Por favor conclua e confirme os preços (Enter) antes de ler um novo artigo.";
-    if (Platform.OS === "web") {
-      alert(alertMsg);
-    } else {
-      Alert.alert("Preço Pendente", alertMsg);
-    }
+    // Feature 1: Scanner is blocked during price input.
+    // Silently absorb any hardware triggers without popping disruptive alerts.
   };
 
   const showPromoField = isChecked || form.activePriceField === "promocao" || (!!form.precoPromocao && form.precoPromocao !== "");
@@ -145,11 +141,9 @@ export default function FormScan() {
     form.setPack(initialPack);
     setSemEtiqueta(!!foundProduct.semEtiqueta);
     
-    // Auto-launch price keyboard only if not marked semEtiqueta
+    // Auto-launch price keyboard immediately if not marked semEtiqueta
     if (!foundProduct.semEtiqueta) {
-      setTimeout(() => {
-        form.setActivePriceField("prateleira");
-      }, 150);
+      form.setActivePriceField("prateleira");
     }
   };
 
@@ -488,6 +482,9 @@ export default function FormScan() {
 
   // Auto lookup while typing EAN in the form (useful for web/manual testing)
   useEffect(() => {
+    // Skip completely when arriving from scanner or route EAN (product is already loaded by loadProduct)
+    if (fromScan === "true" || ean) return;
+
     const typedEan = normalizeScannedCode(form.codigoEan);
 
     // Avoid lookup when the field is empty or too short.
@@ -931,12 +928,12 @@ export default function FormScan() {
     }
 
     const saveAction = async () => {
-      // Calculate changes for weekly progress stats cache
+      // Calculate changes for weekly progress stats cache in background (non-blocking)
       const wasCollected = !!targetProduct?.recolhido;
       const isCollected = true; // since it is being saved as collected/naoEncontrado
-      await updateWeeklyStatsCache(updatedProduct.semana, wasCollected, isCollected);
+      updateWeeklyStatsCache(updatedProduct.semana, wasCollected, isCollected).catch(() => {});
 
-      // Save locally offline
+      // Save locally offline (instant in-memory + fast sqlite record)
       await saveCollectionLocally(updatedProduct);
       recordArticleCollectionGps();
 
