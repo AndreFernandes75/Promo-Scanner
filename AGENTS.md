@@ -131,6 +131,28 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-23 (Eliminação de Falhas de Reconhecimento, Perda de Foco e Truncamento no Scanner PDA)
+- **1. Diagnóstico e Resolução da Necessidade de "Pistolar 4 Vezes" para Reconhecer o Artigo**:
+  - **Causa Raiz 1 (Perda de Foco Silenciosa por Posicionamento Fora de Ecrã)**:
+    - O `TextInput` invisível estava posicionado em `top: -9999, left: -9999`. O gestor de janelas do Android (`WindowManager` / `FocusFinder`) descartava o foco de views fora da área visível durante transições de ecrã (ao regressar de `formScan.tsx` para `scanProduct.tsx`). Os eventos `KeyEvent` do laser HID eram ignorados pela raiz da Activity até o shopper tocar no ecrã (`onTouchStart`).
+    - **Solução**: Reposicionado para o interior da janela com dimensões 1x1 e transparência total (`position: "absolute", bottom: 0, left: 0, width: 1, height: 1, opacity: 0.01, backgroundColor: "transparent"`). Implementado foco multi-estágio (0ms, 100ms, 300ms pós-animação de transição), *heartbeat* contínuo a cada 800ms (`setInterval`) e listener de `AppState` para re-foco automático após despertar do ecrã.
+  - **Causa Raiz 2 (Race Condition do Componente Controlado React Native `value={hardwareInput}`)**:
+    - O `TextInput` recebia a prop `value={hardwareInput}`. Em disparos rápidos de hardware laser (50–100 caracteres/segundo), o ciclo assíncrono da bridge React Native re-enviava o valor antigo de volta ao `EditText` nativo do Android, sobrescrevendo caracteres a meio da rajada e corrompendo o EAN.
+    - **Solução**: Convertido o `TextInput` para **não-controlado** (removido `value={hardwareInput}`). O controlo síncrono é gerido por `hardwareBufferRef = useRef("")` e limpeza direta via `inputRef.current?.clear()`, com zero re-renders e zero interferência na bridge.
+  - **Causa Raiz 3 (Debounce Prematuro de 75ms em Comprimentos Sub-13)**:
+    - Ao digitar um EAN-13, os comprimentos intermediários 6 (UPC-E), 7 (CNP) e 8 (EAN-8) ativavam um temporizador prematuro de 75ms. Pequenas latências de buffer inter-caracteres faziam o timer disparar aos 7 ou 8 dígitos, submetendo códigos incompletos para pesquisa, gerando "Artigo Não Encontrado" e truncando o código real.
+    - **Solução**:
+      - Deteção imediata de sufixos `\n`, `\r` ou `\t` (Tab) enviada a 0ms.
+      - Códigos $\ge 13$ dígitos (EAN-13, ITF-14) disparados imediatamente a 0ms.
+      - Códigos mais curtos (6 a 12 dígitos) aguardam agora **250ms** para garantir que o resto do EAN-13 não está a caminho.
+      - Suporte nativo ampliado no validador para códigos de retalho de 10 e 11 dígitos existentes em `artigos_ean`.
+      - Janela de deduplicação afinada para 300ms.
+- **2. Validações**:
+  - `npx tsc --noEmit`: 0 erros de compilação.
+  - `fc.exe /b`: 0 diferenças entre ficheiros gémeos `lib/` e `app/`.
+  - Suíte de testes unitários `test_rapid_scanner.js`: 8 testes aprovados com 100% de sucesso.
+  - Commits integrados na branch `develop` (`7e80d741`), apontando dinamicamente para o backend DEV (`159.173.143.87:8080`).
+
 ### 2026-11-22 (Resolução Definitiva de Bloqueios e Aceleração do Scanner Físico PDA)
 - **1. Resolução do Encravamento por Dessincronização do Buffer Nativo Android (`EditText`)**:
   - **Problema**: O leitor de hardware envia caracteres como HID keyboard. Ao detetar 13 dígitos, o código chamava `setHardwareInput("")` (estado assíncrono do React), mas nunca chamava `inputRef.current?.clear()` no `EditText` nativo do Android. O sufixo Enter (`\r\n`) ou o código da leitura seguinte concatenava no buffer nativo (26, 39 caracteres), ativando o filtro de rejeição silenciosa `incomingText.length > 14` e congelando o scanner permanentemente.
