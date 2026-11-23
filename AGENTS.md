@@ -153,6 +153,13 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
   - `fc.exe /b`: 0 diferenças entre `lib/storage/offlineService.js` e `app/storage/offlineService.js` (100% de paridade).
   - Suíte de testes unitários `test_rapid_scanner.js`: 10 testes aprovados com 100% de sucesso (incluindo teste de simulação Fast-Path e Dict Bridge).
   - Integrado na branch `develop` (commit `42d6b2a7`).
+- **3. Build EAS Preview (APK Android)**:
+  - **ID**: `8b6e1bc5-148e-4e0b-bebd-609f8172b429`
+  - **Perfil**: `preview` (APK autónomo para Android)
+  - **Estado**: Finished (Sucesso)
+  - **Commit**: `0b9845ad7633eb3050e95cdeaa345396c07a5916`
+  - **Link de Download Direto do APK**: `https://expo.dev/artifacts/eas/mLhwXzDM6ylk9hxcnwOzivtMUMIBNgpFs9II9lNHsus.apk`
+  - **Dashboard Expo**: `https://expo.dev/accounts/levelsource-lda/projects/PromoScanner/builds/8b6e1bc5-148e-4e0b-bebd-609f8172b429`
 
 ### 2026-11-23 (Blindagem Total do Gatilho de Hardware: Fila FIFO, Foco Imune e Fast-Path de Memória)
 - **1. Diagnóstico do Bloqueio de Gatilho de Hardware ao Pistolar Agressivamente**:
