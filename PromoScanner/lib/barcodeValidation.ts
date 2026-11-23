@@ -130,8 +130,8 @@ export function isStrict1DBarcode(data: string | null | undefined): boolean {
   }
 
   // Retail 1D barcodes have strictly defined valid lengths:
-  // 6 (UPC-E), 7 (CNP), 8 (EAN-8), 12 (UPC-A), 13 (EAN-13), 14 (ITF-14)
-  if (![6, 7, 8, 12, 13, 14].includes(clean.length)) {
+  // 6 (UPC-E), 7 (CNP), 8 (EAN-8), 10, 11, 12 (UPC-A), 13 (EAN-13), 14 (ITF-14)
+  if (![6, 7, 8, 10, 11, 12, 13, 14].includes(clean.length)) {
     return false;
   }
 

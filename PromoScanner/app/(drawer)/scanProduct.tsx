@@ -11,6 +11,7 @@ import {
   BackHandler,
   Modal,
   Keyboard,
+  AppState,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { COLORS, FONT_SIZE } from "@/styles/styles";
@@ -51,7 +52,7 @@ export default function ScanProduct() {
   const params = useLocalSearchParams<{ id?: string; scanMethod?: string; returnTo?: string }>();
   const [scanned, setScanned] = useState(false);
   const [scanMode, setScanMode] = useState<"select" | "camera" | "hardware">("select");
-  const [hardwareInput, setHardwareInput] = useState("");
+  const hardwareBufferRef = useRef("");
   const [scanNotice, setScanNotice] = useState<ScanNotice | null>(null);
   const [isManualModalVisible, setIsManualModalVisible] = useState(false);
   const [manualSearchInput, setManualSearchInput] = useState("");
@@ -75,7 +76,7 @@ export default function ScanProduct() {
   useFocusEffect(
     useCallback(() => {
       setScanned(false);
-      setHardwareInput("");
+      hardwareBufferRef.current = "";
       inputRef.current?.clear();
       setScanNotice(null);
       setIsManualModalVisible(false);
@@ -103,31 +104,51 @@ export default function ScanProduct() {
       }).catch(() => {});
 
       const loadPreferredMode = async () => {
+        let activeMode: "camera" | "hardware" | "select" = "select";
         if (params.scanMethod === "camera" || params.scanMethod === "hardware") {
+          activeMode = params.scanMethod;
           setScanMode(params.scanMethod);
           await savePreferredScanMode(params.scanMethod);
-          if (params.scanMethod === "hardware") {
-            inputRef.current?.clear();
-            inputRef.current?.focus();
-            Keyboard.dismiss();
-          }
         } else {
           const pref = await getPreferredScanMode();
           if (pref === "camera" || pref === "hardware") {
+            activeMode = pref;
             setScanMode(pref);
-            if (pref === "hardware") {
-              inputRef.current?.clear();
-              inputRef.current?.focus();
-              Keyboard.dismiss();
-            }
           } else {
             setScanMode("select");
           }
         }
+
+        if (activeMode === "hardware") {
+          hardwareBufferRef.current = "";
+          inputRef.current?.clear();
+          inputRef.current?.focus();
+          Keyboard.dismiss();
+        }
       };
 
       loadPreferredMode();
-    }, [params.scanMethod])
+
+      // Multi-stage focus to guarantee focus after screen transition animation completes
+      const focusT1 = setTimeout(() => {
+        if (!isManualModalVisible) {
+          inputRef.current?.focus();
+          Keyboard.dismiss();
+        }
+      }, 100);
+
+      const focusT2 = setTimeout(() => {
+        if (!isManualModalVisible) {
+          inputRef.current?.focus();
+          Keyboard.dismiss();
+        }
+      }, 300);
+
+      return () => {
+        clearTimeout(focusT1);
+        clearTimeout(focusT2);
+      };
+    }, [params.scanMethod, isManualModalVisible])
   );
 
   const handleBackNavigation = async () => {
@@ -176,10 +197,38 @@ export default function ScanProduct() {
   // Focus input automatically in hardware scan mode without popping soft keyboard
   useEffect(() => {
     if (scanMode === "hardware" && isFocused && !isManualModalVisible) {
+      hardwareBufferRef.current = "";
       inputRef.current?.clear();
       inputRef.current?.focus();
       Keyboard.dismiss();
     }
+  }, [scanMode, isFocused, isManualModalVisible]);
+
+  // Keep hardware input continually focused via heartbeat interval (prevents focus loss after rapid scans or backgrounding)
+  useEffect(() => {
+    if (scanMode !== "hardware" || !isFocused || isManualModalVisible) return;
+
+    const interval = setInterval(() => {
+      if (!inputRef.current?.isFocused() && !isManualModalVisible) {
+        inputRef.current?.focus();
+        Keyboard.dismiss();
+      }
+    }, 800);
+
+    return () => clearInterval(interval);
+  }, [scanMode, isFocused, isManualModalVisible]);
+
+  // Re-focus on AppState active (e.g. PDA screen turned back on or returning from another app)
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (nextAppState) => {
+      if (nextAppState === "active" && scanMode === "hardware" && isFocused && !isManualModalVisible) {
+        setTimeout(() => {
+          inputRef.current?.focus();
+          Keyboard.dismiss();
+        }, 150);
+      }
+    });
+    return () => subscription.remove();
   }, [scanMode, isFocused, isManualModalVisible]);
 
   if (!permission) {
@@ -194,11 +243,11 @@ export default function ScanProduct() {
     const now = Date.now();
     if (
       lastProcessedBarcodeRef.current.code === validBarcode &&
-      now - lastProcessedBarcodeRef.current.timestamp < 450
+      now - lastProcessedBarcodeRef.current.timestamp < 300
     ) {
       // Duplicate trigger from the same scan burst (e.g. trailing Enter keystroke)
       inputRef.current?.clear();
-      setHardwareInput("");
+      hardwareBufferRef.current = "";
       return;
     }
 
@@ -273,7 +322,7 @@ export default function ScanProduct() {
         // Scanned article belongs to ANOTHER cabaz!
         clearTimeout(unlockWatchdog);
         inputRef.current?.clear();
-        setHardwareInput("");
+        hardwareBufferRef.current = "";
         isProcessingScanRef.current = false;
         setScanned(false);
         if (scanMode === "hardware") {
@@ -306,7 +355,7 @@ export default function ScanProduct() {
         // Never block with Alert.alert! Scanner stays 100% live and ready for next scan!
         clearTimeout(unlockWatchdog);
         inputRef.current?.clear();
-        setHardwareInput("");
+        hardwareBufferRef.current = "";
         isProcessingScanRef.current = false;
         setScanned(false);
         if (scanMode === "hardware") {
@@ -339,7 +388,7 @@ export default function ScanProduct() {
       clearTimeout(unlockWatchdog);
       console.warn("Error verifying basket article in scanner:", err);
       inputRef.current?.clear();
-      setHardwareInput("");
+      hardwareBufferRef.current = "";
       isProcessingScanRef.current = false;
       setScanned(false);
       setScanNotice(null);
@@ -387,10 +436,10 @@ export default function ScanProduct() {
       scanDebounceTimerRef.current = null;
     }
 
-    const cleanData = (data || "").trim().replace(/\r|\n/g, "");
+    const cleanData = (data || "").trim().replace(/[\r\n\t]/g, "");
     if (!cleanData) {
       inputRef.current?.clear();
-      setHardwareInput("");
+      hardwareBufferRef.current = "";
       return;
     }
 
@@ -398,10 +447,10 @@ export default function ScanProduct() {
     let validBarcode = cleanAndValidateBarcode(cleanData);
 
     // If cleanData is > 14 or concatenated multiple scans (e.g. 26 digits),
-    // recover the valid retail barcode from the trailing digits (EAN-13, ITF-14, EAN-8, CNP)
-    if (!validBarcode && cleanData.length >= 7) {
+    // recover the valid retail barcode from the trailing digits (EAN-13, ITF-14, UPC-A, EAN-8, CNP, etc.)
+    if (!validBarcode && cleanData.length >= 6) {
       const cleanDigits = cleanData.replace(/\D/g, "");
-      for (const len of [13, 14, 8, 7]) {
+      for (const len of [13, 14, 12, 8, 7, 6, 11, 10]) {
         if (cleanDigits.length >= len) {
           const candidate = cleanDigits.slice(-len);
           const candidateValid = cleanAndValidateBarcode(candidate);
@@ -413,9 +462,9 @@ export default function ScanProduct() {
       }
     }
 
-    // Always synchronously clear the native Android EditText and state buffer
+    // Always synchronously clear the native Android EditText and buffer ref
     inputRef.current?.clear();
-    setHardwareInput("");
+    hardwareBufferRef.current = "";
 
     if (!validBarcode) {
       return;
@@ -691,11 +740,10 @@ export default function ScanProduct() {
             <Text style={styles.manualCodeButtonText}>Digitar Código Manual</Text>
           </TouchableOpacity>
 
-          {/* Leitor laser oculto para captura do PDA sem despoletar teclado virtual */}
+          {/* Leitor laser invisível para captura do PDA sem despoletar teclado virtual */}
           <TextInput
             ref={inputRef}
             style={styles.hiddenHardwareInput}
-            value={hardwareInput}
             onChangeText={(text) => {
               const now = Date.now();
               const timeSinceLastChar = now - lastInputTimeRef.current;
@@ -706,15 +754,16 @@ export default function ScanProduct() {
                 scanDebounceTimerRef.current = null;
               }
 
-              // If more than 250ms elapsed since previous character, treat as brand new scan burst
+              // If more than 300ms elapsed since previous character, treat as brand new scan burst
               let incomingText = text;
-              if (timeSinceLastChar > 250 && hardwareInput.length > 0 && text.startsWith(hardwareInput)) {
-                incomingText = text.slice(hardwareInput.length);
+              if (timeSinceLastChar > 300 && hardwareBufferRef.current.length > 0 && text.startsWith(hardwareBufferRef.current)) {
+                incomingText = text.slice(hardwareBufferRef.current.length);
               }
+              hardwareBufferRef.current = incomingText;
 
               if (!incomingText) {
                 inputRef.current?.clear();
-                setHardwareInput("");
+                hardwareBufferRef.current = "";
                 return;
               }
 
@@ -722,38 +771,46 @@ export default function ScanProduct() {
                 setScanNotice(null);
               }
 
-              // If hardware laser sends newline/return suffix, submit immediately
-              if (incomingText.includes("\n") || incomingText.includes("\r")) {
+              // 1. Suffix detection: Enter, newline, or Tab (\r, \n, \t) -> submit immediately!
+              if (incomingText.includes("\n") || incomingText.includes("\r") || incomingText.includes("\t")) {
                 handleHardwareScan(incomingText);
                 return;
               }
 
-              // If text exceeds retail barcode max (14 digits) or QR, handleHardwareScan recovers trailing barcode & wipes native buffer
+              // 2. 2D / QR or oversize detection (>14) -> handleHardwareScan recovers trailing barcode & wipes native buffer
               if (isQrOr2DCode(undefined, incomingText) || incomingText.length > 14) {
                 handleHardwareScan(incomingText);
                 return;
               }
 
-              setHardwareInput(incomingText);
+              // 3. Clean numeric digits
+              const cleanDigits = incomingText.replace(/\D/g, "");
 
-              const valid = cleanAndValidateBarcode(incomingText);
-              if (valid) {
-                // For complete standard barcodes (13 or 14 digits), submit immediately without waiting
-                if (valid.length >= 13) {
+              // Complete standard retail barcode (13 or 14 digits) -> trigger immediately (0ms)!
+              if (cleanDigits.length >= 13) {
+                const valid = cleanAndValidateBarcode(incomingText);
+                if (valid) {
                   handleHardwareScan(valid);
                   return;
                 }
-                // For shorter barcodes (e.g. 7-digit CNP, 8-digit EAN-8), wait 75ms for remaining digits
-                scanDebounceTimerRef.current = setTimeout(() => {
-                  handleHardwareScan(valid);
-                }, 75);
-              } else {
-                // Incomplete or non-matching barcode: auto-wipe after 180ms
-                scanDebounceTimerRef.current = setTimeout(() => {
-                  inputRef.current?.clear();
-                  setHardwareInput("");
-                }, 180);
               }
+
+              // Shorter barcode candidates (6 to 12 digits, e.g. CNP, EAN-8, UPC) -> wait 250ms for remaining digits
+              if (cleanDigits.length >= 6 && cleanDigits.length <= 12) {
+                const valid = cleanAndValidateBarcode(incomingText);
+                if (valid) {
+                  scanDebounceTimerRef.current = setTimeout(() => {
+                    handleHardwareScan(valid);
+                  }, 250);
+                  return;
+                }
+              }
+
+              // Incomplete or non-matching barcode: auto-wipe after 400ms
+              scanDebounceTimerRef.current = setTimeout(() => {
+                inputRef.current?.clear();
+                hardwareBufferRef.current = "";
+              }, 400);
             }}
             onSubmitEditing={(e) => {
               if (scanDebounceTimerRef.current) {
@@ -1058,11 +1115,12 @@ const styles = StyleSheet.create({
   },
   hiddenHardwareInput: {
     position: "absolute",
-    top: -9999,
-    left: -9999,
+    bottom: 0,
+    left: 0,
     width: 1,
     height: 1,
-    opacity: 0,
+    opacity: 0.01,
+    backgroundColor: "transparent",
   },
   sensorStatusBadge: {
     flexDirection: "row",
