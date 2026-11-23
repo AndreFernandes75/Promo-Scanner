@@ -1336,7 +1336,30 @@ export const findProductInBasket = async (barcode, semana, insignia, loja, baske
   const cleanTargetEan = targetEan.replace(/^0+/, "");
   if (!cleanTargetEan) return { status: "NOT_RECOGNIZED", product: null };
 
-  // 1. Check pending collections for this store & basket
+  // 1. Instant Fast-Path: Check memory/cached products for direct EAN or codigoArtigo match (<0.05ms)
+  try {
+    const cachedFast = await getCachedProducts(semana, insignia, loja, basketId);
+    if (cachedFast && Array.isArray(cachedFast) && cachedFast.length > 0) {
+      const directMatch = cachedFast.find((p) => {
+        if (!isBasketMatch(p.numeroCabaz, basketId)) return false;
+        const prodEan = String(p.ean || "").trim();
+        const cleanProdEan = prodEan.replace(/^0+/, "");
+        const prodCod = String(p.codigoArtigo || "").trim();
+        const cleanProdCod = prodCod.replace(/^0+/, "");
+        return (
+          (prodEan && (prodEan === targetEan || cleanProdEan === cleanTargetEan)) ||
+          (prodCod && (prodCod === targetEan || cleanProdCod === cleanTargetEan))
+        );
+      });
+      if (directMatch) {
+        return { status: "FOUND", product: directMatch };
+      }
+    }
+  } catch (e) {
+    console.warn("findProductInBasket fast-path error:", e);
+  }
+
+  // 2. Check pending collections for this store & basket
   try {
     const pending = await getPendingCollections();
     if (pending && typeof pending === "object") {
