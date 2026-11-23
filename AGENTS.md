@@ -159,6 +159,14 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
   - `fc.exe /b`: 0 diferenças entre `lib/storage/offlineService.js` e `app/storage/offlineService.js` (100% de paridade).
   - Suíte de testes unitários `test_rapid_scanner.js`: 8 testes aprovados com 100% de sucesso.
   - Integrado na branch `develop` (commit `fa8bc7a9` e merge de integração).
+- **3. Build EAS Preview (APK Android)**:
+  - **ID**: `99bb2744-5df2-4ded-88f9-362795df1255`
+  - **Perfil**: `preview` (APK autónomo para Android)
+  - **Estado**: Finished (Sucesso)
+  - **Commit**: `92f9d1885fc3c2aea5697c9c72785647a0e838bc`
+  - **Link de Download Direto do APK**: `https://expo.dev/artifacts/eas/fFMedszp6r-R6ItkTKXOAIZ6VUgDfvl3Ze3KJv17TKw.apk`
+  - **Dashboard Expo**: `https://expo.dev/accounts/levelsource-lda/projects/PromoScanner/builds/99bb2744-5df2-4ded-88f9-362795df1255`
+
 
 ### 2026-11-23 (Eliminação de Falhas de Reconhecimento, Perda de Foco e Truncamento no Scanner PDA)
 - **1. Diagnóstico e Resolução da Necessidade de "Pistolar 4 Vezes" para Reconhecer o Artigo**:
