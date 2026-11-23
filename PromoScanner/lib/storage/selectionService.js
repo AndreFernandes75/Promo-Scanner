@@ -170,8 +170,19 @@ export const getPreferredScanMode = async () => {
   return await AsyncStorage.getItem(key);
 };
 
+let inMemoryUsername = null;
+
 export const getUsername = async () => {
-  return (await AsyncStorage.getItem("logged_in_username")) || "default";
+  if (inMemoryUsername) return inMemoryUsername;
+  const u = (await AsyncStorage.getItem("logged_in_username")) || "default";
+  inMemoryUsername = u;
+  return u;
+};
+
+export const getUsernameSync = () => inMemoryUsername || "default";
+
+export const setCachedUsername = (u) => {
+  inMemoryUsername = u;
 };
 
 export const getHiddenSubmittedStores = async (username, week) => {

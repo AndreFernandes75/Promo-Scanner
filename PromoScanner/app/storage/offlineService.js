@@ -428,6 +428,13 @@ export const clearInMemoryProductsCache = () => {
   inMemoryStoreProducts = null;
 };
 
+export const normalizeBasketKeyId = (basketId) => {
+  if (basketId === null || basketId === undefined) return "230";
+  const s = String(basketId).trim();
+  if (s === "" || s === "null" || s === "undefined" || s === "230") return "230";
+  return s;
+};
+
 /**
  * @param {string} semana
  * @param {string} insignia
@@ -438,11 +445,11 @@ export const clearInMemoryProductsCache = () => {
 export const cacheProducts = async (semana, insignia, loja, products, basketIdOverride = null) => {
   const username = await getUsername();
   const basketId = basketIdOverride !== null && basketIdOverride !== undefined ? basketIdOverride : await getSelectedBasketId();
-  const normalizedBasketId = basketId === null || basketId === undefined ? "" : String(basketId).trim();
+  const normalizedBasketId = normalizeBasketKeyId(basketId);
   
   // Isolate products to only those belonging to normalizedBasketId (or items with no cabaz set)
   let safeProducts = products || [];
-  if (normalizedBasketId !== "" && normalizedBasketId !== "null" && normalizedBasketId !== "undefined") {
+  if (normalizedBasketId !== "230") {
     safeProducts = safeProducts.filter(p => !p.numeroCabaz || String(p.numeroCabaz).trim() === normalizedBasketId);
   }
 
@@ -480,7 +487,7 @@ export const getCachedProducts = async (semana, insignia, loja, basketIdOverride
   try {
     const username = await getUsername();
     const basketId = basketIdOverride !== null && basketIdOverride !== undefined ? basketIdOverride : await getSelectedBasketId();
-    const normalizedBasketId = basketId === null || basketId === undefined ? "" : String(basketId).trim();
+    const normalizedBasketId = normalizeBasketKeyId(basketId);
     const key = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}#${normalizedBasketId}`;
 
     // Fast-path: return instantly from memory if available
@@ -496,8 +503,7 @@ export const getCachedProducts = async (semana, insignia, loja, basketIdOverride
       const allKeys = await AsyncStorage.getAllKeys();
       
       let matchingKey = null;
-      if (normalizedBasketId === "" || normalizedBasketId === "null" || normalizedBasketId === "undefined" || normalizedBasketId === "230") {
-        // Fallback for general/central basket (try #230, #, #null, #undefined, or legacy key without #)
+      if (normalizedBasketId === "230") {
         matchingKey = allKeys.find(k =>
           k === `${baseStorePrefix}#230` ||
           k === `${baseStorePrefix}#` ||
@@ -506,15 +512,12 @@ export const getCachedProducts = async (semana, insignia, loja, basketIdOverride
           k === baseStorePrefix
         );
       } else {
-        // Specific basket (e.g. 181..186)
         matchingKey = allKeys.find(k => k === `${baseStorePrefix}#${normalizedBasketId}`);
       }
 
-      // If still not found, check any key for this store
       if (!matchingKey) {
         matchingKey = allKeys.find(k => k.startsWith(baseStorePrefix));
       }
-      // If still not found, match any key containing this store signature
       if (!matchingKey) {
         matchingKey = allKeys.find(k => k.startsWith(CACHED_PRODUCTS_PREFIX) && k.includes(`_${semana}_${insignia}_${loja}`));
       }
@@ -535,13 +538,6 @@ export const getCachedProducts = async (semana, insignia, loja, basketIdOverride
     let products = JSON.parse(data);
     // Strict isolation for dedicated parafarmacia baskets (181..186) or specific baskets
     if (normalizedBasketId && ["181", "182", "183", "184", "185", "186"].includes(normalizedBasketId)) {
-      const hasBasketItems = products.some(p => p.numeroCabaz && String(p.numeroCabaz).trim() === normalizedBasketId);
-      if (hasBasketItems) {
-        products = products.filter(p => !p.numeroCabaz || String(p.numeroCabaz).trim() === normalizedBasketId);
-      } else {
-        return null;
-      }
-    } else if (normalizedBasketId && normalizedBasketId !== "230" && normalizedBasketId !== "null" && normalizedBasketId !== "undefined") {
       const hasBasketItems = products.some(p => p.numeroCabaz && String(p.numeroCabaz).trim() === normalizedBasketId);
       if (hasBasketItems) {
         products = products.filter(p => !p.numeroCabaz || String(p.numeroCabaz).trim() === normalizedBasketId);
@@ -641,11 +637,9 @@ const updateCachedProductStatus = async (id, recolhido, details) => {
     // 2. Target ONLY the exact basket key (prevents cross-basket pollution and eliminates redundant disk loops)
     const basePrefix = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}`;
     const rawBasketId = details?.numeroCabaz !== undefined && details?.numeroCabaz !== null
-      ? String(details.numeroCabaz).trim()
+      ? details.numeroCabaz
       : await getSelectedBasketId();
-    const normalizedBasketId = rawBasketId === null || rawBasketId === undefined || rawBasketId === "null" || rawBasketId === "undefined"
-      ? "230"
-      : String(rawBasketId).trim();
+    const normalizedBasketId = normalizeBasketKeyId(rawBasketId);
     const targetKey = `${basePrefix}#${normalizedBasketId}`;
 
     // 3. Persist to disk asynchronously in the background so it NEVER blocks UI navigation
@@ -1489,26 +1483,11 @@ export const findProductInBasket = async (barcode, semana, insignia, loja, baske
     console.warn("findProductInBasket cache error:", e);
   }
 
-  // 3. Fallback: only if cache was NOT available (e.g. initial download incomplete)
-  try {
-    const normBasket = basketId || "230";
-    const res = await apiFetch(
-      `/api/cabaz/search?semana=${encodeURIComponent(semana)}&insignia=${encodeURIComponent(insignia)}&loja=${encodeURIComponent(loja)}&numeroCabaz=${encodeURIComponent(normBasket)}&codigoArtigo=${encodeURIComponent(targetEan)}&size=5`,
-      { timeout: 800, retries: 1 }
-    );
-    if (res?.ok) {
-      const data = await res.json();
-      const list = data.content || [];
-      const prod = list.find((p) => isBasketMatch(p.numeroCabaz, basketId));
-      if (prod) return { status: "FOUND", product: prod };
-    }
-  } catch (e) {}
-
-  // 4. NOT in active basket!
+  // 3. If article was not found in active basket:
   // Rule: Only articles belonging to a different parafarmácia (181..186) indicate
   // belonging to another basket when scanned inside a parafarmácia.
   // In all other cases (e.g. Cabaz 230, or article not in another parafarmácia),
-  // return NOT_RECOGNIZED so the user can create a new article!
+  // return NOT_RECOGNIZED immediately so the user can create a new article without network lag!
   const activeIsPara = isParafarmaciaBasket(basketId);
 
   if (activeIsPara) {
@@ -1548,25 +1527,6 @@ export const findProductInBasket = async (barcode, semana, insignia, loja, baske
       }
     }
 
-    // C. Check online API if still not found
-    if (!otherBasketFound) {
-      try {
-        const url = `/api/cabaz/ean/${encodeURIComponent(targetEan)}`;
-        const res = await apiFetch(url, { timeout: 800, retries: 1 });
-        if (res?.ok) {
-          const prod = await res.json();
-          if (
-            prod &&
-            prod.numeroCabaz &&
-            isParafarmaciaBasket(prod.numeroCabaz) &&
-            String(prod.numeroCabaz).trim() !== normActiveBasket
-          ) {
-            otherBasketFound = String(prod.numeroCabaz).trim();
-          }
-        }
-      } catch (_) {}
-    }
-
     if (otherBasketFound) {
       return {
         status: "OTHER_BASKET",
@@ -1576,7 +1536,7 @@ export const findProductInBasket = async (barcode, semana, insignia, loja, baske
     }
   }
 
-  // 5. Truly unrecognized in active basket -> allow user to create article!
+  // 4. Truly unrecognized in active basket -> allow user to create article!
   return { status: "NOT_RECOGNIZED", product: null };
 };
 

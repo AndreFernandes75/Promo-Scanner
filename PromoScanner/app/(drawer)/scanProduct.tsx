@@ -35,7 +35,7 @@ import {
   getSelectedBasketId,
 } from "@/lib/storage/selectionService";
 import { cleanAndValidateBarcode, ALLOWED_1D_BARCODE_TYPES, isQrOr2DCode } from "@/lib/barcodeValidation";
-import { findProductInBasket } from "@/lib/storage/offlineService";
+import { findProductInBasket, getCachedProducts, preloadOfflineDictionary } from "@/lib/storage/offlineService";
 import * as Haptics from "expo-haptics";
 
 const { width } = Dimensions.get("window");
@@ -66,7 +66,7 @@ export default function ScanProduct() {
   const scanDebounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastInputTimeRef = useRef(0);
   const isProcessingScanRef = useRef(false);
-  const nextQueuedBarcodeRef = useRef<{ barcode: string; method: "camera" | "hardware" } | null>(null);
+  const queuedBarcodesRef = useRef<Array<{ barcode: string; method: "camera" | "hardware" }>>([]);
   const lastProcessedBarcodeRef = useRef({ code: "", timestamp: 0 });
   const storeContextRef = useRef<{
     cabazType: string | null;
@@ -93,7 +93,7 @@ export default function ScanProduct() {
       setIsManualModalVisible(false);
       setManualSearchInput("");
       isProcessingScanRef.current = false;
-      nextQueuedBarcodeRef.current = null;
+      queuedBarcodesRef.current = [];
       if (scanDebounceTimerRef.current) {
         clearTimeout(scanDebounceTimerRef.current);
         scanDebounceTimerRef.current = null;
@@ -104,6 +104,7 @@ export default function ScanProduct() {
       }
 
       // Preload store context in memory to avoid 5 AsyncStorage disk reads on every scan
+      // and pre-warm memory cache & offline dictionary immediately
       Promise.all([
         getSelectedCabazType(),
         getSelectedWeek(),
@@ -112,6 +113,10 @@ export default function ScanProduct() {
         getSelectedBasketId(),
       ]).then(([cabazType, week, insignia, loja, basketId]) => {
         storeContextRef.current = { cabazType, week, insignia, loja, basketId };
+        if (week && insignia && loja) {
+          getCachedProducts(week, insignia, loja, basketId).catch(() => {});
+          preloadOfflineDictionary().catch(() => {});
+        }
       }).catch(() => {});
 
       const loadPreferredMode = async () => {
@@ -211,20 +216,11 @@ export default function ScanProduct() {
     }
   }, [scanMode, isFocused, isManualModalVisible]);
 
-  // Keep hardware input continually focused via high-frequency pulse (prevents focus loss after rapid scans or backgrounding)
+  // Focus input automatically on hardware scan mode activation or focus transition without flooding Android InputConnection
   useEffect(() => {
-    if (scanMode !== "hardware" || !isFocused || isManualModalVisible) return;
-
-    const pulseFocus = () => {
-      if (scanMode === "hardware" && isFocused && !isManualModalVisible) {
-        inputRef.current?.focus();
-      }
-    };
-
-    pulseFocus();
-    const interval = setInterval(pulseFocus, 150);
-
-    return () => clearInterval(interval);
+    if (scanMode === "hardware" && isFocused && !isManualModalVisible) {
+      inputRef.current?.focus();
+    }
   }, [scanMode, isFocused, isManualModalVisible]);
 
   // Re-focus immediately on AppState active (e.g. PDA screen turned back on or returning from another app)
@@ -247,23 +243,26 @@ export default function ScanProduct() {
 
   const processScannedBarcode = async (validBarcode: string, scanMethod: "camera" | "hardware") => {
     const now = Date.now();
+    // Trailing Enter or duplicate keystrokes of the exact same barcode within 600ms -> ignore safely
     if (
       lastProcessedBarcodeRef.current.code === validBarcode &&
-      now - lastProcessedBarcodeRef.current.timestamp < 120
+      now - lastProcessedBarcodeRef.current.timestamp < 600
     ) {
-      // Duplicate trigger from the same scan burst (e.g. trailing Enter keystroke)
       inputRef.current?.clear();
       hardwareBufferRef.current = "";
       return;
     }
 
     if (isProcessingScanRef.current) {
-      // Hardware scanner is busy processing previous item; queue this scan so rapid trigger pulls are never dropped
-      nextQueuedBarcodeRef.current = { barcode: validBarcode, method: scanMethod };
-      setActiveScanFeedback({ barcode: validBarcode, state: "queued" });
-      try {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-      } catch (_) {}
+      // Hardware scanner is busy processing previous item; queue this new scan (FIFO) so rapid trigger pulls are never dropped
+      const alreadyQueued = queuedBarcodesRef.current.some((item) => item.barcode === validBarcode);
+      if (!alreadyQueued) {
+        queuedBarcodesRef.current.push({ barcode: validBarcode, method: scanMethod });
+        setActiveScanFeedback({ barcode: validBarcode, state: "queued" });
+        try {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+        } catch (_) {}
+      }
       return;
     }
 
@@ -274,11 +273,13 @@ export default function ScanProduct() {
     const unlockAndDrainQueue = () => {
       isProcessingScanRef.current = false;
       setScanned(false);
-      if (nextQueuedBarcodeRef.current) {
-        const next = nextQueuedBarcodeRef.current;
-        nextQueuedBarcodeRef.current = null;
+      const next = queuedBarcodesRef.current.shift();
+      if (next) {
         processScannedBarcode(next.barcode, next.method);
       } else {
+        if (scanMode === "hardware" && !isManualModalVisible) {
+          inputRef.current?.focus();
+        }
         if (feedbackTimerRef.current) {
           clearTimeout(feedbackTimerRef.current);
         }
@@ -290,7 +291,7 @@ export default function ScanProduct() {
 
     const unlockWatchdog = setTimeout(() => {
       unlockAndDrainQueue();
-    }, 300);
+    }, 1500);
 
     try {
       let ctx = storeContextRef.current;
@@ -311,7 +312,7 @@ export default function ScanProduct() {
         clearTimeout(unlockWatchdog);
         isProcessingScanRef.current = false;
         setScanned(false);
-        nextQueuedBarcodeRef.current = null;
+        queuedBarcodesRef.current = [];
         setActiveScanFeedback({ barcode: validBarcode, state: "found" });
         try {
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
@@ -330,7 +331,7 @@ export default function ScanProduct() {
         clearTimeout(unlockWatchdog);
         isProcessingScanRef.current = false;
         setScanned(false);
-        nextQueuedBarcodeRef.current = null;
+        queuedBarcodesRef.current = [];
         setScanNotice(null);
         setActiveScanFeedback({ barcode: validBarcode, state: "found" });
         try {
