@@ -153,6 +153,13 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
   - `fc.exe /b`: 0 diferenças entre `lib/storage/offlineService.js` e `app/storage/offlineService.js`, e entre os `selectionService.js` gémeos.
   - Suíte de testes unitários `test_rapid_scanner.js`: 10/10 testes aprovados com 100% de sucesso.
   - Merge efetuado em `develop` e `main`.
+- **3. Build EAS de Produção (APK Android)**:
+  - **ID**: `f84d234c-8d0b-4fb0-b679-92113c45a752`
+  - **Perfil**: `preview` (APK autónomo para Android na branch `main`)
+  - **Estado**: Finished (Sucesso)
+  - **Commit**: `2e06dc1d6554fb68b70e014f5bd988541962aa17`
+  - **Link de Download Direto do APK de Produção**: `https://expo.dev/artifacts/eas/klR7MKuB5ACQftdpIkyB5gMsU6VZKGgi48LNtpXtHjI.apk`
+  - **Dashboard Expo**: `https://expo.dev/accounts/levelsource-lda/projects/PromoScanner/builds/f84d234c-8d0b-4fb0-b679-92113c45a752`
 
 ### 2026-11-23 (Migração de Recolhas DEV -> PROD, Merge para Main e Build de Produção)
 - **1. Migração Segura da Base de Dados DEV para PROD**:
