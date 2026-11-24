@@ -39,6 +39,7 @@ def parse_args():
 
     parser.add_argument("--semana", type=str, default=current_semana, help=f"Semana (default: {current_semana})")
     parser.add_argument("--date", type=str, default=today_str, help=f"Data da auditoria YYYY-MM-DD (default: {today_str})")
+    parser.add_argument("--periodo", type=str, default="hoje", choices=["hoje", "hoje_e_ontem", "all"], help="Período da auditoria: hoje, hoje_e_ontem, ou all")
     parser.add_argument("--env", type=str, default="prod", choices=["prod", "dev"], help="Ambiente a auditar (prod ou dev)")
     parser.add_argument("--ssh-tunnel", action="store_true", default=True, help="Usar túnel SSH automático para PROD")
     return parser.parse_args()
@@ -87,11 +88,31 @@ def run_daily_audit():
     args = parse_args()
     semana = args.semana
     audit_date = args.date
+    periodo = args.periodo
     env = args.env
-    
+
+    # Configurar período de datas
+    if periodo == "hoje_e_ontem":
+        hoje_d = datetime.date.today()
+        ontem_d = hoje_d - datetime.timedelta(days=1)
+        data_label = f"{ontem_d.strftime('%Y-%m-%d')} e {hoje_d.strftime('%Y-%m-%d')}"
+        date_where_recolhas = "cr.data_recolha::date IN (%s::date, %s::date)"
+        date_params_recolhas = (ontem_d.strftime('%Y-%m-%d'), hoje_d.strftime('%Y-%m-%d'))
+        file_suffix = f"{ontem_d.strftime('%Y%m%d')}_{hoje_d.strftime('%Y%m%d')}"
+    elif periodo == "all":
+        data_label = "Toda a Semana"
+        date_where_recolhas = "true"
+        date_params_recolhas = ()
+        file_suffix = "SemanaCompleta"
+    else:
+        data_label = audit_date
+        date_where_recolhas = "cr.data_recolha::date = %s::date"
+        date_params_recolhas = (audit_date,)
+        file_suffix = audit_date.replace("-", "")
+
     print("=" * 70)
     print(f"Promo-Scanner: AUDITORIA DIÁRIA DAS 20:30 [{env.upper()}]")
-    print(f"Data: {audit_date} | Semana Alvo: {semana}")
+    print(f"Período: {data_label} | Semana Alvo: {semana}")
     print("=" * 70)
 
     conn, tunnel = connect_db(env, args.ssh_tunnel)
@@ -99,9 +120,9 @@ def run_daily_audit():
         cur = conn.cursor(cursor_factory=RealDictCursor)
 
         # -------------------------------------------------------------
-        # 1. Obter Recolhas de Hoje
+        # 1. Obter Recolhas do Período
         # -------------------------------------------------------------
-        sql_today = """
+        sql_today = f"""
             SELECT 
                 cr.id,
                 cr.semana,
@@ -131,17 +152,18 @@ def run_daily_audit():
             LEFT JOIN artigos_concorrencia ac ON cr.codigo_artigo = ac.codigo_artigo AND UPPER(TRIM(ac.insignia)) = UPPER(TRIM(li.insignia))
             WHERE cr.semana = %s 
               AND cr.recolhido = true
-              AND (cr.data_recolha::date = %s::date OR %s = 'ALL')
+              AND {date_where_recolhas}
             ORDER BY li.insignia, li.loja, cr.data_recolha DESC;
         """
-        cur.execute(sql_today, (semana, audit_date, audit_date))
+        cur.execute(sql_today, (semana, *date_params_recolhas))
         today_recolhas = cur.fetchall()
-        print(f"Total de recolhas analisadas ({audit_date}): {len(today_recolhas)}")
+        print(f"Total de recolhas analisadas ({data_label}): {len(today_recolhas)}")
 
         # -------------------------------------------------------------
         # 2. Resumo de Progresso Semanal por Loja e Cabaz
         # -------------------------------------------------------------
-        sql_progress = """
+        date_where_progress = date_where_recolhas.replace("cr.data_recolha", "cr_p.data_recolha")
+        sql_progress = f"""
             WITH basket_totals AS (
                 SELECT COALESCE(numero_cabaz, '230') as numero_cabaz, COUNT(*) as total_cabaz
                 FROM cabaz_semanal
@@ -154,7 +176,7 @@ def run_daily_audit():
                 COALESCE(cs.numero_cabaz, '230') as numero_cabaz,
                 COALESCE(bt.total_cabaz, 0) as total_cabaz,
                 COUNT(cr.id) FILTER (WHERE cr.recolhido = true) as total_recolhido,
-                COUNT(cr.id) FILTER (WHERE cr.recolhido = true AND cr.data_recolha::date = %s::date) as recolhido_hoje,
+                COUNT(cr.id) FILTER (WHERE cr.recolhido = true AND {date_where_recolhas}) as recolhido_periodo,
                 STRING_AGG(DISTINCT u.username, ', ') as shoppers
             FROM cabaz_recolha cr
             JOIN lojas_insignias li ON cr.loja_insignia_id = li.id
@@ -165,70 +187,103 @@ def run_daily_audit():
             GROUP BY li.insignia, li.loja, COALESCE(cs.numero_cabaz, '230'), bt.total_cabaz
             ORDER BY li.insignia, li.loja, numero_cabaz;
         """
-        cur.execute(sql_progress, (semana, audit_date, semana))
+        cur.execute(sql_progress, (semana, *date_params_recolhas, semana))
         progress_rows = cur.fetchall()
 
         # -------------------------------------------------------------
-        # 3. Identificar Inconformidades / Alertas
+        # 3. Identificar Inconformidades / Alertas (Regras 1 a 6)
         # -------------------------------------------------------------
         alerts = []
         for r in today_recolhas:
-            cod = r['codigo_artigo']
+            cod = str(r['codigo_artigo']).strip()
             desc = r['descricao_artigo'] or ''
             ins = r['insignia']
             loja = r['loja']
             user = r['username'] or 'N/A'
-            p_prat = float(r['preco_regular']) if r['preco_regular'] is not None else None
+            raw_reg = float(r['preco_regular']) if (r['preco_regular'] is not None and float(r['preco_regular']) > 0) else None
+            raw_promo = float(r['preco_promocao']) if (r['preco_promocao'] is not None and float(r['preco_promocao']) > 0) else None
             p_conv = float(r['preco_convertido']) if r['preco_convertido'] is not None else None
             fator = float(r['fator_conversao']) if r['fator_conversao'] is not None else None
             marca = (r['tipo_marca'] or '').upper()
 
-            # Alerta 1: Sem etiqueta mas com preço
-            if r['sem_etiqueta'] and p_prat is not None:
+            # Regras 1 e 2: Sem preço de prateleira nem preço de promoção
+            if raw_reg is None and raw_promo is None:
+                if r['sem_etiqueta']:
+                    alerts.append({
+                        'gravidade': 'INFO',
+                        'tipo': 'Sem Etiqueta (Sem Preço)',
+                        'codigo': cod, 'descricao': desc, 'insignia': ins, 'loja': loja, 'shopper': user,
+                        'prat': None, 'conv': None, 'fator': fator,
+                        'detalhe': 'Artigo sem preço com indicação de Sem Etiqueta. Excluído da compilação global (Regra 1).'
+                    })
+                else:
+                    alerts.append({
+                        'gravidade': 'CRÍTICO',
+                        'tipo': 'Preço Nulo Não Justificado',
+                        'codigo': cod, 'descricao': desc, 'insignia': ins, 'loja': loja, 'shopper': user,
+                        'prat': None, 'conv': None, 'fator': fator,
+                        'detalhe': 'Preço de prateleira e promoção a NULL sem indicação de Sem Etiqueta. Excluído da compilação global (Regra 2).'
+                    })
+                continue
+
+            # Regra 3: Só tem preço de promoção e não tem prateleira
+            if raw_reg is None and raw_promo is not None:
                 alerts.append({
                     'gravidade': 'AVISO',
-                    'tipo': 'Sem Etiqueta com Preço',
+                    'tipo': 'Prateleira Nula (Promo Replicada)',
                     'codigo': cod, 'descricao': desc, 'insignia': ins, 'loja': loja, 'shopper': user,
-                    'prat': p_prat, 'conv': p_conv, 'fator': fator,
-                    'detalhe': 'Marcado como sem etiqueta mas contém valor preenchido.'
+                    'prat': raw_promo, 'conv': p_conv, 'fator': fator,
+                    'detalhe': f'Artigo só tinha preço promoção ({raw_promo}€). Preço de prateleira replicado automaticamente (Regra 3).'
                 })
+                raw_reg = raw_promo
 
-            # Alerta 2: Preço nulo sem flag sem_etiqueta
-            if p_prat is None and not r['sem_etiqueta']:
+            # Regra 4: Promoção inválida (promoção >= prateleira)
+            if raw_promo is not None and r['tem_promocao'] and raw_promo >= raw_reg:
                 alerts.append({
-                    'gravidade': 'CRÍTICO',
-                    'tipo': 'Preço Nulo',
+                    'gravidade': 'AVISO',
+                    'tipo': 'Promoção Inválida (Promo >= Prat)',
                     'codigo': cod, 'descricao': desc, 'insignia': ins, 'loja': loja, 'shopper': user,
-                    'prat': p_prat, 'conv': p_conv, 'fator': fator,
-                    'detalhe': 'Preço de prateleira está NULL mas o artigo não foi marcado como Sem Etiqueta.'
+                    'prat': raw_reg, 'conv': p_conv, 'fator': fator,
+                    'detalhe': f'Preço promoção ({raw_promo}€) não é inferior à prateleira ({raw_reg}€). Promoção anulada na compilação (Regra 4).'
                 })
 
-            # Alerta 3: Marca Própria sem fator de conversão
+            # Alerta: Sem etiqueta mas com preço preenchido
+            if r['sem_etiqueta'] and raw_reg is not None:
+                alerts.append({
+                    'gravidade': 'AVISO',
+                    'tipo': 'Sem Etiqueta com Preço Preenchido',
+                    'codigo': cod, 'descricao': desc, 'insignia': ins, 'loja': loja, 'shopper': user,
+                    'prat': raw_reg, 'conv': p_conv, 'fator': fator,
+                    'detalhe': 'Marcado como sem etiqueta mas contém preço preenchido.'
+                })
+
+            # Alerta: Marca Própria sem fator de conversão
             if 'PROPRIA' in marca and fator is None:
                 alerts.append({
                     'gravidade': 'IMPORTANTE',
                     'tipo': 'Marca Própria sem Fator',
                     'codigo': cod, 'descricao': desc, 'insignia': ins, 'loja': loja, 'shopper': user,
-                    'prat': p_prat, 'conv': p_conv, 'fator': fator,
+                    'prat': raw_reg, 'conv': p_conv, 'fator': fator,
                     'detalhe': 'Artigo de Marca Própria sem relação configurada em artigos_concorrencia.'
                 })
 
-            # Alerta 4: Rácio suspeito de conversão (PVP Convertido > 4.5x PVP Prateleira ou < 0.12x)
-            if p_prat and p_conv and p_prat > 0:
-                ratio = p_conv / p_prat
+            # Alerta: Rácio suspeito de conversão (PVP Convertido > 4.5x PVP Prateleira ou < 0.12x)
+            if raw_reg and p_conv and raw_reg > 0:
+                ratio = p_conv / raw_reg
                 if ratio > 4.5 or ratio < 0.12:
                     alerts.append({
                         'gravidade': 'SUSPEITO',
                         'tipo': 'Rácio de Conversão Extremo',
                         'codigo': cod, 'descricao': desc, 'insignia': ins, 'loja': loja, 'shopper': user,
-                        'prat': p_prat, 'conv': p_conv, 'fator': fator,
-                        'detalhe': f'Preço convertido ({p_conv}€) tem rácio de {ratio:.2f}x face à prateleira ({p_prat}€).'
+                        'prat': raw_reg, 'conv': p_conv, 'fator': fator,
+                        'detalhe': f'Preço convertido ({p_conv}€) tem rácio de {ratio:.2f}x face à prateleira ({raw_reg}€).'
                     })
 
         # -------------------------------------------------------------
-        # 4. Artigos Novos Criados na App Hoje
+        # 4. Artigos Novos Criados na App no Período
         # -------------------------------------------------------------
-        sql_novos = """
+        date_where_novos = date_where_recolhas.replace("cr.data_recolha", "a.data_criacao")
+        sql_novos = f"""
             SELECT 
                 a.id, a.semana, a.data_criacao, u.username,
                 a.insignia, a.loja, a.ean, a.codigo_artigo,
@@ -237,10 +292,10 @@ def run_daily_audit():
                 a.sem_etiqueta, a.validado
             FROM artigos_criados_app a
             LEFT JOIN users u ON a.user_id = u.id
-            WHERE a.semana = %s AND (a.data_criacao::date = %s::date OR %s = 'ALL')
+            WHERE a.semana = %s AND {date_where_novos}
             ORDER BY a.data_criacao DESC;
         """
-        cur.execute(sql_novos, (semana, audit_date, audit_date))
+        cur.execute(sql_novos, (semana, *date_params_recolhas))
         novos_rows = cur.fetchall()
 
         # -------------------------------------------------------------
@@ -260,7 +315,7 @@ def run_daily_audit():
         ws1["A1"].alignment = Alignment(horizontal="center", vertical="center")
         ws1.row_dimensions[1].height = 35
 
-        headers_ws1 = ["Insígnia", "Loja", "Cabaz", "Total Previsto", "Recolhido Semana", "Recolhido Hoje", "% Concluído", "Shoppers"]
+        headers_ws1 = ["Insígnia", "Loja", "Cabaz", "Total Previsto", "Recolhido Semana", "Recolhido Período", "% Concluído", "Shoppers"]
         ws1.row_dimensions[2].height = 24
         for col_idx, h in enumerate(headers_ws1, 1):
             style_header_cell(ws1.cell(row=2, column=col_idx), h, bg_color="1565C0")
@@ -269,7 +324,7 @@ def run_daily_audit():
         for r in progress_rows:
             tot = r['total_cabaz'] or 0
             rec = r['total_recolhido'] or 0
-            rec_hoje = r['recolhido_hoje'] or 0
+            rec_periodo = r.get('recolhido_periodo') if r.get('recolhido_periodo') is not None else (r.get('recolhido_hoje') or 0)
             pct = (rec / tot * 100) if tot > 0 else 0
             num_c = str(r['numero_cabaz'] or '')
             cabaz_label = "Parafarmácia" if num_c in ["185", "235"] or (tot < 150) else "Cabaz Central"
@@ -279,7 +334,7 @@ def run_daily_audit():
             ws1.cell(row=r_idx, column=3, value=cabaz_label)
             ws1.cell(row=r_idx, column=4, value=tot)
             ws1.cell(row=r_idx, column=5, value=rec)
-            ws1.cell(row=r_idx, column=6, value=rec_hoje)
+            ws1.cell(row=r_idx, column=6, value=rec_periodo)
             
             c_pct = ws1.cell(row=r_idx, column=7, value=f"{pct:.1f}%")
             if pct >= 99.0:
@@ -411,8 +466,7 @@ def run_daily_audit():
         # -------------------------------------------------------------
         # Salvar Ficheiros
         # -------------------------------------------------------------
-        date_clean = audit_date.replace("-", "")
-        file_name = f"Auditoria_Diaria_W{semana[-2:]}_{date_clean}_20h30.xlsx"
+        file_name = f"Auditoria_Diaria_W{semana[-2:]}_{file_suffix}_20h30.xlsx"
         path_official = os.path.join(OUTPUT_DIR_OFFICIAL, file_name)
         path_desktop = os.path.join(OUTPUT_DIR_DESKTOP, file_name)
 
@@ -423,6 +477,13 @@ def run_daily_audit():
         try:
             wb.save(path_desktop)
             print(f"[OK] Copia guardada no Ambiente de Trabalho: {path_desktop}")
+        except PermissionError:
+            path_desktop_alt = os.path.join(OUTPUT_DIR_DESKTOP, file_name.replace(".xlsx", "_atualizado.xlsx"))
+            try:
+                wb.save(path_desktop_alt)
+                print(f"[AVISO] O ficheiro no Desktop estava aberto no Excel. Guardado como: {path_desktop_alt}")
+            except Exception as e2:
+                print(f"Aviso Desktop alternativo: {e2}")
         except Exception as e:
             print(f"Aviso Desktop: {e}")
 
@@ -430,12 +491,12 @@ def run_daily_audit():
         # Sumário no Terminal
         # -------------------------------------------------------------
         print("\n" + "=" * 50)
-        print(f"RESUMO EXECUTIVO DAS 20:30 ({audit_date}):")
+        print(f"RESUMO EXECUTIVO DAS 20:30 ({data_label}):")
         print("=" * 50)
-        print(f"* Total Recolhas Hoje:      {len(today_recolhas)}")
-        print(f"* Incongruencias Detetadas: {len(alerts)} casos")
-        print(f"* Artigos Novos Criados:    {len(novos_rows)}")
-        print("* Lojas Trabalhadas Hoje:")
+        print(f"* Total Recolhas Analisadas: {len(today_recolhas)}")
+        print(f"* Incongruencias Detetadas:  {len(alerts)} casos")
+        print(f"* Artigos Novos Criados:     {len(novos_rows)}")
+        print("* Lojas Trabalhadas:")
         stores_today = set((r['insignia'], r['loja']) for r in today_recolhas)
         for ins, lj in sorted(stores_today):
             cnt = sum(1 for r in today_recolhas if r['insignia'] == ins and r['loja'] == lj)

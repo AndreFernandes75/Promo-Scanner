@@ -131,6 +131,30 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-24 (Refinamento da Compilação e Auditoria: Regras 1 a 6 e Análise 23 e 24 Nov)
+- **1. Implementação das 6 Regras de Negócio na Compilação (`compilacao_semanal_oficial.py`)**:
+  - **Regra 1 e 2 (Exclusão por Falta de Preço)**: Qualquer artigo sem preço de prateleira e sem preço de promoção (`preco_regular IS NULL` e `preco_promocao IS NULL`), quer tenha flag `sem_etiqueta` quer não, é **automaticamente excluído** do ficheiro compilado global.
+  - **Regra 3 (Prateleira Nula com Promoção Replicada)**: Se um artigo tiver apenas preço de promoção (`preco_promocao > 0`) e prateleira a NULL, o valor promocional é replicado para os campos de prateleira (`pvp_conc_prateleira` e `pvp_conc_conv_prateleira`).
+  - **Regra 4 (Validação Estrita de Promoções)**: Uma promoção só é válida se `preco_promocao < preco_regular`. Se `preco_promocao >= preco_regular`, a promoção é anulada na compilação, mantendo o preço regular em ambos os campos sem criar falsas promoções.
+  - **Regra 5 (Eliminação Operacional do Artigo 765154 em Loures)**: O registo `id: 46398` (Comida Húmida Cão 150g - Continente Loures - Cláudia) foi arquivado em `cabaz_recolha_deleted_log` e eliminado de `cabaz_recolha` em PROD (a shopper identificou ter recolhido a variante Junior). Exclusão adicional preventiva no código.
+  - **Regra 6 (Isolamento Estrito dos Artigos Criados)**: Artigos criados na app (`artigos_criados_app`) **nunca entram** no ficheiro compilado das recolhas (`W<XX> 2026 Dados Shopping.xlsx`). A folha de criados foi removida do compilado.
+- **2. Execução da Auditoria para Hoje e Ontem (23 e 24 Nov - Semana 48)**:
+  - Adicionado suporte ao argumento `--periodo [hoje|hoje_e_ontem|all]`.
+  - Total de recolhas analisadas: **4.601 recolhas** (1.603 ontem + 2.998 hoje).
+  - Classificação dos alertas gerados:
+    - 72 artigos: Sem Etiqueta Sem Preço (`INFO` - Excluídos do compilado - Regra 1).
+    - 4 artigos: Preço Nulo Não Justificado (`CRÍTICO` - Excluídos do compilado - Regra 2: Cód 935776, 254018, 48151, 955121).
+    - 250 artigos: Prateleira Nula (`AVISO` - Promoção replicada para prateleira - Regra 3).
+    - 250 artigos: Promoção Inválida com Promo >= Regular (`AVISO` - Corrigida na compilação - Regra 4).
+    - 4 artigos: Rácio de conversão extremo (`SUSPEITO`).
+    - 2 artigos: Marca própria sem fator (`IMPORTANTE`).
+- **3. Ficheiros Finais Gerados e Salvaguardados**:
+  - `C:\Users\gonca\Desktop\Auditoria_Diaria_W48_20261123_20261124_20h30.xlsx`
+  - `C:\Users\gonca\Desktop\site\Promo-Scanner\Dados Novos\Relatorios Oficiais\Auditoria_Diaria_W48_20261123_20261124_20h30.xlsx`
+  - `C:\Users\gonca\Desktop\W48 2026 Dados Shopping.xlsx` (4.525 artigos aprovados, 76 excluídos sem preço).
+  - `C:\Users\gonca\Desktop\site\Promo-Scanner\Dados Novos\Relatorios Oficiais\W48 2026 Dados Shopping.xlsx`
+  - Proteção de concorrência com tratamento de `PermissionError` para ficheiros abertos no Excel do utilizador.
+
 ### 2026-11-24 (Automação da Compilação e Auditoria Diária às 20:30)
 - **1. Confronto W47 Oficial vs Base de Dados (PROD)**:
   - Total de artigos cruzados na Semana 47: **8.580 artigos**.

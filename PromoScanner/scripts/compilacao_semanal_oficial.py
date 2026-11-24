@@ -152,7 +152,117 @@ def run_compilation():
             return
 
         # -------------------------------------------------------------
-        # 2. Construir Ficheiro Excel Consolidado Oficial
+        # 2. Filtrar e Preparar Dados com as Regras de Negócio
+        # -------------------------------------------------------------
+        # Regras:
+        # 1 e 2: Excluir artigos sem preço de prateleira e sem preço de promoção
+        # 3: Se só tem promoção e não tem prateleira -> replicar promoção para prateleira
+        # 4: Promoção só é válida se preço_promoção < preço_prateleira
+        # 5: Excluir artigo 765154 de Loures (Junior)
+        # 6: Artigos criados na app nunca entram no compilado das recolhas
+
+        valid_rows = []
+        excluded_no_price = 0
+        replicated_promo_to_shelf = 0
+        invalid_promos_fixed = 0
+        excluded_junior_765154 = 0
+
+        for r in rows:
+            cod = str(r['codigo_artigo']).strip()
+            ins = str(r['insignia'] or '').strip()
+            loja = str(r['loja'] or '').strip()
+
+            # Regra 5: Excluir artigo 765154 em Loures (Junior)
+            if cod == '765154' and loja.upper() == 'LOURES':
+                excluded_junior_765154 += 1
+                continue
+
+            raw_reg = float(r['preco_regular']) if (r['preco_regular'] is not None and float(r['preco_regular']) > 0) else None
+            raw_promo = float(r['preco_promocao']) if (r['preco_promocao'] is not None and float(r['preco_promocao']) > 0) else None
+
+            # Regras 1 e 2: Sem preço de prateleira nem promoção -> ignorar artigo do ficheiro compilado
+            if raw_reg is None and raw_promo is None:
+                excluded_no_price += 1
+                continue
+
+            # Regra 3: Se só tem promoção e não tem prateleira -> replicar para prateleira
+            if raw_reg is None and raw_promo is not None:
+                raw_reg = raw_promo
+                replicated_promo_to_shelf += 1
+
+            fator = float(r['fator_conversao']) if r['fator_conversao'] is not None else None
+
+            # Regra 4: Validar promoção (preço de promoção tem de ser estritamente inferior à prateleira)
+            tem_promo_valida = False
+            p_promo = raw_reg
+            if raw_promo is not None and r['tem_promocao']:
+                if raw_promo < raw_reg:
+                    tem_promo_valida = True
+                    p_promo = raw_promo
+                else:
+                    # Promoção inválida (maior ou igual ao regular) -> igualar ao regular
+                    tem_promo_valida = False
+                    p_promo = raw_reg
+                    invalid_promos_fixed += 1
+            elif raw_promo is not None and raw_promo < raw_reg:
+                tem_promo_valida = True
+                p_promo = raw_promo
+
+            p_reg = raw_reg
+
+            # Cálculo de Preços Convertidos
+            if fator is not None and fator > 0:
+                p_conv = round(p_reg * fator, 2)
+                p_conv_promo = round(p_promo * fator, 2) if tem_promo_valida else p_conv
+            else:
+                p_conv = float(r['preco_convertido']) if (r['preco_convertido'] is not None and float(r['preco_convertido']) > 0) else p_reg
+                p_conv_promo = float(r['preco_promo_convertido']) if (tem_promo_valida and r['preco_promo_convertido'] is not None) else (
+                    p_conv if not tem_promo_valida else round(p_promo * (p_conv / p_reg), 2)
+                )
+
+            valid_rows.append({
+                'semana': semana,
+                'dia_str': r['dia_str'],
+                'descricao_categoria': r['descricao_categoria'],
+                'codigo_artigo': r['codigo_artigo'],
+                'descricao_artigo': r['descricao_artigo'],
+                'umv': r['umv'],
+                'tipo_marca': r['tipo_marca'],
+                'insignia': ins,
+                'loja': loja,
+                'numero_cabaz': r['numero_cabaz'],
+                'pvp_conc_promo': round(p_promo, 2) if p_promo is not None else None,
+                'pvp_conc_conv_promo': round(p_conv_promo, 2) if p_conv_promo is not None else None,
+                'pvp_conc_prateleira': round(p_reg, 2) if p_reg is not None else None,
+                'pvp_conc_conv': round(p_conv, 2) if p_conv is not None else None,
+                'fator': round(fator, 4) if fator is not None else None,
+                'descricao_artigo_concorrente': r['descricao_artigo_concorrente'],
+                'observacoes': r['observacoes'],
+                'nome_director': r['nome_director'],
+                'nome_category_manager': r['nome_category_manager'],
+                'codigo_area': r['codigo_area'],
+                'descricao_area': r['descricao_area'],
+                'codigo_divisao': r['codigo_divisao'],
+                'descricao_divisao': r['descricao_divisao'],
+                'codigo_familia': r['codigo_familia'],
+                'descricao_familia': r['descricao_familia'],
+                'codigo_categoria': r['codigo_categoria'],
+                'desc_cat_detail': r['desc_cat_detail'],
+                'codigo_sub_categoria': r['codigo_sub_categoria'],
+                'descricao_sub_categoria': r['descricao_sub_categoria'],
+                'shopper': r['shopper'],
+                'tem_promocao': tem_promo_valida
+            })
+
+        print(f"Total de artigos aprovados para o compilado: {len(valid_rows)}")
+        print(f"  - Artigos excluídos por falta de preço (Regras 1 e 2): {excluded_no_price}")
+        print(f"  - Artigos onde a promoção foi replicada para prateleira (Regra 3): {replicated_promo_to_shelf}")
+        print(f"  - Promoções inválidas corrigidas (Regra 4): {invalid_promos_fixed}")
+        if excluded_junior_765154 > 0:
+            print(f"  - Artigo 765154 Loures excluído (Regra 5): {excluded_junior_765154}")
+
+        # -------------------------------------------------------------
+        # 3. Construir Ficheiro Excel Consolidado Oficial
         # -------------------------------------------------------------
         wb = openpyxl.Workbook()
 
@@ -175,46 +285,39 @@ def run_compilation():
             style_header(ws1.cell(row=1, column=c_idx), h, bg="0D47A1")
 
         r_idx = 2
-        for r in rows:
-            p_reg = float(r['preco_regular']) if r['preco_regular'] is not None else None
-            p_promo = float(r['preco_promocao']) if (r['tem_promocao'] and r['preco_promocao'] is not None) else p_reg
-            p_conv = float(r['preco_convertido']) if r['preco_convertido'] is not None else p_reg
-            p_conv_promo = float(r['preco_promo_convertido']) if (r['tem_promocao'] and r['preco_promo_convertido'] is not None) else (
-                round(p_promo * float(r['fator_conversao']), 2) if (p_promo and r['fator_conversao']) else p_promo
-            )
-            fator = float(r['fator_conversao']) if r['fator_conversao'] is not None else None
-            cabaz_lbl = "Parafarmácia" if str(r['numero_cabaz']) in ["185", "235"] else "Central"
+        for vr in valid_rows:
+            cabaz_lbl = "Parafarmácia" if str(vr['numero_cabaz']) in ["185", "235"] else "Central"
 
             ws1.cell(row=r_idx, column=1, value=semana)
-            ws1.cell(row=r_idx, column=2, value=int(r['dia_str']) if r['dia_str'] else None)
-            ws1.cell(row=r_idx, column=3, value=r['descricao_categoria'])
-            ws1.cell(row=r_idx, column=4, value=r['codigo_artigo'])
-            ws1.cell(row=r_idx, column=5, value=r['descricao_artigo'])
-            ws1.cell(row=r_idx, column=6, value=r['umv'])
-            ws1.cell(row=r_idx, column=7, value=r['tipo_marca'])
-            ws1.cell(row=r_idx, column=8, value=r['insignia'])
-            ws1.cell(row=r_idx, column=9, value=r['loja'])
+            ws1.cell(row=r_idx, column=2, value=int(vr['dia_str']) if vr['dia_str'] else None)
+            ws1.cell(row=r_idx, column=3, value=vr['descricao_categoria'])
+            ws1.cell(row=r_idx, column=4, value=vr['codigo_artigo'])
+            ws1.cell(row=r_idx, column=5, value=vr['descricao_artigo'])
+            ws1.cell(row=r_idx, column=6, value=vr['umv'])
+            ws1.cell(row=r_idx, column=7, value=vr['tipo_marca'])
+            ws1.cell(row=r_idx, column=8, value=vr['insignia'])
+            ws1.cell(row=r_idx, column=9, value=vr['loja'])
             ws1.cell(row=r_idx, column=10, value=cabaz_lbl)
-            ws1.cell(row=r_idx, column=11, value=round(p_promo, 2) if p_promo is not None else None)
-            ws1.cell(row=r_idx, column=12, value=round(p_conv_promo, 2) if p_conv_promo is not None else None)
-            ws1.cell(row=r_idx, column=13, value=round(p_reg, 2) if p_reg is not None else None)
-            ws1.cell(row=r_idx, column=14, value=round(p_conv, 2) if p_conv is not None else None)
-            ws1.cell(row=r_idx, column=15, value=round(fator, 4) if fator is not None else None)
-            ws1.cell(row=r_idx, column=16, value=r['descricao_artigo_concorrente'])
-            ws1.cell(row=r_idx, column=17, value=r['observacoes'])
-            ws1.cell(row=r_idx, column=18, value=r['nome_director'])
-            ws1.cell(row=r_idx, column=19, value=r['nome_category_manager'])
-            ws1.cell(row=r_idx, column=20, value=int(r['codigo_area']) if r['codigo_area'] else None)
-            ws1.cell(row=r_idx, column=21, value=r['descricao_area'])
-            ws1.cell(row=r_idx, column=22, value=int(r['codigo_divisao']) if r['codigo_divisao'] else None)
-            ws1.cell(row=r_idx, column=23, value=r['descricao_divisao'])
-            ws1.cell(row=r_idx, column=24, value=int(r['codigo_familia']) if r['codigo_familia'] else None)
-            ws1.cell(row=r_idx, column=25, value=r['descricao_familia'])
-            ws1.cell(row=r_idx, column=26, value=int(r['codigo_categoria']) if r['codigo_categoria'] else None)
-            ws1.cell(row=r_idx, column=27, value=r['desc_cat_detail'])
-            ws1.cell(row=r_idx, column=28, value=int(r['codigo_sub_categoria']) if r['codigo_sub_categoria'] else None)
-            ws1.cell(row=r_idx, column=29, value=r['descricao_sub_categoria'])
-            ws1.cell(row=r_idx, column=30, value=r['shopper'])
+            ws1.cell(row=r_idx, column=11, value=vr['pvp_conc_promo'])
+            ws1.cell(row=r_idx, column=12, value=vr['pvp_conc_conv_promo'])
+            ws1.cell(row=r_idx, column=13, value=vr['pvp_conc_prateleira'])
+            ws1.cell(row=r_idx, column=14, value=vr['pvp_conc_conv'])
+            ws1.cell(row=r_idx, column=15, value=vr['fator'])
+            ws1.cell(row=r_idx, column=16, value=vr['descricao_artigo_concorrente'])
+            ws1.cell(row=r_idx, column=17, value=vr['observacoes'])
+            ws1.cell(row=r_idx, column=18, value=vr['nome_director'])
+            ws1.cell(row=r_idx, column=19, value=vr['nome_category_manager'])
+            ws1.cell(row=r_idx, column=20, value=int(vr['codigo_area']) if vr['codigo_area'] else None)
+            ws1.cell(row=r_idx, column=21, value=vr['descricao_area'])
+            ws1.cell(row=r_idx, column=22, value=int(vr['codigo_divisao']) if vr['codigo_divisao'] else None)
+            ws1.cell(row=r_idx, column=23, value=vr['descricao_divisao'])
+            ws1.cell(row=r_idx, column=24, value=int(vr['codigo_familia']) if vr['codigo_familia'] else None)
+            ws1.cell(row=r_idx, column=25, value=vr['descricao_familia'])
+            ws1.cell(row=r_idx, column=26, value=int(vr['codigo_categoria']) if vr['codigo_categoria'] else None)
+            ws1.cell(row=r_idx, column=27, value=vr['desc_cat_detail'])
+            ws1.cell(row=r_idx, column=28, value=int(vr['codigo_sub_categoria']) if vr['codigo_sub_categoria'] else None)
+            ws1.cell(row=r_idx, column=29, value=vr['descricao_sub_categoria'])
+            ws1.cell(row=r_idx, column=30, value=vr['shopper'])
             r_idx += 1
 
         auto_fit_columns(ws1, 30)
@@ -224,20 +327,20 @@ def run_compilation():
         # -------------------------------------------------------------
         ws2 = wb.create_sheet("RESUMO DE RECOLHAS")
         ws2.views.sheetView[0].showGridLines = True
-        headers2 = ["Insígnia", "Loja", "Cabaz", "Artigos Recolhidos", "Média PVP Prat.", "Média PVP Conv.", "Artigos em Promo", "Shoppers"]
+        headers2 = ["Insígnia", "Loja", "Cabaz", "Artigos Válidos", "Média PVP Prat.", "Média PVP Conv.", "Artigos em Promo", "Shoppers"]
         ws2.row_dimensions[1].height = 26
         for c_idx, h in enumerate(headers2, 1):
             style_header(ws2.cell(row=1, column=c_idx), h, bg="2E7D32")
 
         # Agrupar dados por loja
-        df = pd.DataFrame(rows)
+        df = pd.DataFrame(valid_rows)
         grouped = df.groupby(['insignia', 'loja', 'numero_cabaz'])
         r_idx2 = 2
         for (ins, lj, ncab), group in grouped:
             cab_lbl = "Parafarmácia" if str(ncab) in ["185", "235"] else "Central"
             count = len(group)
-            avg_prat = group['preco_regular'].dropna().mean()
-            avg_conv = group['preco_convertido'].dropna().mean()
+            avg_prat = group['pvp_conc_prateleira'].dropna().mean()
+            avg_conv = group['pvp_conc_conv'].dropna().mean()
             promo_cnt = group['tem_promocao'].sum()
             shoppers = ", ".join(sorted(set(group['shopper'].dropna())))
 
@@ -254,52 +357,6 @@ def run_compilation():
         auto_fit_columns(ws2, 8)
 
         # -------------------------------------------------------------
-        # Sheet 3: ARTIGOS CRIADOS NA APP
-        # -------------------------------------------------------------
-        sql_app = """
-            SELECT 
-                a.data_criacao, u.username, a.insignia, a.loja, a.ean, a.codigo_artigo,
-                a.descricao_artigo, a.tipo_marca, a.conteudo_liquido, a.umv,
-                a.preco_regular, a.preco_promocao, a.tem_promocao, a.sem_etiqueta,
-                CASE WHEN a.validado = true THEN 'VALIDADO' ELSE 'PENDENTE' END as status
-            FROM artigos_criados_app a
-            LEFT JOIN users u ON a.user_id = u.id
-            WHERE a.semana = %s
-            ORDER BY a.data_criacao DESC;
-        """
-        cur.execute(sql_app, (semana,))
-        app_articles = cur.fetchall()
-
-        if app_articles:
-            ws3 = wb.create_sheet("ARTIGOS CRIADOS NA APP")
-            ws3.views.sheetView[0].showGridLines = True
-            headers3 = ["Data Criação", "Shopper", "Insígnia", "Loja", "EAN", "Cód. Artigo", "Descrição", "Tipo Marca", "Conteúdo", "UMV", "PVP Prat.", "PVP Promo", "Sem Etiqueta", "Estado"]
-            ws3.row_dimensions[1].height = 26
-            for c_idx, h in enumerate(headers3, 1):
-                style_header(ws3.cell(row=1, column=c_idx), h, bg="4A148C")
-
-            r_idx3 = 2
-            for a in app_articles:
-                d_str = a['data_criacao'].strftime("%Y-%m-%d %H:%M") if a['data_criacao'] else ""
-                ws3.cell(row=r_idx3, column=1, value=d_str)
-                ws3.cell(row=r_idx3, column=2, value=a['username'])
-                ws3.cell(row=r_idx3, column=3, value=a['insignia'])
-                ws3.cell(row=r_idx3, column=4, value=a['loja'])
-                ws3.cell(row=r_idx3, column=5, value=a['ean'])
-                ws3.cell(row=r_idx3, column=6, value=a['codigo_artigo'])
-                ws3.cell(row=r_idx3, column=7, value=a['descricao_artigo'])
-                ws3.cell(row=r_idx3, column=8, value=a['tipo_marca'])
-                ws3.cell(row=r_idx3, column=9, value=a['conteudo_liquido'])
-                ws3.cell(row=r_idx3, column=10, value=a['umv'])
-                ws3.cell(row=r_idx3, column=11, value=float(a['preco_regular']) if a['preco_regular'] is not None else None)
-                ws3.cell(row=r_idx3, column=12, value=float(a['preco_promocao']) if a['preco_promocao'] is not None else None)
-                ws3.cell(row=r_idx3, column=13, value="SIM" if a['sem_etiqueta'] else "")
-                ws3.cell(row=r_idx3, column=14, value=a['status'])
-                r_idx3 += 1
-
-            auto_fit_columns(ws3, 14)
-
-        # -------------------------------------------------------------
         # Guardar Ficheiro Consolidado
         # -------------------------------------------------------------
         file_name = f"W{week_num} 2026 Dados Shopping.xlsx"
@@ -313,6 +370,13 @@ def run_compilation():
         try:
             wb.save(path_desktop)
             print(f"[OK] Copia guardada no Ambiente de Trabalho: {path_desktop}")
+        except PermissionError:
+            path_desktop_alt = os.path.join(OUTPUT_DIR_DESKTOP, file_name.replace(".xlsx", "_atualizado.xlsx"))
+            try:
+                wb.save(path_desktop_alt)
+                print(f"[AVISO] O ficheiro no Desktop estava aberto no Excel. Guardado como: {path_desktop_alt}")
+            except Exception as e2:
+                print(f"Aviso Desktop alternativo: {e2}")
         except Exception as e:
             print(f"Aviso Desktop: {e}")
 
