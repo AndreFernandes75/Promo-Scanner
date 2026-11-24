@@ -131,6 +131,20 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-24 (Confronto Histórico W47 Integrado na Auditoria Diária das 20:30)
+- **1. Cruzamento Inteligente contra a Semana Anterior (`W47.xlsx`)**:
+  - Implementado carregamento ultra-rápido de referência com cache binária (`.cache.pkl`).
+  - Total de recolhas da W48 com correspondência histórica: **4.369 artigos** (95.0% de cobertura).
+  - **Paridade Estrita de Preço de Prateleira**: **88.0%** dos artigos mantiveram exatamente o mesmo preço.
+  - **Paridade Estrita de Fatores de Conversão**: **95.8%** dos fatores mantiveram-se idênticos.
+- **2. Novos Alertas Inteligentes de Deteção de Gralhas e Mudanças de Formato**:
+  - `Variação Brusca de Preço vs W47` (33 casos): Deteta desvios $\ge 35\%$ e $\ge 0,50€$ face à semana anterior na mesma loja (ex.: Água Vimeiro a 3,63€ vs 0,58€ na W47, apanhando erros de pack vs dose).
+  - `Fator Alterado vs W47` (79 casos): Deteta artigos onde o fator de conversão de W48 divergiu do fator oficial aprovado na W47.
+- **3. Enriquecimento dos Relatórios Excel**:
+  - **Folha 1 (Resumo Lojas)**: Adicionado bloco executivo com métricas globais de conformidade vs W47.
+  - **Folha 3 (Todas as Recolhas)**: Adicionadas 4 novas colunas (`PVP W47`, `PVP Conv W47`, `Fator W47`, `Var % W47`) com realce condicional das variações.
+  - Ficheiros atualizados guardados no Desktop e na Pasta Oficial (`Dados Novos/Relatorios Oficiais/`).
+
 ### 2026-11-24 (Deploy em Produção: Isolamento Estrito de Continente Madeira e Mapeamento de EANs)
 - **1. Aplicação em Produção (PROD: `165.227.173.57`)**:
   - Execução autorizada pelo utilizador após o fecho do dia das shoppers (>19:30).

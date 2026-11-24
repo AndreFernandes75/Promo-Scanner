@@ -18,6 +18,7 @@ import argparse
 import datetime
 import subprocess
 import time
+import pickle
 import psycopg2
 from psycopg2.extras import RealDictCursor
 import openpyxl
@@ -40,9 +41,69 @@ def parse_args():
     parser.add_argument("--semana", type=str, default=current_semana, help=f"Semana (default: {current_semana})")
     parser.add_argument("--date", type=str, default=today_str, help=f"Data da auditoria YYYY-MM-DD (default: {today_str})")
     parser.add_argument("--periodo", type=str, default="hoje", choices=["hoje", "hoje_e_ontem", "all"], help="Período da auditoria: hoje, hoje_e_ontem, ou all")
+    parser.add_argument("--referencia", type=str, default="W47.xlsx", help="Ficheiro oficial de referência para confronto (default: W47.xlsx)")
     parser.add_argument("--env", type=str, default="prod", choices=["prod", "dev"], help="Ambiente a auditar (prod ou dev)")
     parser.add_argument("--ssh-tunnel", action="store_true", default=True, help="Usar túnel SSH automático para PROD")
     return parser.parse_args()
+
+def carregar_referencia_historica(ref_filename="W47.xlsx"):
+    """
+    Carrega o relatório oficial anterior para confronto de preços e fatores de conversão.
+    Usa cache .pkl para carregamento ultra-rápido (< 0.1s).
+    """
+    ref_path = os.path.join(OUTPUT_DIR_OFFICIAL, ref_filename)
+    if not os.path.exists(ref_path):
+        for cand in ["W47.xlsx", "W47 2026 Dados Shopping.xlsx"]:
+            cand_path = os.path.join(OUTPUT_DIR_OFFICIAL, cand)
+            if os.path.exists(cand_path):
+                ref_path = cand_path
+                break
+
+    if not os.path.exists(ref_path):
+        print(f"   [AVISO] Ficheiro de referência histórica não encontrado: {ref_path}")
+        return {}, {}, None
+
+    cache_path = ref_path + ".cache.pkl"
+    if os.path.exists(cache_path) and os.path.getmtime(cache_path) >= os.path.getmtime(ref_path):
+        try:
+            with open(cache_path, "rb") as f:
+                ref_store, ref_ins = pickle.load(f)
+                return ref_store, ref_ins, os.path.basename(ref_path)
+        except Exception:
+            pass
+
+    print(f">>> A processar ficheiro oficial de referência ({os.path.basename(ref_path)})...")
+    wb = openpyxl.load_workbook(ref_path, read_only=True, data_only=True)
+    ws = wb.active
+    ref_store = {}
+    ref_ins = {}
+
+    for r in ws.iter_rows(min_row=2, values_only=True):
+        if len(r) <= 4 or r[4] is None:
+            continue
+        cod = str(r[4]).strip().replace('.0', '').lstrip('0')
+        ins = str(r[8] or '').strip().upper() if len(r) > 8 else ''
+        loja = str(r[10] or '').strip().upper() if len(r) > 10 else ''
+        p_prat = float(r[20]) if (len(r) > 20 and r[20] is not None) else None
+        p_conv = float(r[21]) if (len(r) > 21 and r[21] is not None) else None
+        desc_c = str(r[24] or '').strip() if len(r) > 24 else ''
+
+        if cod and ins and p_prat is not None:
+            fator = round(p_conv / p_prat, 4) if (p_conv and p_prat > 0) else 1.0
+            data = {'prat': p_prat, 'conv': p_conv, 'fator': fator, 'desc': desc_c}
+            if loja:
+                ref_store[(cod, ins, loja)] = data
+            if (cod, ins) not in ref_ins:
+                ref_ins[(cod, ins)] = data
+
+    wb.close()
+    try:
+        with open(cache_path, "wb") as f:
+            pickle.dump((ref_store, ref_ins), f)
+    except Exception:
+        pass
+    print(f"   [OK] Referência carregada: {len(ref_store)} registos de loja, {len(ref_ins)} por insígnia.")
+    return ref_store, ref_ins, os.path.basename(ref_path)
 
 def connect_db(env, use_tunnel=True):
     tunnel = None
@@ -110,9 +171,13 @@ def run_daily_audit():
         date_params_recolhas = (audit_date,)
         file_suffix = audit_date.replace("-", "")
 
+    ref_store, ref_ins, ref_name = carregar_referencia_historica(args.referencia)
+
     print("=" * 70)
     print(f"Promo-Scanner: AUDITORIA DIÁRIA DAS 20:30 [{env.upper()}]")
     print(f"Período: {data_label} | Semana Alvo: {semana}")
+    if ref_name:
+        print(f"Referência de Confronto: {ref_name}")
     print("=" * 70)
 
     conn, tunnel = connect_db(env, args.ssh_tunnel)
@@ -191,9 +256,15 @@ def run_daily_audit():
         progress_rows = cur.fetchall()
 
         # -------------------------------------------------------------
-        # 3. Identificar Inconformidades / Alertas (Regras 1 a 6)
+        # 3. Identificar Inconformidades / Alertas (Regras 1 a 6 + Confronto W47)
         # -------------------------------------------------------------
         alerts = []
+        matched_hist = 0
+        same_prat_cnt = 0
+        same_fator_cnt = 0
+        alerts_price_cnt = 0
+        alerts_fator_cnt = 0
+
         for r in today_recolhas:
             cod = str(r['codigo_artigo']).strip()
             desc = r['descricao_artigo'] or ''
@@ -205,6 +276,57 @@ def run_daily_audit():
             p_conv = float(r['preco_convertido']) if r['preco_convertido'] is not None else None
             fator = float(r['fator_conversao']) if r['fator_conversao'] is not None else None
             marca = (r['tipo_marca'] or '').upper()
+
+            # Confronto com Referência Histórica (W47)
+            cod_clean = cod.lstrip('0')
+            ins_upper = ins.strip().upper()
+            loja_upper = loja.strip().upper()
+            ref_data = ref_store.get((cod_clean, ins_upper, loja_upper))
+            if not ref_data:
+                ref_data = ref_ins.get((cod_clean, ins_upper))
+
+            r['ref_prat'] = ref_data['prat'] if ref_data else None
+            r['ref_conv'] = ref_data['conv'] if ref_data else None
+            r['ref_fator'] = ref_data['fator'] if ref_data else None
+            r['ref_desc'] = ref_data['desc'] if ref_data else None
+            r['ref_var_pct'] = None
+
+            if ref_data:
+                matched_hist += 1
+                p_ref = ref_data.get('prat')
+                f_ref = ref_data.get('fator')
+
+                if raw_reg and p_ref:
+                    diff_val = raw_reg - p_ref
+                    diff_pct = (diff_val / p_ref) * 100
+                    r['ref_var_pct'] = round(diff_pct, 1)
+
+                    if abs(diff_val) < 0.01:
+                        same_prat_cnt += 1
+                    elif abs(diff_pct) >= 35.0 and abs(diff_val) >= 0.50:
+                        alerts_price_cnt += 1
+                        ref_lbl = ref_name.replace('.xlsx', '') if ref_name else 'Ref'
+                        alerts.append({
+                            'gravidade': 'AVISO',
+                            'tipo': f'Variação Brusca de Preço vs {ref_lbl}',
+                            'codigo': cod, 'descricao': desc, 'insignia': ins, 'loja': loja, 'shopper': user,
+                            'prat': raw_reg, 'conv': p_conv, 'fator': fator,
+                            'detalhe': f'PVP hoje ({raw_reg:.2f}€) variou {diff_pct:+.1f}% face à {ref_lbl} ({p_ref:.2f}€).' + (f' [Ref: {ref_data.get("desc")}]' if ref_data.get("desc") else '')
+                        })
+
+                if fator and f_ref:
+                    if abs(fator - f_ref) < 0.01:
+                        same_fator_cnt += 1
+                    elif abs(fator - f_ref) >= 0.02:
+                        alerts_fator_cnt += 1
+                        ref_lbl = ref_name.replace('.xlsx', '') if ref_name else 'Ref'
+                        alerts.append({
+                            'gravidade': 'SUSPEITO',
+                            'tipo': f'Fator Alterado vs {ref_lbl}',
+                            'codigo': cod, 'descricao': desc, 'insignia': ins, 'loja': loja, 'shopper': user,
+                            'prat': raw_reg, 'conv': p_conv, 'fator': fator,
+                            'detalhe': f'Fator atual ({fator:.4f}) difere da {ref_lbl} ({f_ref:.4f}).' + (f' [Ref: {ref_data.get("desc")}]' if ref_data.get("desc") else '')
+                        })
 
             # Regras 1 e 2: Sem preço de prateleira nem preço de promoção
             if raw_reg is None and raw_promo is None:
@@ -350,6 +472,34 @@ def run_daily_audit():
             ws1.cell(row=r_idx, column=8, value=r['shoppers'] or "Nenhum")
             r_idx += 1
 
+        # Tabela de Confronto com Referência Histórica (W47)
+        if ref_name and matched_hist > 0:
+            r_idx += 2
+            ws1.merge_cells(f"A{r_idx}:D{r_idx}")
+            ws1[f"A{r_idx}"] = f"CONFRONTO DE CONFORMIDADE VS {ref_name.replace('.xlsx', '')}"
+            ws1[f"A{r_idx}"].font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+            ws1[f"A{r_idx}"].fill = PatternFill(start_color="37474F", end_color="37474F", fill_type="solid")
+            ws1[f"A{r_idx}"].alignment = Alignment(horizontal="center", vertical="center")
+            ws1.row_dimensions[r_idx].height = 24
+
+            kpis = [
+                ("Artigos Confrontados com Histórico", matched_hist),
+                ("Paridade Estrita de PVP Prateleira", f"{(same_prat_cnt/matched_hist)*100:.1f}% ({same_prat_cnt}/{matched_hist})"),
+                ("Paridade Estrita de Fator de Conversão", f"{(same_fator_cnt/matched_hist)*100:.1f}% ({same_fator_cnt}/{matched_hist})"),
+                ("Alertas de Variação Brusca de Preço (>35%)", alerts_price_cnt),
+                ("Alertas de Fator Divergente", alerts_fator_cnt),
+            ]
+            for lbl, val in kpis:
+                r_idx += 1
+                ws1.merge_cells(f"A{r_idx}:C{r_idx}")
+                c_lbl = ws1[f"A{r_idx}"]
+                c_lbl.value = lbl
+                c_lbl.font = Font(name="Calibri", size=10, bold=True)
+                c_val = ws1[f"D{r_idx}"]
+                c_val.value = val
+                c_val.font = Font(name="Calibri", size=10, bold=True)
+                c_val.alignment = Alignment(horizontal="center")
+
         auto_fit_columns(ws1, 8)
 
         # Folha 2: Alertas e Incongruências
@@ -377,6 +527,9 @@ def run_daily_audit():
             elif a['gravidade'] == 'SUSPEITO':
                 c_grav.fill = PatternFill(start_color="FFE0B2", end_color="FFE0B2", fill_type="solid")
                 c_grav.font = Font(bold=True, color="E65100")
+            elif a['gravidade'] == 'IMPORTANTE':
+                c_grav.fill = PatternFill(start_color="E1BEE7", end_color="E1BEE7", fill_type="solid")
+                c_grav.font = Font(bold=True, color="6A1B9A")
             else:
                 c_grav.fill = PatternFill(start_color="FFF9C4", end_color="FFF9C4", fill_type="solid")
                 c_grav.font = Font(bold=True, color="F57F17")
@@ -403,7 +556,12 @@ def run_daily_audit():
         # Folha 3: Todas as Recolhas Hoje
         ws3 = wb.create_sheet("3. Todas as Recolhas Hoje")
         ws3.views.sheetView[0].showGridLines = True
-        headers_ws3 = ["Hora", "Shopper", "Insígnia", "Loja", "Cabaz", "Código", "Descrição", "Tipo Marca", "PVP Prat.", "PVP Promo", "PVP Conv.", "Fator BD", "Concorrente", "Sem Etiqueta"]
+        ref_hdr = ref_name.replace(".xlsx", "") if ref_name else "Ref"
+        headers_ws3 = [
+            "Hora", "Shopper", "Insígnia", "Loja", "Cabaz", "Código", "Descrição", "Tipo Marca",
+            "PVP Prat.", "PVP Promo", "PVP Conv.", "Fator BD", "Concorrente", "Sem Etiqueta",
+            f"PVP {ref_hdr}", f"PVP Conv {ref_hdr}", f"Fator {ref_hdr}", f"Var % {ref_hdr}"
+        ]
         ws3.row_dimensions[1].height = 24
         for col_idx, h in enumerate(headers_ws3, 1):
             style_header_cell(ws3.cell(row=1, column=col_idx), h, bg_color="37474F")
@@ -426,9 +584,21 @@ def run_daily_audit():
             ws3.cell(row=r_idx3, column=12, value=float(r['fator_conversao']) if r['fator_conversao'] is not None else None)
             ws3.cell(row=r_idx3, column=13, value=r['descricao_artigo_concorrente'])
             ws3.cell(row=r_idx3, column=14, value="SIM" if r['sem_etiqueta'] else "")
+            
+            # Colunas de Confronto com Referência
+            ws3.cell(row=r_idx3, column=15, value=r.get('ref_prat'))
+            ws3.cell(row=r_idx3, column=16, value=r.get('ref_conv'))
+            ws3.cell(row=r_idx3, column=17, value=r.get('ref_fator'))
+            c_var = ws3.cell(row=r_idx3, column=18, value=f"{r['ref_var_pct']:+.1f}%" if r.get('ref_var_pct') is not None else "")
+            if r.get('ref_var_pct') is not None:
+                if abs(r['ref_var_pct']) >= 35.0:
+                    c_var.fill = PatternFill(start_color="FFE0B2", end_color="FFE0B2", fill_type="solid")
+                    c_var.font = Font(bold=True, color="E65100")
+                elif abs(r['ref_var_pct']) < 0.01:
+                    c_var.font = Font(color="2E7D32")
             r_idx3 += 1
 
-        auto_fit_columns(ws3, 14)
+        auto_fit_columns(ws3, 18)
 
         # Folha 4: Artigos Novos Criados Hoje
         ws4 = wb.create_sheet("4. Artigos Novos Criados")
@@ -496,7 +666,14 @@ def run_daily_audit():
         print(f"* Total Recolhas Analisadas: {len(today_recolhas)}")
         print(f"* Incongruencias Detetadas:  {len(alerts)} casos")
         print(f"* Artigos Novos Criados:     {len(novos_rows)}")
-        print("* Lojas Trabalhadas:")
+        if ref_name and matched_hist > 0:
+            print(f"\n* Confronto com Referência ({ref_name.replace('.xlsx', '')}):")
+            print(f"   - Artigos com Histórico:      {matched_hist}")
+            print(f"   - Paridade PVP Prateleira:    {(same_prat_cnt/matched_hist)*100:.1f}% ({same_prat_cnt}/{matched_hist})")
+            print(f"   - Paridade Fator Conversão:   {(same_fator_cnt/matched_hist)*100:.1f}% ({same_fator_cnt}/{matched_hist})")
+            print(f"   - Alertas Variação de Preço:  {alerts_price_cnt} casos")
+            print(f"   - Alertas Fator Divergente:   {alerts_fator_cnt} casos")
+        print("\n* Lojas Trabalhadas:")
         stores_today = set((r['insignia'], r['loja']) for r in today_recolhas)
         for ins, lj in sorted(stores_today):
             cnt = sum(1 for r in today_recolhas if r['insignia'] == ins and r['loja'] == lj)
