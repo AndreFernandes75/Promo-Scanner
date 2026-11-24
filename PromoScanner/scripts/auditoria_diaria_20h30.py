@@ -1,0 +1,453 @@
+#!/usr/bin/env python3
+"""
+Auditoria Diária de Recolhas (Promo-Scanner) - Execução às 20:30
+---------------------------------------------------------------
+Executa a validação diária de integridade de recolhas e conversões:
+1. Resumo executivo de recolhas e % de progresso por Loja / Shopper
+2. Detenção de inconformidades (falta de fator de conversão, rácios extremos, sem etiqueta)
+3. Listagem das recolhas do dia
+4. Artigos novos criados na app hoje
+
+Uso:
+    python auditoria_diaria_20h30.py [--semana 202648] [--env prod|dev] [--date YYYY-MM-DD]
+"""
+
+import os
+import sys
+import argparse
+import datetime
+import subprocess
+import time
+import psycopg2
+from psycopg2.extras import RealDictCursor
+import openpyxl
+from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+from openpyxl.utils import get_column_letter
+
+# Configuração de diretórios
+OUTPUT_DIR_OFFICIAL = r"C:\Users\gonca\Desktop\site\Promo-Scanner\Dados Novos\Relatorios Oficiais"
+OUTPUT_DIR_DESKTOP = r"C:\Users\gonca\Desktop"
+
+def parse_args():
+    parser = argparse.ArgumentParser(description="Auditoria Diária 20h30 Promo-Scanner")
+    today_str = datetime.date.today().strftime("%Y-%m-%d")
+    
+    # Calcular semana ISO atual (ex: 202648)
+    now = datetime.date.today()
+    iso_year, iso_week, _ = now.isocalendar()
+    current_semana = f"{iso_year}{iso_week:02d}"
+
+    parser.add_argument("--semana", type=str, default=current_semana, help=f"Semana (default: {current_semana})")
+    parser.add_argument("--date", type=str, default=today_str, help=f"Data da auditoria YYYY-MM-DD (default: {today_str})")
+    parser.add_argument("--env", type=str, default="prod", choices=["prod", "dev"], help="Ambiente a auditar (prod ou dev)")
+    parser.add_argument("--ssh-tunnel", action="store_true", default=True, help="Usar túnel SSH automático para PROD")
+    return parser.parse_args()
+
+def connect_db(env, use_tunnel=True):
+    tunnel = None
+    if env == "prod":
+        if use_tunnel:
+            print(">>> A abrir túnel seguro SSH para PROD (165.227.173.57:5433)...")
+            tunnel = subprocess.Popen(['ssh', '-N', '-L', '5446:127.0.0.1:5433', 'root@165.227.173.57'])
+            time.sleep(3)
+            conn = psycopg2.connect(
+                host='127.0.0.1', port=5446, dbname='pingodoce',
+                user='postgres', password='PromoScan_Pass_2026_Secure'
+            )
+        else:
+            conn = psycopg2.connect(
+                host='127.0.0.1', port=5433, dbname='pingodoce',
+                user='postgres', password='PromoScan_Pass_2026_Secure'
+            )
+    else:
+        print(">>> A ligar diretamente a DEV (159.173.143.87:5432)...")
+        conn = psycopg2.connect(
+            host='159.173.143.87', port=5432, dbname='pingodoce',
+            user='postgres', password='PromoScan_Pass_2026_Secure'
+        )
+    return conn, tunnel
+
+def style_header_cell(cell, text, bg_color="1B5E20", font_color="FFFFFF"):
+    cell.value = text
+    cell.font = Font(name="Calibri", size=11, bold=True, color=font_color)
+    cell.fill = PatternFill(start_color=bg_color, end_color=bg_color, fill_type="solid")
+    cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+
+def auto_fit_columns(ws, max_cols=30):
+    for col in range(1, max_cols + 1):
+        col_letter = get_column_letter(col)
+        max_len = 0
+        for row in range(1, ws.max_row + 1):
+            val = ws.cell(row=row, column=col).value
+            if val is not None:
+                max_len = max(max_len, len(str(val)))
+        ws.column_dimensions[col_letter].width = min(max(max_len + 3, 10), 45)
+
+def run_daily_audit():
+    args = parse_args()
+    semana = args.semana
+    audit_date = args.date
+    env = args.env
+    
+    print("=" * 70)
+    print(f"Promo-Scanner: AUDITORIA DIÁRIA DAS 20:30 [{env.upper()}]")
+    print(f"Data: {audit_date} | Semana Alvo: {semana}")
+    print("=" * 70)
+
+    conn, tunnel = connect_db(env, args.ssh_tunnel)
+    try:
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+
+        # -------------------------------------------------------------
+        # 1. Obter Recolhas de Hoje
+        # -------------------------------------------------------------
+        sql_today = """
+            SELECT 
+                cr.id,
+                cr.semana,
+                cr.data_recolha::date as data_recolha_dia,
+                cr.data_recolha,
+                u.username,
+                li.insignia,
+                li.loja,
+                cs.numero_cabaz,
+                cr.codigo_artigo,
+                cs.descricao_artigo,
+                cr.preco_regular,
+                cr.preco_promocao,
+                cr.tem_promocao,
+                cr.preco_convertido,
+                cr.preco_promo_convertido,
+                ac.fator_conversao,
+                ac.descricao_artigo_concorrente,
+                cr.tipo_marca,
+                cr.conteudo_liquido,
+                cr.sem_etiqueta,
+                cr.observacoes
+            FROM cabaz_recolha cr
+            JOIN lojas_insignias li ON cr.loja_insignia_id = li.id
+            LEFT JOIN users u ON cr.user_id = u.id
+            LEFT JOIN cabaz_semanal cs ON cr.cabaz_semanal_id = cs.id
+            LEFT JOIN artigos_concorrencia ac ON cr.codigo_artigo = ac.codigo_artigo AND UPPER(TRIM(ac.insignia)) = UPPER(TRIM(li.insignia))
+            WHERE cr.semana = %s 
+              AND cr.recolhido = true
+              AND (cr.data_recolha::date = %s::date OR %s = 'ALL')
+            ORDER BY li.insignia, li.loja, cr.data_recolha DESC;
+        """
+        cur.execute(sql_today, (semana, audit_date, audit_date))
+        today_recolhas = cur.fetchall()
+        print(f"Total de recolhas analisadas ({audit_date}): {len(today_recolhas)}")
+
+        # -------------------------------------------------------------
+        # 2. Resumo de Progresso Semanal por Loja e Cabaz
+        # -------------------------------------------------------------
+        sql_progress = """
+            WITH basket_totals AS (
+                SELECT COALESCE(numero_cabaz, '230') as numero_cabaz, COUNT(*) as total_cabaz
+                FROM cabaz_semanal
+                WHERE semana = %s
+                GROUP BY COALESCE(numero_cabaz, '230')
+            )
+            SELECT 
+                li.insignia,
+                li.loja,
+                COALESCE(cs.numero_cabaz, '230') as numero_cabaz,
+                COALESCE(bt.total_cabaz, 0) as total_cabaz,
+                COUNT(cr.id) FILTER (WHERE cr.recolhido = true) as total_recolhido,
+                COUNT(cr.id) FILTER (WHERE cr.recolhido = true AND cr.data_recolha::date = %s::date) as recolhido_hoje,
+                STRING_AGG(DISTINCT u.username, ', ') as shoppers
+            FROM cabaz_recolha cr
+            JOIN lojas_insignias li ON cr.loja_insignia_id = li.id
+            LEFT JOIN cabaz_semanal cs ON cr.cabaz_semanal_id = cs.id
+            LEFT JOIN users u ON cr.user_id = u.id
+            LEFT JOIN basket_totals bt ON bt.numero_cabaz = COALESCE(cs.numero_cabaz, '230')
+            WHERE cr.semana = %s
+            GROUP BY li.insignia, li.loja, COALESCE(cs.numero_cabaz, '230'), bt.total_cabaz
+            ORDER BY li.insignia, li.loja, numero_cabaz;
+        """
+        cur.execute(sql_progress, (semana, audit_date, semana))
+        progress_rows = cur.fetchall()
+
+        # -------------------------------------------------------------
+        # 3. Identificar Inconformidades / Alertas
+        # -------------------------------------------------------------
+        alerts = []
+        for r in today_recolhas:
+            cod = r['codigo_artigo']
+            desc = r['descricao_artigo'] or ''
+            ins = r['insignia']
+            loja = r['loja']
+            user = r['username'] or 'N/A'
+            p_prat = float(r['preco_regular']) if r['preco_regular'] is not None else None
+            p_conv = float(r['preco_convertido']) if r['preco_convertido'] is not None else None
+            fator = float(r['fator_conversao']) if r['fator_conversao'] is not None else None
+            marca = (r['tipo_marca'] or '').upper()
+
+            # Alerta 1: Sem etiqueta mas com preço
+            if r['sem_etiqueta'] and p_prat is not None:
+                alerts.append({
+                    'gravidade': 'AVISO',
+                    'tipo': 'Sem Etiqueta com Preço',
+                    'codigo': cod, 'descricao': desc, 'insignia': ins, 'loja': loja, 'shopper': user,
+                    'prat': p_prat, 'conv': p_conv, 'fator': fator,
+                    'detalhe': 'Marcado como sem etiqueta mas contém valor preenchido.'
+                })
+
+            # Alerta 2: Preço nulo sem flag sem_etiqueta
+            if p_prat is None and not r['sem_etiqueta']:
+                alerts.append({
+                    'gravidade': 'CRÍTICO',
+                    'tipo': 'Preço Nulo',
+                    'codigo': cod, 'descricao': desc, 'insignia': ins, 'loja': loja, 'shopper': user,
+                    'prat': p_prat, 'conv': p_conv, 'fator': fator,
+                    'detalhe': 'Preço de prateleira está NULL mas o artigo não foi marcado como Sem Etiqueta.'
+                })
+
+            # Alerta 3: Marca Própria sem fator de conversão
+            if 'PROPRIA' in marca and fator is None:
+                alerts.append({
+                    'gravidade': 'IMPORTANTE',
+                    'tipo': 'Marca Própria sem Fator',
+                    'codigo': cod, 'descricao': desc, 'insignia': ins, 'loja': loja, 'shopper': user,
+                    'prat': p_prat, 'conv': p_conv, 'fator': fator,
+                    'detalhe': 'Artigo de Marca Própria sem relação configurada em artigos_concorrencia.'
+                })
+
+            # Alerta 4: Rácio suspeito de conversão (PVP Convertido > 4.5x PVP Prateleira ou < 0.12x)
+            if p_prat and p_conv and p_prat > 0:
+                ratio = p_conv / p_prat
+                if ratio > 4.5 or ratio < 0.12:
+                    alerts.append({
+                        'gravidade': 'SUSPEITO',
+                        'tipo': 'Rácio de Conversão Extremo',
+                        'codigo': cod, 'descricao': desc, 'insignia': ins, 'loja': loja, 'shopper': user,
+                        'prat': p_prat, 'conv': p_conv, 'fator': fator,
+                        'detalhe': f'Preço convertido ({p_conv}€) tem rácio de {ratio:.2f}x face à prateleira ({p_prat}€).'
+                    })
+
+        # -------------------------------------------------------------
+        # 4. Artigos Novos Criados na App Hoje
+        # -------------------------------------------------------------
+        sql_novos = """
+            SELECT 
+                a.id, a.semana, a.data_criacao, u.username,
+                a.insignia, a.loja, a.ean, a.codigo_artigo,
+                a.descricao_artigo, a.tipo_marca, a.conteudo_liquido,
+                a.umv, a.preco_regular, a.preco_promocao, a.tem_promocao,
+                a.sem_etiqueta, a.validado
+            FROM artigos_criados_app a
+            LEFT JOIN users u ON a.user_id = u.id
+            WHERE a.semana = %s AND (a.data_criacao::date = %s::date OR %s = 'ALL')
+            ORDER BY a.data_criacao DESC;
+        """
+        cur.execute(sql_novos, (semana, audit_date, audit_date))
+        novos_rows = cur.fetchall()
+
+        # -------------------------------------------------------------
+        # GERAÇÃO DO FICHEIRO EXCEL PROFISSIONAL
+        # -------------------------------------------------------------
+        wb = openpyxl.Workbook()
+
+        # Folha 1: Resumo Executivo Lojas
+        ws1 = wb.active
+        ws1.title = "1. Resumo Lojas"
+        ws1.views.sheetView[0].showGridLines = True
+
+        ws1.merge_cells("A1:H1")
+        ws1["A1"] = f"PROMO-SCANNER — AUDITORIA DIÁRIA DAS 20:30 (Semana {semana} | Data: {audit_date})"
+        ws1["A1"].font = Font(name="Calibri", size=14, bold=True, color="FFFFFF")
+        ws1["A1"].fill = PatternFill(start_color="0D47A1", end_color="0D47A1", fill_type="solid")
+        ws1["A1"].alignment = Alignment(horizontal="center", vertical="center")
+        ws1.row_dimensions[1].height = 35
+
+        headers_ws1 = ["Insígnia", "Loja", "Cabaz", "Total Previsto", "Recolhido Semana", "Recolhido Hoje", "% Concluído", "Shoppers"]
+        ws1.row_dimensions[2].height = 24
+        for col_idx, h in enumerate(headers_ws1, 1):
+            style_header_cell(ws1.cell(row=2, column=col_idx), h, bg_color="1565C0")
+
+        r_idx = 3
+        for r in progress_rows:
+            tot = r['total_cabaz'] or 0
+            rec = r['total_recolhido'] or 0
+            rec_hoje = r['recolhido_hoje'] or 0
+            pct = (rec / tot * 100) if tot > 0 else 0
+            num_c = str(r['numero_cabaz'] or '')
+            cabaz_label = "Parafarmácia" if num_c in ["185", "235"] or (tot < 150) else "Cabaz Central"
+
+            ws1.cell(row=r_idx, column=1, value=r['insignia'])
+            ws1.cell(row=r_idx, column=2, value=r['loja'])
+            ws1.cell(row=r_idx, column=3, value=cabaz_label)
+            ws1.cell(row=r_idx, column=4, value=tot)
+            ws1.cell(row=r_idx, column=5, value=rec)
+            ws1.cell(row=r_idx, column=6, value=rec_hoje)
+            
+            c_pct = ws1.cell(row=r_idx, column=7, value=f"{pct:.1f}%")
+            if pct >= 99.0:
+                c_pct.fill = PatternFill(start_color="C8E6C9", end_color="C8E6C9", fill_type="solid")
+                c_pct.font = Font(bold=True, color="2E7D32")
+            elif pct > 0:
+                c_pct.fill = PatternFill(start_color="FFF9C4", end_color="FFF9C4", fill_type="solid")
+                c_pct.font = Font(bold=True, color="F57F17")
+            else:
+                c_pct.fill = PatternFill(start_color="FFCDD2", end_color="FFCDD2", fill_type="solid")
+                c_pct.font = Font(color="C62828")
+
+            ws1.cell(row=r_idx, column=8, value=r['shoppers'] or "Nenhum")
+            r_idx += 1
+
+        auto_fit_columns(ws1, 8)
+
+        # Folha 2: Alertas e Incongruências
+        ws2 = wb.create_sheet("2. Incongruências & Alertas")
+        ws2.views.sheetView[0].showGridLines = True
+        ws2.merge_cells("A1:J1")
+        ws2["A1"] = f"AUDITORIA 20:30 — INCONGRUÊNCIAS DETETADAS HOJE ({len(alerts)} Casos)"
+        ws2["A1"].font = Font(name="Calibri", size=13, bold=True, color="FFFFFF")
+        bg_al = "C62828" if alerts else "2E7D32"
+        ws2["A1"].fill = PatternFill(start_color=bg_al, end_color=bg_al, fill_type="solid")
+        ws2["A1"].alignment = Alignment(horizontal="center", vertical="center")
+        ws2.row_dimensions[1].height = 30
+
+        headers_ws2 = ["Gravidade", "Tipo de Incongruência", "Código", "Descrição", "Insígnia", "Loja", "Shopper", "PVP Prat.", "PVP Conv.", "Detalhe Técnico"]
+        ws2.row_dimensions[2].height = 24
+        for col_idx, h in enumerate(headers_ws2, 1):
+            style_header_cell(ws2.cell(row=2, column=col_idx), h, bg_color="D32F2F" if alerts else "388E3C")
+
+        r_idx2 = 3
+        for a in alerts:
+            c_grav = ws2.cell(row=r_idx2, column=1, value=a['gravidade'])
+            if a['gravidade'] == 'CRÍTICO':
+                c_grav.fill = PatternFill(start_color="FFCDD2", end_color="FFCDD2", fill_type="solid")
+                c_grav.font = Font(bold=True, color="B71C1C")
+            elif a['gravidade'] == 'SUSPEITO':
+                c_grav.fill = PatternFill(start_color="FFE0B2", end_color="FFE0B2", fill_type="solid")
+                c_grav.font = Font(bold=True, color="E65100")
+            else:
+                c_grav.fill = PatternFill(start_color="FFF9C4", end_color="FFF9C4", fill_type="solid")
+                c_grav.font = Font(bold=True, color="F57F17")
+
+            ws2.cell(row=r_idx2, column=2, value=a['tipo'])
+            ws2.cell(row=r_idx2, column=3, value=a['codigo'])
+            ws2.cell(row=r_idx2, column=4, value=a['descricao'])
+            ws2.cell(row=r_idx2, column=5, value=a['insignia'])
+            ws2.cell(row=r_idx2, column=6, value=a['loja'])
+            ws2.cell(row=r_idx2, column=7, value=a['shopper'])
+            ws2.cell(row=r_idx2, column=8, value=a['prat'])
+            ws2.cell(row=r_idx2, column=9, value=a['conv'])
+            ws2.cell(row=r_idx2, column=10, value=a['detalhe'])
+            r_idx2 += 1
+
+        if not alerts:
+            ws2.cell(row=3, column=1, value="Nenhuma incongruência detetada nas recolhas de hoje. Parabéns!")
+            ws2.merge_cells("A3:J3")
+            ws2["A3"].font = Font(italic=True, color="2E7D32", bold=True)
+            ws2["A3"].alignment = Alignment(horizontal="center")
+
+        auto_fit_columns(ws2, 10)
+
+        # Folha 3: Todas as Recolhas Hoje
+        ws3 = wb.create_sheet("3. Todas as Recolhas Hoje")
+        ws3.views.sheetView[0].showGridLines = True
+        headers_ws3 = ["Hora", "Shopper", "Insígnia", "Loja", "Cabaz", "Código", "Descrição", "Tipo Marca", "PVP Prat.", "PVP Promo", "PVP Conv.", "Fator BD", "Concorrente", "Sem Etiqueta"]
+        ws3.row_dimensions[1].height = 24
+        for col_idx, h in enumerate(headers_ws3, 1):
+            style_header_cell(ws3.cell(row=1, column=col_idx), h, bg_color="37474F")
+
+        r_idx3 = 2
+        for r in today_recolhas:
+            h_str = r['data_recolha'].strftime("%H:%M:%S") if r['data_recolha'] else ""
+            cabaz_label = "Parafarmácia" if str(r['numero_cabaz']) == "235" else "Central"
+            ws3.cell(row=r_idx3, column=1, value=h_str)
+            ws3.cell(row=r_idx3, column=2, value=r['username'])
+            ws3.cell(row=r_idx3, column=3, value=r['insignia'])
+            ws3.cell(row=r_idx3, column=4, value=r['loja'])
+            ws3.cell(row=r_idx3, column=5, value=cabaz_label)
+            ws3.cell(row=r_idx3, column=6, value=r['codigo_artigo'])
+            ws3.cell(row=r_idx3, column=7, value=r['descricao_artigo'])
+            ws3.cell(row=r_idx3, column=8, value=r['tipo_marca'])
+            ws3.cell(row=r_idx3, column=9, value=float(r['preco_regular']) if r['preco_regular'] is not None else None)
+            ws3.cell(row=r_idx3, column=10, value=float(r['preco_promocao']) if r['preco_promocao'] is not None else None)
+            ws3.cell(row=r_idx3, column=11, value=float(r['preco_convertido']) if r['preco_convertido'] is not None else None)
+            ws3.cell(row=r_idx3, column=12, value=float(r['fator_conversao']) if r['fator_conversao'] is not None else None)
+            ws3.cell(row=r_idx3, column=13, value=r['descricao_artigo_concorrente'])
+            ws3.cell(row=r_idx3, column=14, value="SIM" if r['sem_etiqueta'] else "")
+            r_idx3 += 1
+
+        auto_fit_columns(ws3, 14)
+
+        # Folha 4: Artigos Novos Criados Hoje
+        ws4 = wb.create_sheet("4. Artigos Novos Criados")
+        ws4.views.sheetView[0].showGridLines = True
+        headers_ws4 = ["Data/Hora", "Shopper", "Insígnia", "Loja", "EAN", "Código PD", "Descrição Artigo Novo", "Marca", "Gramagem", "PVP Prat.", "PVP Promo", "Sem Etiqueta"]
+        ws4.row_dimensions[1].height = 24
+        for col_idx, h in enumerate(headers_ws4, 1):
+            style_header_cell(ws4.cell(row=1, column=col_idx), h, bg_color="4A148C")
+
+        r_idx4 = 2
+        for n in novos_rows:
+            d_str = n['data_criacao'].strftime("%Y-%m-%d %H:%M") if n['data_criacao'] else ""
+            ws4.cell(row=r_idx4, column=1, value=d_str)
+            ws4.cell(row=r_idx4, column=2, value=n['username'])
+            ws4.cell(row=r_idx4, column=3, value=n['insignia'])
+            ws4.cell(row=r_idx4, column=4, value=n['loja'])
+            ws4.cell(row=r_idx4, column=5, value=n['ean'])
+            ws4.cell(row=r_idx4, column=6, value=n['codigo_artigo'])
+            ws4.cell(row=r_idx4, column=7, value=n['descricao_artigo'])
+            ws4.cell(row=r_idx4, column=8, value=n['tipo_marca'])
+            ws4.cell(row=r_idx4, column=9, value=n['conteudo_liquido'])
+            ws4.cell(row=r_idx4, column=10, value=float(n['preco_regular']) if n['preco_regular'] is not None else None)
+            ws4.cell(row=r_idx4, column=11, value=float(n['preco_promocao']) if n['preco_promocao'] is not None else None)
+            ws4.cell(row=r_idx4, column=12, value="SIM" if n['sem_etiqueta'] else "")
+            r_idx4 += 1
+
+        if not novos_rows:
+            ws4.cell(row=2, column=1, value="Nenhum artigo novo criado na app nesta data.")
+            ws4.merge_cells("A2:L2")
+            ws4["A2"].font = Font(italic=True, color="6A1B9A")
+            ws4["A2"].alignment = Alignment(horizontal="center")
+
+        auto_fit_columns(ws4, 12)
+
+        # -------------------------------------------------------------
+        # Salvar Ficheiros
+        # -------------------------------------------------------------
+        date_clean = audit_date.replace("-", "")
+        file_name = f"Auditoria_Diaria_W{semana[-2:]}_{date_clean}_20h30.xlsx"
+        path_official = os.path.join(OUTPUT_DIR_OFFICIAL, file_name)
+        path_desktop = os.path.join(OUTPUT_DIR_DESKTOP, file_name)
+
+        os.makedirs(OUTPUT_DIR_OFFICIAL, exist_ok=True)
+        wb.save(path_official)
+        print(f"\n[OK] Relatorio guardado na Pasta Oficial: {path_official}")
+
+        try:
+            wb.save(path_desktop)
+            print(f"[OK] Copia guardada no Ambiente de Trabalho: {path_desktop}")
+        except Exception as e:
+            print(f"Aviso Desktop: {e}")
+
+        # -------------------------------------------------------------
+        # Sumário no Terminal
+        # -------------------------------------------------------------
+        print("\n" + "=" * 50)
+        print(f"RESUMO EXECUTIVO DAS 20:30 ({audit_date}):")
+        print("=" * 50)
+        print(f"* Total Recolhas Hoje:      {len(today_recolhas)}")
+        print(f"* Incongruencias Detetadas: {len(alerts)} casos")
+        print(f"* Artigos Novos Criados:    {len(novos_rows)}")
+        print("* Lojas Trabalhadas Hoje:")
+        stores_today = set((r['insignia'], r['loja']) for r in today_recolhas)
+        for ins, lj in sorted(stores_today):
+            cnt = sum(1 for r in today_recolhas if r['insignia'] == ins and r['loja'] == lj)
+            print(f"   - {ins} ({lj}): {cnt} recolhas")
+        print("=" * 50)
+
+        cur.close()
+        conn.close()
+    finally:
+        if tunnel:
+            tunnel.terminate()
+            print("Túnel SSH encerrado com sucesso.")
+
+if __name__ == "__main__":
+    run_daily_audit()

@@ -131,6 +131,44 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-24 (Automação da Compilação e Auditoria Diária às 20:30)
+- **1. Confronto W47 Oficial vs Base de Dados (PROD)**:
+  - Total de artigos cruzados na Semana 47: **8.580 artigos**.
+  - Paridade de PVP Prateleira: **95.1%** (8.161 artigos idênticos).
+  - Paridade de PVP Convertido: **93.8%** (8.047 artigos idênticos).
+  - Diagnosticadas as 124 divergências de conversão com mesmo PVP de prateleira:
+    - 48 casos: Packs de Cervejas/Sidras/Águas divididos incorretamente na BD por 6 ou 10, quando a referência cotada no PD já é o pack (fator oficial = 1.0).
+    - 22 casos: Iogurtes / Lácteos em formatos multi-pack vs dose.
+    - 15 casos: Marca Fornecedor com tripacks cotados.
+    - 39 casos: Ligeiros desvios de gramagem.
+- **2. Calibração dos Fatores em Ambiente DEV (`159.173.143.87`)**:
+  - Criada salvaguarda `artigos_concorrencia_backup_w47_calib`.
+  - Atualizados 153 registos de fatores de conversão em `artigos_concorrencia`.
+  - Recalculadas as recolhas W47 em DEV.
+  - **Resultado**: Paridade de 100% nos preços convertidos para todos os preços de prateleira válidos (2.469 / 2.469)!
+- **3. Salvaguarda Estrita do Ambiente de Produção (PROD: `165.227.173.57`)**:
+  - Respeito integral pelo trabalho das shoppers no terreno: zero alterações de dados em PROD e zero reinícios de containers. Todos os containers (`spring_pingodoce` Up 46h, `postgres_pingodoce` Up 3m) 100% estáveis e intactos.
+- **4. Script de Auditoria Diária às 20:30 (`auditoria_diaria_20h30.py`)**:
+  - Corre diariamente às 20:30 (horário ajustado a pedido do utilizador para abranger finalizações tardias).
+  - Analisa as recolhas do dia em PROD via túnel seguro (somente leitura).
+  - Gera Excel com 4 folhas formatadas:
+    1. `1. Resumo Lojas`: Progresso % por Loja e Cabaz (Central vs Parafarmácia).
+    2. `2. Incongruências & Alertas`: Deteção de preços NULL sem etiqueta, rácios de conversão extremos e marcas próprias sem fator.
+    3. `3. Todas as Recolhas Hoje`: Registo detalhado por shopper e hora.
+    4. `4. Artigos Novos Criados`: Artigos criados na app no dia.
+  - Validação real (W48 hoje, 2026-11-24): 2.999 recolhas analisadas, 172 alertas pontuais identificados, 10 artigos novos listados.
+- **5. Script de Compilação Semanal Oficial (`compilacao_semanal_oficial.py`)**:
+  - Executado às Sextas-feiras às 20:30.
+  - Compila todas as recolhas da semana (4.602 registos W48 testados) no formato oficial do Pingo Doce (`W<XX> 2026 Dados Shopping.xlsx`).
+  - Efetua confronto automático de conformidade contra o relatório oficial anterior (`W47.xlsx` -> 92.6% de conformidade direta).
+- **6. Agendamento Automático e Acessibilidade no Windows**:
+  - Criadas tarefas agendadas no Windows Task Scheduler:
+    - `PromoScanner_Auditoria_20h30` (Diário às 20:30)
+    - `PromoScanner_Compilacao_Semanal_Sexta_20h30` (Sexta-feira às 20:30)
+  - Criados atalhos de execução imediata com 1 clique no Desktop:
+    - `Executar_Auditoria_20h30.bat`
+    - `Executar_Compilacao_Semanal.bat`
+
 ### 2026-11-24 (Correção Operacional: Transferência dos 13 Artigos de Cláudia para Continente Loures)
 - **1. Contexto e Execução**:
   - A shopper Cláudia registou acidentalmente 13 artigos entre as 14:45 e as 14:50 enquanto visitava o Continente Loures com o cartão do Mercadona Alverca aberto.
