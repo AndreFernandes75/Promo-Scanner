@@ -131,6 +131,30 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-24 (Deploy em Produção: Isolamento Estrito de Continente Madeira e Mapeamento de EANs)
+- **1. Aplicação em Produção (PROD: `165.227.173.57`)**:
+  - Execução autorizada pelo utilizador após o fecho do dia das shoppers (>19:30).
+  - **Backups de Salvaguarda Criados em PROD**:
+    - `artigos_ean_backup_before_madeira_fix` (17.631 registos preservados).
+    - `artigos_concorrencia_backup_before_madeira_fix` (20.877 registos preservados).
+  - **Preservação de Artigos Criados na App**:
+    - Todos os 16 registos de `artigos_criados_app` foram integrados na lista de EANs a manter.
+  - **Limpeza e Repopulação**:
+    - `artigos_concorrencia`: Campos concorrentes de Continente e Continente Madeira foram resetados e repovoados com a nova regra de isolamento:
+      - `CONTINENTE`, `CNT BOM DIA`, `CNT MODELO`: propagam estritamente entre si (`['Continente', 'Cnt Bom Dia', 'Cnt Modelo']`).
+      - `CONTINENTE MADEIRA`: estritamente isolado para si próprio (`['Continente Madeira']`).
+    - `artigos_ean`: Povoada com 16.350 registos limpos e sem poluição cruzada entre ilhas e continente.
+- **2. Validação Direta na Base de Dados de PROD**:
+  - Exemplo Cód `906315` (Feijão Encarnado Seco):
+    - Continente Continental (`Continente`, `Cnt Bom Dia`, `Cnt Modelo`): EAN `5601312042075`, descrição `'FEIJÃO ENCARNADO SECO CNT KG'`, quantidade líquida `'1'`, fator `0.500000`.
+    - Continente Madeira: EAN `5601312008255`, descrição `'FEIJÃO ENCARNADO CNT SECO 500G'`, quantidade líquida `'0.5'`, fator `1.000000`.
+    - Zero cruzamento ou vazamento de EANs entre Madeira e Continente.
+- **3. Reinício de Container e Validação de Serviços em PROD**:
+  - Container `spring_pingodoce` reiniciado com sucesso via SSH (`docker restart spring_pingodoce`).
+  - Aplicação Spring Boot 3.2.0 arrancou em 36s sem qualquer erro (`Started PromoScannerApplication in 36.052 seconds`).
+  - Endpoint `/api/cabaz/offline-dictionary` a devolver 14.391 artigos mapeados e consistentes.
+  - Tabela `cabaz_recolha` (32.824 recolhas) 100% intacta e intocada.
+
 ### 2026-11-24 (Refinamento da Compilação e Auditoria: Regras 1 a 6 e Análise 23 e 24 Nov)
 - **1. Implementação das 6 Regras de Negócio na Compilação (`compilacao_semanal_oficial.py`)**:
   - **Regra 1 e 2 (Exclusão por Falta de Preço)**: Qualquer artigo sem preço de prateleira e sem preço de promoção (`preco_regular IS NULL` e `preco_promocao IS NULL`), quer tenha flag `sem_etiqueta` quer não, é **automaticamente excluído** do ficheiro compilado global.
