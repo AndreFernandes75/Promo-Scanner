@@ -63,7 +63,8 @@ public class CabazSemanalController {
                      "       COALESCE(MAX(c.descricao_artigo_concorrente), MAX(cs.descricao_artigo)) as nome, " +
                      "       COALESCE(MAX(c.quantidade_liquida), MAX(cs.quantidade_liquida)) as conteudo, " +
                      "       COALESCE(MAX(NULLIF(cs.tipo_marca, '')), 'FORNECEDOR') as tipo_marca, " +
-                     "       COALESCE(MAX(cs.numero_cabaz), '230') as numero_cabaz " +
+                     "       COALESCE(MAX(cs.numero_cabaz), '230') as numero_cabaz, " +
+                     "       STRING_AGG(DISTINCT e.insignia, ',') as insignias " +
                      "FROM artigos_ean e " +
                      "LEFT JOIN artigos_concorrencia c ON e.codigo_artigo = c.codigo_artigo AND LOWER(TRIM(e.insignia)) = LOWER(TRIM(c.insignia)) " +
                      "LEFT JOIN latest_cabaz cs ON e.codigo_artigo = cs.codigo_artigo " +

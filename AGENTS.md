@@ -131,6 +131,34 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-24 (Isolamento Estrito Inter-Insígnias: Bloqueio de Leitura Cruzada e Badges de Loja Ativa)
+- **1. Diagnóstico do Vazamento de EANs entre Insígnias Diferentes**:
+  - **Problema Relatado**: Uma shopper visitava o Continente, mas por engano abriu um cartão de visita do Mercadona (criado de manhã). Ao pistolar artigos de Marca Própria Continente (`5601312...`), o leitor abria e devolvia formulários de artigos do Mercadona.
+  - **Causa Raiz**: O cabaz semanal contém os mesmos códigos de artigo Pingo Doce (ex.: `906315`) para todas as lojas. Quando a shopper pistolava um EAN de Marca Própria Continente dentro de uma visita ao Mercadona, a ponte do dicionário offline (`findProductInBasket` e `formScan.tsx`) procurava `dictCod === prodCod`. Como o artigo existia na lista do Mercadona, a condição dava correspondência verdadeira e abria o formulário do Mercadona!
+  - **Solução Implementada**:
+    - **Backend (`CabazSemanalController.java`)**: Endpoint `/api/cabaz/offline-dictionary` atualizado para agregar `STRING_AGG(DISTINCT e.insignia, ',') as insignias`, fornecendo o mapeamento estrito da insígnia à qual cada EAN pertence (`'Mercadona'`, `'Cnt Bom Dia,Cnt Modelo,Continente'`, `'Intermarché'`, `'Lidl'`, `'Aldi'`, `'Auchan'`, ou `'Geral'`). Recompilado e redeploy efetuado no container `spring_pingodoce` em DEV (`159.173.143.87:8080`).
+    - **Serviço de Armazenamento (`offlineService.js` duplo)**:
+      - Criada função `isEanValidForInsignia(dictEntry, activeInsignia, rawEan)`:
+        - Bloqueio imediato por prefixos de Marca Própria exclusivos: `5601312` / `5601493` (Continente), `8480000` (Mercadona), `5604260` (Intermarché).
+        - Validação por atributo `dictEntry.insignias`: permite `'geral'` em todas as lojas; exige correspondência de insígnia caso contrário.
+      - Em `findProductInBasket`, qualquer código incompatível devolve instantaneamente `status: "WRONG_INSIGNIA"` com `scannedInsignia` e `activeInsignia`.
+    - **Ecrã de Scan (`scanProduct.tsx`)**:
+      - Tratamento de `WRONG_INSIGNIA`: vibração háptica de erro, descarte imediato do buffer e exibição de aviso vermelho:
+        `[ ⚠️ Insígnia Incompatível: EAN [X] pertence ao [Insignia Lida]! A sua loja ativa no ecrã é [Insignia Ativa]. ]`
+      - Badge permanente no cabeçalho exibindo a loja ativa: `{ctx.insignia} — {ctx.loja}` para total visibilidade da shopper.
+    - **Ecrã de Formulário (`formScan.tsx`)**:
+      - `loadProduct` protegido: se aberto com EAN incompatível, exibe `Alert.alert("Insígnia Incompatível", ...)` e recua (`handleBackNavigation`), impedindo registos errados.
+      - Pesquisa de digitação manual de EAN protegida contra vazamento entre insígnias.
+      - Badge permanente de contexto de loja adicionado no cabeçalho.
+- **2. Validações e Testes**:
+  - `npx tsc --noEmit`: 0 erros de compilação TypeScript.
+  - Paridade binária dos ficheiros gémeos `offlineService.js`: 0 diferenças (`fc.exe /b`).
+  - Suíte de testes `test_rapid_scanner.js`: 15/15 testes aprovados com 100% de sucesso.
+  - Testes do endpoint de DEV: 14.395 artigos validados com distribuição exata de insígnias.
+- **3. Salvaguarda e Preparação de Produção**:
+  - Todas as alterações de código e deploy efetuadas exclusivamente em DEV (`develop` e `159.173.143.87`).
+  - Base de dados de Produção (`165.227.173.57`) e branch `main` 100% intactas e intocadas.
+
 ### 2026-11-24 (Isolamento Estrito de Continente Madeira e Correção de Propagação no Continente)
 - **1. Diagnóstico da Poluição de Relações e EANs entre Continente e Continente Madeira**:
   - **Problema Relatado**: No ficheiro de relações de insígnias (`20261120_Relações_Insígnias.xlsx`), o critério de propagação estava a incluir `CONTINENTE MADEIRA` no mesmo grupo das lojas de Portugal Continental (`['Continente', 'Cnt Bom Dia', 'Continente Madeira', 'Cnt Modelo']`).

@@ -38,6 +38,8 @@ import {
   getOfflineArtigoByEan,
   isBasketMatch,
   isParafarmaciaBasket,
+  isEanValidForInsignia,
+  formatInsigniaName,
 } from "@/lib/storage/offlineService";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { cleanAndValidateBarcode, isQrOr2DCode } from "@/lib/barcodeValidation";
@@ -74,6 +76,7 @@ export default function FormScan() {
   const [notFoundEan, setNotFoundEan] = useState("");
   const [notFoundProductName, setNotFoundProductName] = useState("");
   const [modalScannerInput, setModalScannerInput] = useState("");
+  const [storeContext, setStoreContext] = useState<{ insignia: string; loja: string; basketId: string } | null>(null);
 
   useEffect(() => {
     if (modalScannerInput.length >= 6) {
@@ -197,6 +200,7 @@ export default function FormScan() {
           getSelectedBasketId()
         ]);
         const isCabazMode = cabazType !== "livre";
+        setStoreContext({ insignia: insignia || "", loja: loja || "", basketId: basketId || "" });
 
         let foundProduct = null;
         let dictEntry: any = null;
@@ -211,6 +215,20 @@ export default function FormScan() {
         const dictCod = dictEntry?.codigoArtigo ? String(dictEntry.codigoArtigo).trim() : "";
         const cleanDictCod = dictCod.replace(/^0+/, "");
 
+        // STRICT ISOLATION: Reject barcodes belonging strictly to another competitor chain
+        if (isBarcodeScan && !isEanValidForInsignia(dictEntry, insignia, targetEan)) {
+          const detectedIns = formatInsigniaName(
+            dictEntry?.insignias || (targetEan.startsWith("5601312") || targetEan.startsWith("5601493") ? "Continente" : targetEan.startsWith("8480000") ? "Mercadona" : targetEan.startsWith("5604260") ? "Intermarché" : "Outra Insígnia")
+          );
+          Alert.alert(
+            "Insígnia Incompatível",
+            `O código de barras ${targetEan} pertence ao ${detectedIns || "outra insígnia"} e não à loja ativa (${insignia || "Desconhecida"}).\n\nPor favor confirme a loja selecionada no ecrã inicial.`,
+            [{ text: "OK", onPress: () => handleBackNavigation() }]
+          );
+          setLoading(false);
+          return;
+        }
+
         try {
           const pending = await getPendingCollections();
           for (const item of Object.values(pending) as any[]) {
@@ -224,7 +242,7 @@ export default function FormScan() {
 
               const matches =
                 (searchId && pId && pId === String(searchId)) ||
-                (isBarcodeScan && (
+                (isBarcodeScan && isEanValidForInsignia(dictEntry, insignia, targetEan) && (
                   (prodEan && (prodEan === targetEan || cleanProdEan === cleanTargetEan)) ||
                   (prodCod && (prodCod === targetEan || cleanProdCod === cleanTargetEan)) ||
                   (dictCod && (prodCod === dictCod || cleanProdCod === cleanDictCod))
@@ -262,8 +280,8 @@ export default function FormScan() {
               if (prodEan && (prodEan === targetEan || cleanProdEan === cleanTargetEan)) return true;
               if (prodCod && (prodCod === targetEan || cleanProdCod === cleanTargetEan)) return true;
 
-              // 2. Offline dictionary bridge match
-              if (dictCod && (prodCod === dictCod || cleanProdCod === cleanDictCod)) return true;
+              // 2. Offline dictionary bridge match (only if valid for current insignia)
+              if (dictCod && (prodCod === dictCod || cleanProdCod === cleanDictCod) && isEanValidForInsignia(dictEntry, insignia, targetEan)) return true;
 
               // 3. Embedded CNP match in description (for parafarmacia where CNP is part of title)
               if (cleanTargetEan.length >= 6 && cleanTargetEan.length <= 8) {
@@ -516,7 +534,21 @@ export default function FormScan() {
         ]);
 
         let found = null;
-        let dictEntry: any = null;
+        let dictEntry: any = await getOfflineArtigoByEan(typedEan);
+
+        // STRICT ISOLATION: Reject barcodes belonging strictly to another competitor chain
+        if (!isEanValidForInsignia(dictEntry, insignia, typedEan)) {
+          const detectedIns = formatInsigniaName(
+            dictEntry?.insignias || (typedEan.startsWith("5601312") || typedEan.startsWith("5601493") ? "Continente" : typedEan.startsWith("8480000") ? "Mercadona" : typedEan.startsWith("5604260") ? "Intermarché" : "Outra Insígnia")
+          );
+          Alert.alert(
+            "Insígnia Incompatível",
+            `O código de barras ${typedEan} pertence ao ${detectedIns || "outra insígnia"} e não à loja ativa (${insignia || "Desconhecida"}).`
+          );
+          setIsAutoLookupLoading(false);
+          return;
+        }
+
         if (week && insignia && loja) {
           const cached = await getCachedProducts(week, insignia, loja, basketId);
           if (cached && Array.isArray(cached)) {
@@ -534,17 +566,14 @@ export default function FormScan() {
             });
 
             // B. If not found by direct EAN, check offline dictionary bridge
-            if (!found) {
-              dictEntry = await getOfflineArtigoByEan(typedEan);
-              if (dictEntry?.codigoArtigo) {
-                const dictCod = String(dictEntry.codigoArtigo).trim();
-                const cleanDictCod = dictCod.replace(/^0+/, "");
-                found = cached.find((p: any) => {
-                  const prodCod = String(p.codigoArtigo || "").trim();
-                  const cleanProdCod = prodCod.replace(/^0+/, "");
-                  return (prodCod === dictCod || cleanProdCod === cleanDictCod) && !p.recolhido && !p.naoEncontrado;
-                });
-              }
+            if (!found && dictEntry?.codigoArtigo && isEanValidForInsignia(dictEntry, insignia, typedEan)) {
+              const dictCod = String(dictEntry.codigoArtigo).trim();
+              const cleanDictCod = dictCod.replace(/^0+/, "");
+              found = cached.find((p: any) => {
+                const prodCod = String(p.codigoArtigo || "").trim();
+                const cleanProdCod = prodCod.replace(/^0+/, "");
+                return (prodCod === dictCod || cleanProdCod === cleanDictCod) && !p.recolhido && !p.naoEncontrado;
+              });
             }
 
             // C. Fallback to any matching item if no uncollected one exists
@@ -560,7 +589,7 @@ export default function FormScan() {
                 
                 return (prodEan && (prodEan === target || prodEan === cleanTarget)) ||
                        (prodCod && (prodCod === target || cleanProdCod === cleanTarget)) ||
-                       (dictCod && (prodCod === dictCod || cleanProdCod === cleanDictCod));
+                       (dictCod && (prodCod === dictCod || cleanProdCod === cleanDictCod) && isEanValidForInsignia(dictEntry, insignia, typedEan));
               });
             }
 
@@ -1050,6 +1079,32 @@ export default function FormScan() {
             />
           </TouchableOpacity>
         </View>
+
+        {storeContext && storeContext.insignia ? (
+          <View
+            style={{
+              backgroundColor: "rgba(0, 0, 0, 0.18)",
+              paddingVertical: 5,
+              paddingHorizontal: 16,
+              alignItems: "center",
+              justifyContent: "center",
+              flexDirection: "row",
+            }}
+          >
+            <Ionicons name="storefront" size={14} color="#A7F3D0" style={{ marginRight: 6 }} />
+            <Text
+              style={{
+                color: "#FFFFFF",
+                fontSize: 12,
+                fontWeight: "700",
+                letterSpacing: 0.5,
+              }}
+              numberOfLines={1}
+            >
+              {storeContext.insignia.toUpperCase()} — {storeContext.loja}
+            </Text>
+          </View>
+        ) : null}
       </View>
       <ScrollView
         ref={form.scrollRef}

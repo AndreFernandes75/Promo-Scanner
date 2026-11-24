@@ -1267,7 +1267,8 @@ export const saveOfflineDictionary = async (dictList) => {
           codigoArtigo: String(codArtigo).trim(),
           nome: item.nome || "",
           conteudo: item.conteudo || "",
-          numeroCabaz: item.numero_cabaz ? String(item.numero_cabaz).trim() : (item.numeroCabaz ? String(item.numeroCabaz).trim() : "")
+          numeroCabaz: item.numero_cabaz ? String(item.numero_cabaz).trim() : (item.numeroCabaz ? String(item.numeroCabaz).trim() : ""),
+          insignias: item.insignias || item.insignia || "Geral"
         };
         map[ean] = entry;
         const noZeros = ean.replace(/^0+/, "");
@@ -1324,6 +1325,68 @@ export const isBasketMatch = (itemNumeroCabaz, activeBasketId) => {
   return normItem === normActive;
 };
 
+export const formatInsigniaName = (rawInsignia) => {
+  if (!rawInsignia) return "Outra Insígnia";
+  const lower = String(rawInsignia).toLowerCase();
+  if (lower.includes("continente") || lower.includes("cnt ") || lower.includes("modelo") || lower.includes("bom dia")) return "Continente";
+  if (lower.includes("mercadona")) return "Mercadona";
+  if (lower.includes("lidl")) return "Lidl";
+  if (lower.includes("aldi")) return "Aldi";
+  if (lower.includes("auchan")) return "Auchan";
+  if (lower.includes("intermarch")) return "Intermarché";
+  return rawInsignia;
+};
+
+export const isEanValidForInsignia = (dictEntry, activeInsignia, rawEan = "") => {
+  const cleanEan = String(rawEan || "").trim();
+  const normActive = String(activeInsignia || "").trim().toLowerCase();
+  const isContinenteActive = normActive.includes("continente") || normActive.includes("cnt ") || normActive.includes("modelo") || normActive.includes("bom dia");
+  const isMercadonaActive = normActive.includes("mercadona");
+  const isIntermarcheActive = normActive.includes("intermarch");
+  const isLidlActive = normActive.includes("lidl");
+  const isAldiActive = normActive.includes("aldi");
+  const isAuchanActive = normActive.includes("auchan");
+
+  // Fast-Path: Known private-label barcode prefixes strictly exclusive to specific chains
+  if (cleanEan.startsWith("5601312") || cleanEan.startsWith("5601493")) {
+    // Sonae / Continente Private Label (e.g. 5601312xxxxxx)
+    if (!isContinenteActive) return false;
+  }
+  if (cleanEan.startsWith("8480000")) {
+    // Mercadona Private Label (Hacendado / Bosque Verde / Deliplus)
+    if (!isMercadonaActive) return false;
+  }
+  if (cleanEan.startsWith("5604260")) {
+    // Intermarché Private Label (PorSi)
+    if (!isIntermarcheActive) return false;
+  }
+
+  // If no dictionary entry, let store basket direct matching decide
+  if (!dictEntry) return true;
+
+  const insigniasStr = String(dictEntry.insignias || "").toLowerCase();
+  // If entry doesn't specify insignias, allow by default
+  if (!insigniasStr) return true;
+
+  // If entry specifies 'geral', it's a general/multimarca brand -> valid for all stores
+  if (insigniasStr.includes("geral")) return true;
+
+  if (isContinenteActive) {
+    return (
+      insigniasStr.includes("continente") ||
+      insigniasStr.includes("cnt bom dia") ||
+      insigniasStr.includes("cnt modelo")
+    );
+  }
+  if (isMercadonaActive) return insigniasStr.includes("mercadona");
+  if (isLidlActive) return insigniasStr.includes("lidl");
+  if (isAldiActive) return insigniasStr.includes("aldi");
+  if (isAuchanActive) return insigniasStr.includes("auchan");
+  if (isIntermarcheActive) return insigniasStr.includes("intermarch");
+
+  return insigniasStr.includes(normActive);
+};
+
 export const findProductInBasket = async (barcode, semana, insignia, loja, basketId) => {
   if (!barcode) return { status: "NOT_RECOGNIZED", product: null };
   const targetEan = String(barcode).trim();
@@ -1338,6 +1401,21 @@ export const findProductInBasket = async (barcode, semana, insignia, loja, baske
       const dictCod = dictEntry?.codigoArtigo ? String(dictEntry.codigoArtigo).trim() : "";
       const cleanDictCod = dictCod.replace(/^0+/, "");
 
+      // STRICT ISOLATION: Check if scanned barcode belongs strictly to another competitor insignia!
+      if (!isEanValidForInsignia(dictEntry, insignia, targetEan)) {
+        const detectedIns = formatInsigniaName(
+          dictEntry?.insignias || (targetEan.startsWith("5601312") || targetEan.startsWith("5601493") ? "Continente" : targetEan.startsWith("8480000") ? "Mercadona" : targetEan.startsWith("5604260") ? "Intermarché" : "Outra Insígnia")
+        );
+        return {
+          status: "WRONG_INSIGNIA",
+          product: null,
+          dictEntry: dictEntry || null,
+          scannedInsignia: detectedIns,
+          activeInsignia: insignia,
+          barcode: targetEan
+        };
+      }
+
       const matchesProductFast = (p) => {
         if (!isBasketMatch(p.numeroCabaz, basketId)) return false;
         const prodEan = String(p.ean || "").trim();
@@ -1351,8 +1429,8 @@ export const findProductInBasket = async (barcode, semana, insignia, loja, baske
         if (prodEan && (prodEan === targetEan || cleanProdEan === cleanTargetEan)) return true;
         if (prodCod && (prodCod === targetEan || cleanProdCod === cleanTargetEan)) return true;
 
-        // B. Offline dictionary bridge match
-        if (dictCod && (prodCod === dictCod || cleanProdCod === cleanDictCod)) return true;
+        // B. Offline dictionary bridge match (only if valid for current insignia)
+        if (dictCod && (prodCod === dictCod || cleanProdCod === cleanDictCod) && isEanValidForInsignia(dictEntry, insignia, targetEan)) return true;
 
         // C. Embedded CNP match in description
         if (cleanTargetEan.length >= 6 && cleanTargetEan.length <= 8) {
@@ -1425,6 +1503,21 @@ export const findProductInBasket = async (barcode, semana, insignia, loja, baske
     console.warn("findProductInBasket dict lookup error:", e);
   }
 
+  // STRICT ISOLATION: Check if scanned barcode belongs strictly to another competitor insignia!
+  if (!isEanValidForInsignia(dictEntry, insignia, targetEan)) {
+    const detectedIns = formatInsigniaName(
+      dictEntry?.insignias || (targetEan.startsWith("5601312") || targetEan.startsWith("5601493") ? "Continente" : targetEan.startsWith("8480000") ? "Mercadona" : targetEan.startsWith("5604260") ? "Intermarché" : "Outra Insígnia")
+    );
+    return {
+      status: "WRONG_INSIGNIA",
+      product: null,
+      dictEntry: dictEntry || null,
+      scannedInsignia: detectedIns,
+      activeInsignia: insignia,
+      barcode: targetEan
+    };
+  }
+
   // 2. Check cached products for this store & basket
   try {
     const cached = await getCachedProducts(semana, insignia, loja, basketId);
@@ -1442,8 +1535,8 @@ export const findProductInBasket = async (barcode, semana, insignia, loja, baske
         if (prodEan && (prodEan === targetEan || cleanProdEan === cleanTargetEan)) return true;
         if (prodCod && (prodCod === targetEan || cleanProdCod === cleanTargetEan)) return true;
 
-        // B. Offline dictionary bridge match
-        if (dictCod && (prodCod === dictCod || cleanProdCod === cleanDictCod)) return true;
+        // B. Offline dictionary bridge match (only if valid for current insignia)
+        if (dictCod && (prodCod === dictCod || cleanProdCod === cleanDictCod) && isEanValidForInsignia(dictEntry, insignia, targetEan)) return true;
 
         // C. Embedded CNP match in description (for parafarmacia where CNP is part of title)
         if (cleanTargetEan.length >= 6 && cleanTargetEan.length <= 8) {

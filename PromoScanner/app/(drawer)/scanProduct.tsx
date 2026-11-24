@@ -43,8 +43,10 @@ const SCAN_BOX_WIDTH = width * 0.75;
 const SCAN_BOX_HEIGHT = 160;
 
 interface ScanNotice {
-  type: "not_found" | "other_basket";
+  type: "not_found" | "other_basket" | "wrong_insignia";
   barcode: string;
+  scannedInsignia?: string;
+  activeInsignia?: string;
 }
 
 export default function ScanProduct() {
@@ -75,6 +77,7 @@ export default function ScanProduct() {
     loja: string | null;
     basketId: string | null;
   } | null>(null);
+  const [activeStoreContext, setActiveStoreContext] = useState<{ insignia: string | null; loja: string | null } | null>(null);
   const isFocused = useIsFocused();
 
   const [permission, requestPermission] = useCameraPermissions();
@@ -113,6 +116,7 @@ export default function ScanProduct() {
         getSelectedBasketId(),
       ]).then(([cabazType, week, insignia, loja, basketId]) => {
         storeContextRef.current = { cabazType, week, insignia, loja, basketId };
+        setActiveStoreContext({ insignia, loja });
         if (week && insignia && loja) {
           getCachedProducts(week, insignia, loja, basketId).catch(() => {});
           preloadOfflineDictionary().catch(() => {});
@@ -364,6 +368,44 @@ export default function ScanProduct() {
             returnTo: params.returnTo,
           },
         });
+      } else if (scanResult.status === "WRONG_INSIGNIA") {
+        // Scanned barcode belongs strictly to ANOTHER competitor insignia (e.g. Continente barcode inside Mercadona)
+        clearTimeout(unlockWatchdog);
+        inputRef.current?.clear();
+        hardwareBufferRef.current = "";
+
+        setActiveScanFeedback({
+          barcode: validBarcode,
+          state: "not_found",
+        });
+
+        try {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        } catch (_) {}
+
+        setScanNotice({
+          type: "wrong_insignia",
+          barcode: validBarcode,
+          scannedInsignia: scanResult.scannedInsignia || "Outra Insígnia",
+          activeInsignia: scanResult.activeInsignia || ctx.insignia || "Loja Atual",
+        });
+
+        if (scanMode === "hardware") {
+          inputRef.current?.focus();
+          requestAnimationFrame(() => inputRef.current?.focus());
+          setTimeout(() => inputRef.current?.focus(), 40);
+          setTimeout(() => inputRef.current?.focus(), 120);
+        }
+
+        if (scanNoticeTimerRef.current) {
+          clearTimeout(scanNoticeTimerRef.current);
+        }
+        scanNoticeTimerRef.current = setTimeout(() => {
+          setScanNotice(null);
+          setActiveScanFeedback(null);
+        }, 5000);
+
+        unlockAndDrainQueue();
       } else if (scanResult.status === "OTHER_BASKET") {
         // Scanned article belongs to ANOTHER cabaz!
         clearTimeout(unlockWatchdog);
@@ -823,7 +865,14 @@ export default function ScanProduct() {
           >
             <Ionicons name="arrow-back" size={24} color={COLORS.primary} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Scan Físico Ativo</Text>
+          <View style={{ flex: 1, marginLeft: 8 }}>
+            <Text style={styles.headerTitle}>Scan Físico Ativo</Text>
+            {activeStoreContext?.insignia ? (
+              <Text style={{ fontSize: 13, color: COLORS.primary, fontWeight: "700" }}>
+                {activeStoreContext.insignia} {activeStoreContext.loja ? `— ${activeStoreContext.loja}` : ""}
+              </Text>
+            ) : null}
+          </View>
         </View>
 
         <View style={styles.hardwareContent}>
@@ -887,27 +936,50 @@ export default function ScanProduct() {
               focusable={false}
               style={[
                 styles.noticeBanner,
-                scanNotice.type === "not_found" ? styles.noticeNotFound : styles.noticeOtherBasket,
+                scanNotice.type === "wrong_insignia"
+                  ? styles.noticeWrongInsignia
+                  : scanNotice.type === "not_found"
+                  ? styles.noticeNotFound
+                  : styles.noticeOtherBasket,
               ]}
             >
               <View style={styles.noticeHeader} focusable={false}>
                 <Ionicons
-                  name={scanNotice.type === "not_found" ? "alert-circle" : "information-circle"}
+                  name={scanNotice.type === "other_basket" ? "information-circle" : "alert-circle"}
                   size={24}
-                  color={scanNotice.type === "not_found" ? "#B45309" : "#1D4ED8"}
+                  color={
+                    scanNotice.type === "wrong_insignia"
+                      ? "#DC2626"
+                      : scanNotice.type === "not_found"
+                      ? "#B45309"
+                      : "#1D4ED8"
+                  }
                 />
                 <View style={{ flex: 1, marginLeft: 10 }} focusable={false}>
                   <Text
                     style={[
                       styles.noticeTitle,
-                      { color: scanNotice.type === "not_found" ? "#92400E" : "#1E40AF" },
+                      {
+                        color:
+                          scanNotice.type === "wrong_insignia"
+                            ? "#991B1B"
+                            : scanNotice.type === "not_found"
+                            ? "#92400E"
+                            : "#1E40AF",
+                      },
                     ]}
                   >
-                    {scanNotice.type === "not_found"
+                    {scanNotice.type === "wrong_insignia"
+                      ? "Insígnia Incompatível"
+                      : scanNotice.type === "not_found"
                       ? "Artigo Não Encontrado"
                       : "Artigo Fora do Cabaz"}
                   </Text>
-                  <Text style={styles.noticeEanText}>EAN: {scanNotice.barcode}</Text>
+                  <Text style={styles.noticeEanText}>
+                    {scanNotice.type === "wrong_insignia"
+                      ? `EAN ${scanNotice.barcode} pertence ao ${scanNotice.scannedInsignia}!\nA sua loja ativa no ecrã é ${scanNotice.activeInsignia}.`
+                      : `EAN: ${scanNotice.barcode}`}
+                  </Text>
                 </View>
                 <TouchableOpacity
                   focusable={false}
@@ -921,7 +993,9 @@ export default function ScanProduct() {
               </View>
 
               <Text style={styles.noticeInstructionText}>
-                {scanNotice.type === "not_found"
+                {scanNotice.type === "wrong_insignia"
+                  ? "Este artigo não pertence à loja selecionada. Volte atrás para mudar de loja."
+                  : scanNotice.type === "not_found"
                   ? "Não consta neste cabaz. Dispare o scanner para ler o próximo artigo."
                   : "Pertence a outro cabaz. Dispare o scanner para ler o próximo artigo."}
               </Text>
@@ -1617,6 +1691,10 @@ const styles = StyleSheet.create({
   noticeOtherBasket: {
     backgroundColor: "#EFF6FF",
     borderColor: "#3B82F6",
+  },
+  noticeWrongInsignia: {
+    backgroundColor: "#FEE2E2",
+    borderColor: "#EF4444",
   },
   noticeHeader: {
     flexDirection: "row",
