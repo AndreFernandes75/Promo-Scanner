@@ -131,6 +131,20 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-24 (Correção Operacional: Transferência dos 13 Artigos de Cláudia para Continente Loures)
+- **1. Contexto e Execução**:
+  - A shopper Cláudia registou acidentalmente 13 artigos entre as 14:45 e as 14:50 enquanto visitava o Continente Loures com o cartão do Mercadona Alverca aberto.
+  - Verificação na Base de Dados de Produção (`165.227.173.57`):
+    - Identificado que a Cláudia re-pistolou 10 desses 13 artigos diretamente no Continente Loures entre as 15:05 e as 15:21.
+    - Faltavam apenas 3 artigos: `863845` (Tortilhas Bicentury), `935304` (Manteiga Amendoim Way Up 500g vs Go Active 750g), e `974695` (Granola Salutem 400g).
+  - **Ações Realizadas via Túnel SSH em PROD**:
+    - Criada tabela de salvaguarda `cabaz_recolha_backup_claudia_mercadona_today`.
+    - Os 3 artigos em falta foram transferidos para o Continente Loures (`loja_insignia_id = 66`), vinculados aos respetivos IDs de `cabaz_semanal` e com os preços convertidos recalculados pelo fator do Continente (ex.: Cód `935304` com fator `1.50` -> PVP Conv `4.49 €`).
+    - Os 10 registos duplicados no Mercadona Alverca foram removidos.
+  - **Resultado Confirmado**:
+    - Mercadona Alverca (Semana 48): exatamente **768 artigos** (100% limpo, apenas recolhas reais de ontem).
+    - Continente Loures (Semana 48): exatamente **825 artigos** ($822 + 3$).
+
 ### 2026-11-24 (Isolamento Estrito Inter-Insígnias: Bloqueio de Leitura Cruzada e Badges de Loja Ativa)
 - **1. Diagnóstico do Vazamento de EANs entre Insígnias Diferentes**:
   - **Problema Relatado**: Uma shopper visitava o Continente, mas por engano abriu um cartão de visita do Mercadona (criado de manhã). Ao pistolar artigos de Marca Própria Continente (`5601312...`), o leitor abria e devolvia formulários de artigos do Mercadona.
