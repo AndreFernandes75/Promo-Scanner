@@ -150,7 +150,15 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
   - `fc.exe /b`: 0 diferenças entre `lib/storage/offlineService.js` e `app/storage/offlineService.js`, e entre os `selectionService.js` gémeos (100% paridade).
   - Suíte de testes unitários `test_rapid_scanner.js`: 10/10 testes aprovados com 100% de sucesso.
   - Base de dados de PROD intacta e intocada: 31 recolhas de Florbela em Parafarmácia e 114 em Central confirmadas.
-  - Alterações preparadas na branch `develop` para build DEV.
+  - Commit efetuado na branch `develop`: `f3baac22879161d82400e67646e4fd7437ce2563`.
+- **3. Build EAS de Desenvolvimento DEV (APK Android)**:
+  - **ID**: `384e8823-5b35-4826-8873-2ebfa6fd569e`
+  - **Perfil**: `preview` (APK autónomo para Android na branch `develop`)
+  - **Ambiente**: DEV (`http://159.173.143.87:8080`), Nome: `Promo Scanner [DEV]`
+  - **Estado**: Finished (Sucesso)
+  - **Commit**: `f3baac22879161d82400e67646e4fd7437ce2563`
+  - **Link de Download Direto do APK de DEV**: `https://expo.dev/artifacts/eas/A1EwWoEXeO_f41jQsTwIZXB2ZO0a_RmbarL0BQZ4jyA.apk`
+  - **Dashboard Expo**: `https://expo.dev/accounts/levelsource-lda/projects/PromoScanner/builds/384e8823-5b35-4826-8873-2ebfa6fd569e`
 - **1. Diagnóstico do Travamento de Vários Segundos ao Pistolar Sequencialmente**:
   - **Problema Relatado**: "Ainda existe um certo delay quando estou a pistolar sequencialmente os codigos de barra, por vezes trava uns segundos ate deixar novamente pistolar codigos".
   - **Causa Raiz 1 (Chamadas de Rede Bloqueadoras `apiFetch` no Scanner)**:
