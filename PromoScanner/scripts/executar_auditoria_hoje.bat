@@ -11,4 +11,4 @@ echo.
 echo =======================================================
 echo Concluido! Pode fechar esta janela.
 echo =======================================================
-pause
+if not "%1"=="--no-pause" pause

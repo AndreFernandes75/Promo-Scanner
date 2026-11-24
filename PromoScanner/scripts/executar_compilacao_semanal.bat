@@ -11,4 +11,4 @@ echo.
 echo =======================================================
 echo Concluido! Ficheiro gerado no Desktop e na pasta oficial.
 echo =======================================================
-pause
+if not "%1"=="--no-pause" pause
