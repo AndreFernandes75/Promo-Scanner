@@ -131,6 +131,32 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-24 (Isolamento Estrito de Continente Madeira e Correção de Propagação no Continente)
+- **1. Diagnóstico da Poluição de Relações e EANs entre Continente e Continente Madeira**:
+  - **Problema Relatado**: No ficheiro de relações de insígnias (`20261120_Relações_Insígnias.xlsx`), o critério de propagação estava a incluir `CONTINENTE MADEIRA` no mesmo grupo das lojas de Portugal Continental (`['Continente', 'Cnt Bom Dia', 'Continente Madeira', 'Cnt Modelo']`).
+  - **Impacto no Negócio**:
+    - Foram identificados 117 artigos onde o Continente Madeira tem EANs, descrições, quantidades ou fatores de conversão diferentes do Continente Continental (ex.: Artigo `906315`, onde no Continente é 1.0 kg com EAN `5601312042075` e na Madeira é 500g com EAN `5601312008255`).
+    - Além disso, 56 artigos que só existem no Continente Madeira tinham sido incorretamente inseridos nas insígnias continentais.
+  - **Nova Regra de Negócio Implementada**:
+    - `CONTINENTE` e `CNT BOM DIA`: propagam única e estritamente entre si e `Cnt Modelo`: `['Continente', 'Cnt Bom Dia', 'Cnt Modelo']`.
+    - `CONTINENTE MADEIRA`: fica estritamente isolado para si próprio (`['Continente Madeira']`), não propagando qualquer relação nem EAN para o continente.
+- **2. Aplicação e Validação Exclusiva em Desenvolvimento (DEV: `159.173.143.87`)**:
+  - **Backups Criados**:
+    - `artigos_ean_backup_before_madeira_fix`
+    - `artigos_concorrencia_backup_before_madeira_fix`
+  - **Limpeza e Repopulação**:
+    - Colunas concorrentes de Continente e Continente Madeira em `artigos_concorrencia` foram limpas e repovoadas com a correspondência exata continental.
+    - Tabela `artigos_ean` repovoada com 16.361 registos limpos (9.485 Geral, 914 Continente, 914 Cnt Modelo, 914 Cnt Bom Dia, 280 Continente Madeira, etc.), preservando intactos os 27 EANs criados na app (`artigos_criados_app`).
+    - Container Spring Boot reiniciado via SSH (`docker restart spring_pingodoce`).
+  - **Testes de Integração e APIs em DEV**:
+    - Consulta direta na BD e `/api/cabaz/search` para Continente Ovar: Artigo `906315` agora apresenta EAN `5601312042075`, descrição `'FEIJÃO ENCARNADO SECO CNT KG'`, quantidade líquida `'1'` e fator `0.500000`.
+    - O EAN da Madeira `5601312008255` foi desvinculado de todas as lojas continentais.
+    - `/api/cabaz/offline-dictionary` devolve 14.395 artigos mapeados corretamente.
+- **3. Salvaguarda e Preparação de Produção (PROD: `165.227.173.57`)**:
+  - **Base de Dados de Produção mantida 100% intacta e intocada** enquanto as shoppers estão no terreno a trabalhar.
+  - Script de migração para PROD (`scratch/apply_madeira_fix_prod.py`) preparado e validado, pronto para ser executado via túnel SSH no momento em que o utilizador der autorização após as shoppers terminarem o dia.
+  - Alterações de código de frontend (cards de progresso protegidos) mantidas exclusivamente na branch `develop` para testes, sem merge para `main`.
+
 ### 2026-11-24 (Isolamento Total de Progresso por Cabaz e Visibilidade de Lojas Concluídas)
 - **1. Diagnóstico do Desaparecimento do Card de Cabaz de Parafarmácia**:
   - **Problema Relatado**: Após recolha de Parafarmácia e atualização da lista de artigos, o card de Parafarmácia desapareceu do ecrã inicial (`home.tsx`).
