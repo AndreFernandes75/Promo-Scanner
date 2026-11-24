@@ -131,7 +131,26 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
-### 2026-11-23 (Eliminação Total de Delays e Travamentos no Scan Sequencial Rápido)
+### 2026-11-24 (Isolamento Total de Progresso por Cabaz e Visibilidade de Lojas Concluídas)
+- **1. Diagnóstico do Desaparecimento do Card de Cabaz de Parafarmácia**:
+  - **Problema Relatado**: Após recolha de Parafarmácia e atualização da lista de artigos, o card de Parafarmácia desapareceu do ecrã inicial (`home.tsx`).
+  - **Causa Raiz 1 (Ocultação Global via `broadStoreKey`)**:
+    - Ao submeter uma lista em `listOfProducts.tsx` ou `home.tsx`, era gravada a chave ampla `broadStoreKey` = `${semana}|${insignia}|${loja}` (ex: `202648|Continente|Ovar`) em `hidden_submitted_stores`. Como essa chave não continha `numeroCabaz`, ocultava indiscriminadamente todos os cabazes daquela loja (tanto Central como Parafarmácia).
+    - **Solução Implementada**: Removida a verificação e armazenamento de `broadStoreKey`. A chave é estritamente isolada por cabaz: `${semana}|${insignia}|${loja}|${numeroCabaz || ""}`. Submeter a Parafarmácia nunca oculta o Cabaz Central, e vice-versa.
+  - **Causa Raiz 2 (Eliminação Automática de Cards Concluídos via `.filter(!item.concluido)`)**:
+    - Em `home.tsx` (linha 935), a secção "LOJAS EM RECOLHA" filtrava `storeProgress.filter(p => !p.concluido)`. Assim que a lista atingia 100% ou era submetida com sucesso, a app retirava o card do ecrã, gerando incerteza à shopper sobre o sucesso do seu trabalho.
+    - **Solução Implementada**:
+      - Os cards concluídos e submetidos permanecem visíveis na Home, ordenados abaixo das lojas ativas.
+      - Componente `StoreProgressCard` atualizado com badge verde `[ ✓ CONCLUÍDO ]`, barra de progresso verde esmeralda (`#2E7D32`), fundo suave (`#FAFCFA`) e substituição do botão "Submeter" pelo selo `[ ✓ Concluído ]`. O botão "Eliminar" permanece disponível se o utilizador desejar arquivar/remover explicitamente o card.
+  - **Causa Raiz 3 (Limpeza Cruzada de Cache em `deleteStoreProgressAndCache`)**:
+    - Ao submeter em `listOfProducts.tsx`, chamava-se `deleteStoreProgressAndCache(week, insignia, loja, null)`, que com `normalizedBasketId === ""` limpava todas as chaves de todos os cabazes da loja.
+    - Em `offlineService.js`, `matchesBasket` foi corrigido para comparar `normalizeBasketKeyId(value?.numeroCabaz) === normalizeBasketKeyId(basketId)`, garantindo que apenas a cache do cabaz alvo é limpa.
+- **2. Validações**:
+  - `npx tsc --noEmit`: 0 erros de compilação TypeScript.
+  - `fc.exe /b`: 0 diferenças entre `lib/storage/offlineService.js` e `app/storage/offlineService.js`, e entre os `selectionService.js` gémeos (100% paridade).
+  - Suíte de testes unitários `test_rapid_scanner.js`: 10/10 testes aprovados com 100% de sucesso.
+  - Base de dados de PROD intacta e intocada: 31 recolhas de Florbela em Parafarmácia e 114 em Central confirmadas.
+  - Alterações preparadas na branch `develop` para build DEV.
 - **1. Diagnóstico do Travamento de Vários Segundos ao Pistolar Sequencialmente**:
   - **Problema Relatado**: "Ainda existe um certo delay quando estou a pistolar sequencialmente os codigos de barra, por vezes trava uns segundos ate deixar novamente pistolar codigos".
   - **Causa Raiz 1 (Chamadas de Rede Bloqueadoras `apiFetch` no Scanner)**:

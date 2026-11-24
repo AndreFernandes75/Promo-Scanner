@@ -140,8 +140,8 @@ export default function Home() {
     hiddenKeys: string[],
   ) => {
     const key = buildStoreKey(item);
-    const broadKey = item?.semana && item?.insignia && item?.loja ? `${item.semana}|${item.insignia}|${item.loja}` : null;
-    return (!!key && hiddenKeys.includes(key)) || (!!broadKey && hiddenKeys.includes(broadKey));
+    if (!key) return false;
+    return hiddenKeys.includes(key);
   };
 
   const hiddenStoresStorageKey = (username: string, weekStr: string) =>
@@ -190,21 +190,19 @@ export default function Home() {
           value?.insignia &&
           value?.loja
         ) {
-          const key = `${value.semana}|${value.insignia}|${value.loja}|${value.numeroCabaz || ""}`;
-          pendingKeys.add(key);
+          const key = buildStoreKey(value);
+          if (key) pendingKeys.add(key);
         }
       }
 
       return items.filter((item) => {
         const key = buildStoreKey(item);
-        const broadKey = item?.semana && item?.insignia && item?.loja ? `${item.semana}|${item.insignia}|${item.loja}` : null;
-        if (!key && !broadKey) return true;
+        if (!key) return true;
         // If the store has fresh pending data, it must be visible even if it
-        // was previously hidden after a submit.
-        if (key && pendingKeys.has(key)) return true;
-        if (broadKey && Array.from(pendingKeys).some(pk => pk.startsWith(broadKey))) return true;
+        // was previously hidden/eliminated.
+        if (pendingKeys.has(key)) return true;
         
-        const isHidden = (key && hiddenKeys.includes(key)) || (broadKey && hiddenKeys.includes(broadKey));
+        const isHidden = hiddenKeys.includes(key);
         return !isHidden;
       });
     } catch {
@@ -635,45 +633,58 @@ export default function Home() {
                 syncGpsLogs().catch(() => {});
                 resetCollectionSessionGps().catch(() => {});
 
-                // 5. Hide submitted store & background cache cleanup
+                // 5. Mark submitted store as concluded (keep card visible with green Concluído badge)
                 const username = (await AsyncStorage.getItem("logged_in_username")) || "default";
                 const weekStr = item.semana;
-                const storeKey = buildStoreKey(item);
-                const broadStoreKey = `${item.semana}|${item.insignia}|${item.loja}`;
-                await addHiddenSubmittedStore(username, weekStr, storeKey);
-                const nextHiddenKeys = await addHiddenSubmittedStore(
-                  username,
-                  weekStr,
-                  broadStoreKey,
-                );
-                setHiddenSubmittedStoreKeys(nextHiddenKeys);
+                const submittedCount = res.count ?? item.recolhidos;
+
                 setStoreProgress((prev) =>
-                  prev.filter(
-                    (p) =>
-                      !(
-                        p.semana === item.semana &&
-                        p.insignia === item.insignia &&
-                        p.loja === item.loja
-                      ),
-                  ),
+                  prev.map((p) => {
+                    const isTarget =
+                      p.semana === item.semana &&
+                      p.insignia === item.insignia &&
+                      p.loja === item.loja &&
+                      String(p.numeroCabaz || "").trim() === String(item.numeroCabaz || "").trim();
+                    if (isTarget) {
+                      return {
+                        ...p,
+                        concluido: true,
+                        submetido: true,
+                        recolhidos: Math.max(p.recolhidos, submittedCount),
+                      };
+                    }
+                    return p;
+                  }),
                 );
 
-                deleteStoreProgressAndCache(
-                  item.semana,
-                  item.insignia,
-                  item.loja,
-                  (item.numeroCabaz ?? null) as any,
-                ).catch((cleanupErr) => {
-                  console.log("Background cleanup error in home:", cleanupErr);
-                });
+                // Update local storage progress cache
+                try {
+                  const progressKey = `cached_store_progress_${username}_${weekStr}`;
+                  const rawProgress = await AsyncStorage.getItem(progressKey);
+                  if (rawProgress) {
+                    const list = JSON.parse(rawProgress);
+                    const updated = list.map((p: any) => {
+                      const isTarget =
+                        p.semana === item.semana &&
+                        p.insignia === item.insignia &&
+                        p.loja === item.loja &&
+                        String(p.numeroCabaz || "").trim() === String(item.numeroCabaz || "").trim();
+                      return isTarget
+                        ? { ...p, concluido: true, submetido: true, recolhidos: Math.max(p.recolhidos, submittedCount) }
+                        : p;
+                    });
+                    await AsyncStorage.setItem(progressKey, JSON.stringify(updated));
+                  }
+                } catch (cacheErr) {
+                  console.log("Progress cache update error:", cacheErr);
+                }
 
                 // 6. Show success alert with zero delay!
                 Alert.alert(
                   "Sucesso",
-                  `Lista enviada com sucesso!\n\nForam submetidos ${res.count ?? item.recolhidos} artigos com êxito.`
+                  `Lista enviada com sucesso!\n\nForam submetidos ${submittedCount} artigos com êxito.`
                 );
                 if (currentWeekIndex !== -1 && weeks.length > 0) {
-                  const weekStr = weeks[currentWeekIndex];
                   const resStats = await apiFetch(
                     `/api/cabaz/progresso?semana=${encodeURIComponent(weekStr)}`,
                   );
@@ -690,10 +701,10 @@ export default function Home() {
                   if (resStoreProgress.ok) {
                     const storeData = await resStoreProgress.json();
                     const mergedStoreData = await getOfflineStoreProgress(weekStr, storeData);
-                    // Keep submitted store hidden even if backend refresh lags.
+                    const latestHidden = await getHiddenSubmittedStores(username, weekStr);
                     const visibleStores = await filterVisibleStoreProgress(
                       mergedStoreData,
-                      nextHiddenKeys,
+                      latestHidden,
                       weekStr,
                     );
                     setStoreProgress(
@@ -931,11 +942,15 @@ export default function Home() {
           { x: "Dom", y: 0 },
         ];
 
-  const sortedStoreProgress = storeProgress
-    .filter((item) => !item.concluido)
-    .sort((a, b) =>
-      String(b.ultimaRecolha || "").localeCompare(String(a.ultimaRecolha || "")),
-    );
+  const sortedStoreProgress = [...storeProgress].sort((a, b) => {
+    // 1. In-progress items first, completed/submitted items below
+    const aDone = Boolean(a.concluido || (a.total > 0 && a.recolhidos >= a.total));
+    const bDone = Boolean(b.concluido || (b.total > 0 && b.recolhidos >= b.total));
+    if (!aDone && bDone) return -1;
+    if (aDone && !bDone) return 1;
+    // 2. Most recent collection time
+    return String(b.ultimaRecolha || "").localeCompare(String(a.ultimaRecolha || ""));
+  });
 
   return (
     <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: COLORS.white }}>

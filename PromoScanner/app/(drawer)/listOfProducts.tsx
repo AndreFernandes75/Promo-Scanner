@@ -547,15 +547,25 @@ export default function ListOfProducts() {
                 syncGpsLogs().catch(() => {});
                 resetCollectionSessionGps().catch(() => {});
 
-                // 5. Store hiding & cache cleanup
+                // 5. Mark store progress as concluded (keep card visible with green Concluído badge)
                 try {
                   const username = (await AsyncStorage.getItem("logged_in_username")) || "default";
-                  const storeKey = `${week}|${insignia}|${loja}|${basketId || ""}`;
-                  const broadStoreKey = `${week}|${insignia}|${loja}`;
-                  await addHiddenSubmittedStore(username, week, storeKey);
-                  await addHiddenSubmittedStore(username, week, broadStoreKey);
-                  await deleteStoreProgressAndCache(week, insignia, loja, basketId as any);
-                  await deleteStoreProgressAndCache(week, insignia, loja, null);
+                  const progressKey = `cached_store_progress_${username}_${week}`;
+                  const rawProgress = await AsyncStorage.getItem(progressKey);
+                  if (rawProgress) {
+                    const list = JSON.parse(rawProgress);
+                    const updated = list.map((p: any) => {
+                      const isTarget =
+                        p.semana === week &&
+                        p.insignia === insignia &&
+                        p.loja === loja &&
+                        String(p.numeroCabaz || "").trim() === String(basketId || "").trim();
+                      return isTarget
+                        ? { ...p, concluido: true, submetido: true, recolhidos: Math.max(p.recolhidos || 0, res.count ?? collectedItems) }
+                        : p;
+                    });
+                    await AsyncStorage.setItem(progressKey, JSON.stringify(updated));
+                  }
                 } catch (cleanupErr) {
                   console.log("Cleanup error:", cleanupErr);
                 }

@@ -1126,11 +1126,11 @@ export const deleteStoreProgressAndCache = async (semana, insignia, loja, numero
   try {
     const username = await getUsername();
     const basketId = numeroCabaz !== null ? numeroCabaz : await getSelectedBasketId();
-    const normalizedBasketId = basketId === null || basketId === undefined
-      ? ""
-      : String(basketId);
-    const matchesBasket = (value) =>
-      normalizedBasketId === "" || String(value?.numeroCabaz ?? "") === normalizedBasketId;
+    const normalizedBasketId = normalizeBasketKeyId(basketId);
+    const matchesBasket = (value) => {
+      const vCabaz = normalizeBasketKeyId(value?.numeroCabaz);
+      return vCabaz === normalizedBasketId;
+    };
     const productKey = `${CACHED_PRODUCTS_PREFIX}${username}_${semana}_${insignia}_${loja}#${normalizedBasketId}`;
     
     // 1. Subtract counts from stats cache
