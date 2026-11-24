@@ -164,8 +164,9 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
   - **ID**: `956f6689-3b69-41b1-a33f-3f3690afdb22`
   - **Perfil**: `preview` (APK autónomo para Android na branch `develop`)
   - **Ambiente**: DEV (`http://159.173.143.87:8080`), Nome: `Promo Scanner [DEV]`
-  - **Estado**: Em compilação na cloud EAS
-  - **Commit**: `6bfce990`
+  - **Estado**: Finished (Sucesso)
+  - **Commit**: `6bfce990c4bd73b104326c2ef4b8e7e0139f1fb0`
+  - **Link de Download Direto do APK de DEV**: `https://expo.dev/artifacts/eas/-hecPtddpbUXNiULBjsTUSigPeIRrkppYQ22eq2S6JM.apk`
   - **Dashboard Expo**: `https://expo.dev/accounts/levelsource-lda/projects/PromoScanner/builds/956f6689-3b69-41b1-a33f-3f3690afdb22`
 
 ### 2026-11-23 (Migração de Recolhas DEV -> PROD, Merge para Main e Build de Produção)
