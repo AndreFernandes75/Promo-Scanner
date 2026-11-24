@@ -237,14 +237,14 @@ def run_daily_audit():
                 })
                 raw_reg = raw_promo
 
-            # Regra 4: Promoção inválida (promoção >= prateleira)
-            if raw_promo is not None and r['tem_promocao'] and raw_promo >= raw_reg:
+            # Alerta: Preço de promoção estritamente maior que prateleira (anomalia de digitação)
+            if raw_promo is not None and raw_reg is not None and raw_promo > raw_reg:
                 alerts.append({
                     'gravidade': 'AVISO',
-                    'tipo': 'Promoção Inválida (Promo >= Prat)',
+                    'tipo': 'Preço Promoção Maior que Prateleira',
                     'codigo': cod, 'descricao': desc, 'insignia': ins, 'loja': loja, 'shopper': user,
                     'prat': raw_reg, 'conv': p_conv, 'fator': fator,
-                    'detalhe': f'Preço promoção ({raw_promo}€) não é inferior à prateleira ({raw_reg}€). Promoção anulada na compilação (Regra 4).'
+                    'detalhe': f'Preço promoção ({raw_promo}€) é superior à prateleira ({raw_reg}€).'
                 })
 
             # Alerta: Sem etiqueta mas com preço preenchido

@@ -192,20 +192,14 @@ def run_compilation():
 
             fator = float(r['fator_conversao']) if r['fator_conversao'] is not None else None
 
-            # Regra 4: Validar promoção (preço de promoção tem de ser estritamente inferior à prateleira)
-            tem_promo_valida = False
+            # Regra: Preço promocional
+            # Se a shopper recolheu apenas o preço base (promoção em branco) ou promoção igual ao preço base,
+            # as colunas de promoção vêm preenchidas com os mesmos valores base (regular e convertido).
+            # Uma promoção com desconto real ocorre quando o preço promocional é inferior à prateleira.
+            tem_desconto_real = False
             p_promo = raw_reg
-            if raw_promo is not None and r['tem_promocao']:
-                if raw_promo < raw_reg:
-                    tem_promo_valida = True
-                    p_promo = raw_promo
-                else:
-                    # Promoção inválida (maior ou igual ao regular) -> igualar ao regular
-                    tem_promo_valida = False
-                    p_promo = raw_reg
-                    invalid_promos_fixed += 1
-            elif raw_promo is not None and raw_promo < raw_reg:
-                tem_promo_valida = True
+            if raw_promo is not None and raw_promo < raw_reg:
+                tem_desconto_real = True
                 p_promo = raw_promo
 
             p_reg = raw_reg
@@ -213,11 +207,11 @@ def run_compilation():
             # Cálculo de Preços Convertidos
             if fator is not None and fator > 0:
                 p_conv = round(p_reg * fator, 2)
-                p_conv_promo = round(p_promo * fator, 2) if tem_promo_valida else p_conv
+                p_conv_promo = round(p_promo * fator, 2) if tem_desconto_real else p_conv
             else:
                 p_conv = float(r['preco_convertido']) if (r['preco_convertido'] is not None and float(r['preco_convertido']) > 0) else p_reg
-                p_conv_promo = float(r['preco_promo_convertido']) if (tem_promo_valida and r['preco_promo_convertido'] is not None) else (
-                    p_conv if not tem_promo_valida else round(p_promo * (p_conv / p_reg), 2)
+                p_conv_promo = float(r['preco_promo_convertido']) if (tem_desconto_real and r['preco_promo_convertido'] is not None) else (
+                    p_conv if not tem_desconto_real else round(p_promo * (p_conv / p_reg), 2)
                 )
 
             valid_rows.append({
@@ -251,13 +245,17 @@ def run_compilation():
                 'codigo_sub_categoria': r['codigo_sub_categoria'],
                 'descricao_sub_categoria': r['descricao_sub_categoria'],
                 'shopper': r['shopper'],
-                'tem_promocao': tem_promo_valida
+                'tem_promocao': tem_desconto_real
             })
 
+        total_desconto = sum(1 for vr in valid_rows if vr['tem_promocao'])
+        total_base = len(valid_rows) - total_desconto
         print(f"Total de artigos aprovados para o compilado: {len(valid_rows)}")
-        print(f"  - Artigos excluídos por falta de preço (Regras 1 e 2): {excluded_no_price}")
-        print(f"  - Artigos onde a promoção foi replicada para prateleira (Regra 3): {replicated_promo_to_shelf}")
-        print(f"  - Promoções inválidas corrigidas (Regra 4): {invalid_promos_fixed}")
+        print(f"  - Artigos em desconto real (PVP Promo < Prateleira): {total_desconto}")
+        print(f"  - Artigos com preenchimento base (PVP Promo == Prateleira): {total_base}")
+        print(f"  - Artigos excluídos por falta total de preço (Regras 1 e 2): {excluded_no_price}")
+        if replicated_promo_to_shelf > 0:
+            print(f"  - Artigos com preço prateleira preenchido via promoção (Regra 3): {replicated_promo_to_shelf}")
         if excluded_junior_765154 > 0:
             print(f"  - Artigo 765154 Loures excluído (Regra 5): {excluded_junior_765154}")
 
