@@ -148,6 +148,11 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
   - `fc.exe /b`: 0 diferenças entre `lib/storage/selectionService.js` e `app/storage/selectionService.js`, e entre os `offlineService.js` gémeos (100% paridade binária).
   - Suíte de testes unitários `test_rapid_scanner.js`: 15/15 testes aprovados com 100% de sucesso.
   - Testes de lógica de normalização e isolamento de cabazes: 100% aprovados.
+- **5. Build EAS Android (APK de Teste)**:
+  - Commit associado: `17bdf4a7`
+  - Perfil: `preview` (APK interno)
+  - Build ID: `41ef607d-4512-4390-803d-48176595a63f`
+  - URL de acompanhamento: `https://expo.dev/accounts/levelsource-lda/projects/PromoScanner/builds/41ef607d-4512-4390-803d-48176595a63f`
 
 ### 2026-11-25 (Sincronização de Redundância: Push de `develop` para Remotes `andre` e `origin`)
 - **1. Push Autorizado para Ambos os Remotes**:
