@@ -5,7 +5,7 @@ echo =======================================================
 echo    Promo-Scanner: COMPILAÇÃO SEMANAL OFICIAL
 echo =======================================================
 echo.
-cd /d "C:\Users\gonca\Desktop\site\Promo-Scanner"
+cd /d "%~dp0..\.."
 python "PromoScanner\scripts\compilacao_semanal_oficial.py" --env prod
 echo.
 echo =======================================================

@@ -5,7 +5,7 @@ echo =======================================================
 echo    Promo-Scanner: AUDITORIA DIARIA DAS 20:30
 echo =======================================================
 echo.
-cd /d "C:\Users\gonca\Desktop\site\Promo-Scanner"
+cd /d "%~dp0..\.."
 python "PromoScanner\scripts\auditoria_diaria_20h30.py" --env prod
 echo.
 echo =======================================================

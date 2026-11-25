@@ -25,9 +25,10 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
-# Configuração de diretórios
-OUTPUT_DIR_OFFICIAL = r"C:\Users\gonca\Desktop\site\Promo-Scanner\Dados Novos\Relatorios Oficiais"
-OUTPUT_DIR_DESKTOP = r"C:\Users\gonca\Desktop"
+# Configuração dinâmica de diretórios (funciona em qualquer computador)
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+OUTPUT_DIR_OFFICIAL = os.path.join(REPO_ROOT, "Dados Novos", "Relatorios Oficiais")
+OUTPUT_DIR_DESKTOP = os.path.join(os.path.expanduser("~"), "Desktop")
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Auditoria Diária 20h30 Promo-Scanner")
