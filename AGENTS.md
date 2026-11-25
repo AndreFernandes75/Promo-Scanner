@@ -131,6 +131,17 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-25 (Sincronização de Redundância: Push de `develop` para Remotes `andre` e `origin`)
+- **1. Push Autorizado para Ambos os Remotes**:
+  - `develop` sincronizada com sucesso em:
+    - `andre`: `https://github.com/AndreFernandes75/Promo-Scanner.git` (atualizado de `eab07850` para `a010f290`, 50 commits integrados).
+    - `origin`: `https://github.com/Gonca23-93/PD.git` (criada nova branch `develop` sincronizada com o mesmo commit).
+  - Ambos os computadores de desenvolvimento passam a ter acesso integral e paridade absoluta a todas as features.
+- **2. Portabilidade Multi-Computador**:
+  - Caminhos de diretório e scripts batch tornados universais e relativos (`%~dp0` e pasta do utilizador), garantindo execução em qualquer máquina sem dependência de nomes de utilizador rígidos.
+- **3. Salvaguarda de Produção**:
+  - Zero impacto ou paragem em Produção (`165.227.173.57`). Shoppers a operar normalmente no terreno.
+
 ### 2026-11-24 (Confronto Histórico W47 Integrado na Auditoria Diária das 20:30)
 - **1. Cruzamento Inteligente contra a Semana Anterior (`W47.xlsx`)**:
   - Implementado carregamento ultra-rápido de referência com cache binária (`.cache.pkl`).
