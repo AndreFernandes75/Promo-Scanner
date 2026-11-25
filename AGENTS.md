@@ -131,6 +131,24 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-25 (Ocultação de Cards Submetidos, Retoma Multi-Dia ao Descarregar e Isolamento Total de Cabazes)
+- **1. Ocultação Permanente de Cards Submetidos**:
+  - Quando a shopper clica em "Submeter" (seja no card na Home ou dentro de `listOfProducts`), o card dessa recolha é adicionado à persistência local `hidden_submitted_stores_${username}_${week}` com a chave isolada `${semana}|${insignia}|${loja}|${basketId}`.
+  - O card desaparece imediatamente do ecrã inicial e **permanece oculto** mesmo após logout e login no dia seguinte, mantendo a secção "LOJAS EM RECOLHA" limpa.
+- **2. Retoma Multi-Dia através do "DESCARREGAR"**:
+  - Quando a shopper precisa de continuar uma loja ao longo de vários dias (ex.: dia 23 e dia 24):
+    - Clica em "DESCARREGAR" e seleciona a mesma loja/cabaz: `handleLojaSelect` executa `removeHiddenSubmittedStore`, desocultando o card.
+    - O card volta a surgir no ecrã inicial com o progresso real atualizado.
+    - A lista de produtos é carregada com **todos os artigos anteriormente recolhidos preservados** (com `recolhido: true` e preços), aparecendo na aba "Recolhidos", enquanto a aba "Pendente" contém apenas os artigos que ainda faltam recolher.
+- **3. Isolamento Estrito entre Central Total e Parafarmácia**:
+  - O filtro `matchesBasket` em `syncStorePendingCollections` foi refinado para validar estritamente `normalizeBasketKeyId(val?.numeroCabaz) === targetBasket`.
+  - Submeter a Parafarmácia (`184`) submete e oculta única e exclusivamente os dados da Parafarmácia; o Cabaz Central Total (`230`) permanece intacto na Home e na base de dados.
+- **4. Validações e Paridade**:
+  - `npx tsc --noEmit`: 0 erros de compilação TypeScript.
+  - `fc.exe /b`: 0 diferenças entre `lib/storage/selectionService.js` e `app/storage/selectionService.js`, e entre os `offlineService.js` gémeos (100% paridade binária).
+  - Suíte de testes unitários `test_rapid_scanner.js`: 15/15 testes aprovados com 100% de sucesso.
+  - Testes de lógica de normalização e isolamento de cabazes: 100% aprovados.
+
 ### 2026-11-25 (Sincronização de Redundância: Push de `develop` para Remotes `andre` e `origin`)
 - **1. Push Autorizado para Ambos os Remotes**:
   - `develop` sincronizada com sucesso em:

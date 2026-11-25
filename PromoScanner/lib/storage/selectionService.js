@@ -185,6 +185,13 @@ export const setCachedUsername = (u) => {
   inMemoryUsername = u;
 };
 
+export const normalizeBasketKeyId = (basketId) => {
+  if (basketId === null || basketId === undefined) return "230";
+  const s = String(basketId).trim();
+  if (s === "" || s === "null" || s === "undefined" || s === "230") return "230";
+  return s;
+};
+
 export const getHiddenSubmittedStores = async (username, week) => {
   try {
     const raw = await AsyncStorage.getItem(`hidden_submitted_stores_${username}_${week}`);
@@ -206,7 +213,24 @@ export const addHiddenSubmittedStore = async (username, week, storeKey) => {
 export const removeHiddenSubmittedStore = async (username, week, storeKey) => {
   if (!storeKey) return await getHiddenSubmittedStores(username, week);
   const current = await getHiddenSubmittedStores(username, week);
-  const next = current.filter(k => k !== storeKey);
+  const parts = String(storeKey).split("|");
+  const normBasket = parts.length >= 4 ? normalizeBasketKeyId(parts[3]) : "";
+  const next = current.filter(k => {
+    if (k === storeKey) return false;
+    if (parts.length >= 4) {
+      const kParts = String(k).split("|");
+      if (
+        kParts.length >= 4 &&
+        kParts[0] === parts[0] &&
+        kParts[1] === parts[1] &&
+        kParts[2] === parts[2] &&
+        normalizeBasketKeyId(kParts[3]) === normBasket
+      ) {
+        return false;
+      }
+    }
+    return true;
+  });
   await AsyncStorage.setItem(`hidden_submitted_stores_${username}_${week}`, JSON.stringify(next));
   return next;
 };

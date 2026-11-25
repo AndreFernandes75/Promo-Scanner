@@ -36,6 +36,7 @@ import {
   saveSelectedBasketId,
   saveSelectedBasketName,
   clearSelectedCategoryFilter,
+  normalizeBasketKeyId,
 } from "@/lib/storage/selectionService";
 import {
   syncPendingCollections,
@@ -132,7 +133,8 @@ export default function Home() {
     numeroCabaz?: string;
   }) => {
     if (!item?.semana || !item?.insignia || !item?.loja) return null;
-    return `${item.semana}|${item.insignia}|${item.loja}|${item.numeroCabaz || ""}`;
+    const basket = normalizeBasketKeyId(item.numeroCabaz);
+    return `${item.semana}|${item.insignia}|${item.loja}|${basket}`;
   };
 
   const shouldHideSubmittedStore = (
@@ -616,68 +618,27 @@ export default function Home() {
               const res = await syncStorePendingCollections(item.semana, item.insignia, item.loja, (item.numeroCabaz ?? null) as any);
               setIsHomeUpdating(false);
               if (res.success) {
-                // 3. Remove immediately from UI after successful submit
-                setStoreProgress((prev) =>
-                  prev.filter(
-                    (p) =>
-                      !(
-                        p.semana === item.semana &&
-                        p.insignia === item.insignia &&
-                        p.loja === item.loja &&
-                        (p.numeroCabaz || "") === (item.numeroCabaz || "")
-                      ),
-                  ),
-                );
-
-                // 4. Background tasks: GPS sync & session reset
-                syncGpsLogs().catch(() => {});
-                resetCollectionSessionGps().catch(() => {});
-
-                // 5. Mark submitted store as concluded (keep card visible with green Concluído badge)
                 const username = (await AsyncStorage.getItem("logged_in_username")) || "default";
                 const weekStr = item.semana;
                 const submittedCount = res.count ?? item.recolhidos;
+                const storeKey = buildStoreKey(item);
 
+                // 3. Persist as hidden submitted store so card disappears and stays hidden
+                const nextHiddenKeys = await addHiddenSubmittedStore(
+                  username,
+                  weekStr,
+                  storeKey,
+                );
+                setHiddenSubmittedStoreKeys(nextHiddenKeys);
+
+                // 4. Remove immediately from UI after successful submit
                 setStoreProgress((prev) =>
-                  prev.map((p) => {
-                    const isTarget =
-                      p.semana === item.semana &&
-                      p.insignia === item.insignia &&
-                      p.loja === item.loja &&
-                      String(p.numeroCabaz || "").trim() === String(item.numeroCabaz || "").trim();
-                    if (isTarget) {
-                      return {
-                        ...p,
-                        concluido: true,
-                        submetido: true,
-                        recolhidos: Math.max(p.recolhidos, submittedCount),
-                      };
-                    }
-                    return p;
-                  }),
+                  prev.filter((p) => buildStoreKey(p) !== storeKey),
                 );
 
-                // Update local storage progress cache
-                try {
-                  const progressKey = `cached_store_progress_${username}_${weekStr}`;
-                  const rawProgress = await AsyncStorage.getItem(progressKey);
-                  if (rawProgress) {
-                    const list = JSON.parse(rawProgress);
-                    const updated = list.map((p: any) => {
-                      const isTarget =
-                        p.semana === item.semana &&
-                        p.insignia === item.insignia &&
-                        p.loja === item.loja &&
-                        String(p.numeroCabaz || "").trim() === String(item.numeroCabaz || "").trim();
-                      return isTarget
-                        ? { ...p, concluido: true, submetido: true, recolhidos: Math.max(p.recolhidos, submittedCount) }
-                        : p;
-                    });
-                    await AsyncStorage.setItem(progressKey, JSON.stringify(updated));
-                  }
-                } catch (cacheErr) {
-                  console.log("Progress cache update error:", cacheErr);
-                }
+                // 5. Background tasks: GPS sync & session reset
+                syncGpsLogs().catch(() => {});
+                resetCollectionSessionGps().catch(() => {});
 
                 // 6. Show success alert with zero delay!
                 Alert.alert(
@@ -790,15 +751,7 @@ export default function Home() {
               };
 
               setStoreProgress((prev) =>
-                prev.filter(
-                  (p) =>
-                    !(
-                      p.semana === item.semana &&
-                      p.insignia === item.insignia &&
-                      p.loja === item.loja &&
-                      (p.numeroCabaz || "") === (item.numeroCabaz || "")
-                    ),
-                ),
+                prev.filter((p) => buildStoreKey(p) !== storeKey),
               );
               setStats(optimisticStats);
               setProgress(

@@ -21,7 +21,7 @@ import { logGpsAction, resetCollectionSessionGps } from "@/lib/services/gpsServi
 
 import { getCachedProducts, cacheProducts, mergePendingWithProducts, saveOfflineDictionary } from "@/lib/storage/offlineService";
 
-import { getSelectedWeek, getSelectedInsignia, saveSelectedLoja, getSelectedCabazType, getSelectedBasketId, removeHiddenSubmittedStore, getUsername } from "@/lib/storage/selectionService";
+import { getSelectedWeek, getSelectedInsignia, saveSelectedLoja, getSelectedCabazType, getSelectedBasketId, removeHiddenSubmittedStore, getUsername, normalizeBasketKeyId } from "@/lib/storage/selectionService";
 import { hasActiveStoreProgress } from "@/lib/storage/offlineService";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
@@ -132,10 +132,9 @@ export default function LocationPage() {
     
     if (week) {
       const username = await getUsername();
-      const storeKey = `${week}|${insignia}|${loja}|${basketId || ""}`;
-      const broadStoreKey = `${week}|${insignia}|${loja}`;
+      const basket = normalizeBasketKeyId(basketId);
+      const storeKey = `${week}|${insignia}|${loja}|${basket}`;
       await removeHiddenSubmittedStore(username, week, storeKey);
-      await removeHiddenSubmittedStore(username, week, broadStoreKey);
     }
 
     // --- PRE-FETCH CABAZ FOR OFFLINE USE ---
@@ -250,7 +249,8 @@ export default function LocationPage() {
         // Clear from hidden list so it becomes visible on home screen again
         const basketId = await getSelectedBasketId();
         const username = await getUsername();
-        const storeKey = `${week}|${selectedInsignia}|${lojaName.trim()}|${basketId || ""}`;
+        const basket = normalizeBasketKeyId(basketId);
+        const storeKey = `${week}|${selectedInsignia}|${lojaName.trim()}|${basket}`;
         await removeHiddenSubmittedStore(username, week, storeKey);
 
         const cabazType = await getSelectedCabazType();

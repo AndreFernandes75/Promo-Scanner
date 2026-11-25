@@ -965,7 +965,8 @@ export const syncStorePendingCollections = async (semana, insignia, loja, numero
     const keysToDelete = [];
 
     const norm = (s) => String(s ?? "").trim().toLowerCase();
-    const matchesBasket = (val) => !numeroCabaz || norm(val?.numeroCabaz) === norm(numeroCabaz);
+    const targetBasket = normalizeBasketKeyId(numeroCabaz);
+    const matchesBasket = (val) => normalizeBasketKeyId(val?.numeroCabaz) === targetBasket;
 
     for (const [key, value] of Object.entries(pending)) {
       if (
