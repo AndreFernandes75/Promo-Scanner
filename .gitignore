@@ -10,3 +10,5 @@ node_modules/
 ~$*.xlsx
 *.xlsx.tmp
 *.log
+__pycache__/
+*.pyc
