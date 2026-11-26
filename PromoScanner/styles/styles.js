@@ -178,7 +178,7 @@ export const GLOBAL_STYLES = StyleSheet.create({
     width: "90%",
     height: 80,
     alignSelf: "center",
-    marginTop: 30,
+    marginTop: 5,
     justifyContent: "center",
     alignItems: "center",
     backgroundColor: COLORS.white,
