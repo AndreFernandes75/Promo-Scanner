@@ -124,7 +124,7 @@ export default function Login() {
             source={require("@/assets/images/pingo_doce_transparent.png")}
             style={{
               width: "70%",
-              height: 60,
+              height: 80,
               alignSelf: "center",
               transform: [{ rotate: "4deg" }],
               marginTop: 10,
@@ -133,8 +133,8 @@ export default function Login() {
           <Image
             source={require("@/assets/images/promo_scanner.png")}
             style={{
-              width: "47%",
-              height: 25,
+              width: "46%",
+              height: 34,
               alignSelf: "center",
               marginTop: 5,
             }}
