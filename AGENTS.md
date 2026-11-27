@@ -142,8 +142,9 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 - **3. Build EAS Android (APK de Teste)**:
   - Commit associado: `66e9c240`
   - Perfil: `preview` (APK interno)
-  - Build ID: `9d0ded18-297c-417b-bb4f-e1ca68b42f2c`
-  - URL de acompanhamento: `https://expo.dev/accounts/levelsource-lda/projects/PromoScanner/builds/9d0ded18-297c-417b-bb4f-e1ca68b42f2c`
+  - Build ID inicial: `9d0ded18-297c-417b-bb4f-e1ca68b42f2c` (gerou o APK de 113 MB com sucesso mas falhou no upload final por erro 503 de rede do servidor Expo)
+  - Build ID atual (Retry): `6e648529-0d59-487d-8ebd-e5cfde35d17d`
+  - URL de acompanhamento: `https://expo.dev/accounts/levelsource-lda/projects/PromoScanner/builds/6e648529-0d59-487d-8ebd-e5cfde35d17d`
 
 ### 2026-11-25 (Ocultação de Cards Submetidos, Retoma Multi-Dia ao Descarregar e Isolamento Total de Cabazes)
 - **1. Ocultação Permanente de Cards Submetidos**:
