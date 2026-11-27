@@ -151,12 +151,14 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
   - **Validações e Testes de Visibilidade (`test_description_visibility.py`)**:
     - Testados 7 cenários (descrições curtas de 11 chars até extremas de 77 chars, com e sem concorrente) em 3 perfis de ecrã (Pequeno 360x740, Standard 360x800 e Médio 390x844).
     - **100% dos testes aprovados**: mesmo no pior cenário (descrição de 77 chars no menor ecrã de 740px), a base da descrição fica a 213px do topo, mantendo uma **folga livre de +82px acima do teclado**!
-- **4. Build EAS Android (APK de Teste)**:
-  - Commit associado: `66e9c240`
-  - Perfil: `preview` (APK interno)
-  - Build ID inicial: `9d0ded18-297c-417b-bb4f-e1ca68b42f2c` (gerou o APK de 113 MB com sucesso mas falhou no upload final por erro 503 de rede do servidor Expo)
-  - Build ID atual (Retry): `6e648529-0d59-487d-8ebd-e5cfde35d17d`
-  - URL de acompanhamento: `https://expo.dev/accounts/levelsource-lda/projects/PromoScanner/builds/6e648529-0d59-487d-8ebd-e5cfde35d17d`
+- **4. Builds EAS Android (APK de Teste)**:
+  - **Build 1 (UI Colega - Commit `66e9c240`)**:
+    - Build ID: `6e648529-0d59-487d-8ebd-e5cfde35d17d` (Concluída com sucesso).
+    - APK Download: `https://expo.dev/artifacts/eas/SNYeTzs25bB1Fwz-m3ifm8QLLy4CqDga5_7X565_g-U.apk`
+  - **Build 2 (Fix Descrições vs Teclado - Commit `14bbccd0`)**:
+    - Build ID: `8e627183-e088-47da-a60e-e456717fd917` (Concluída com sucesso).
+    - APK Download: `https://expo.dev/artifacts/eas/QfpuE68Gykz6NEWMO4WFb5o0f7rilGP7us9wLyD0MWs.apk`
+    - URL de acompanhamento: `https://expo.dev/accounts/levelsource-lda/projects/PromoScanner/builds/8e627183-e088-47da-a60e-e456717fd917`
 
 ### 2026-11-25 (Ocultação de Cards Submetidos, Retoma Multi-Dia ao Descarregar e Isolamento Total de Cabazes)
 - **1. Ocultação Permanente de Cards Submetidos**:
