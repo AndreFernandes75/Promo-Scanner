@@ -160,6 +160,7 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
   - Ciclo de polling: a cada 20 segundos deteta novas recolhas em `cabaz_recolha`, agrupa por shopper, loja e cabaz, correlaciona com novos artigos em `artigos_criados_app` e dispara notificação rica em HTML no Telegram.
 - **4. Testes e Validação Live**:
   - Mensagem de boas-vindas e teste de submissão real disparados com 100% de sucesso.
+  - Correção de encoding: aplicada codificação explícita com unicode escape sequences (`\U0001F514`, `\U0001F464`, etc.) para garantir renderização perfeita de emojis e acentos em todas as notificações do Telegram (resolvendo os pontos de interrogação `????` causados pelo pipe Windows/CP1252 anterior). Daemon reiniciado com sucesso.
 
 ### 2026-11-27 (Integração de Atualizações de UI do Colega e Nova Build EAS)
 - **1. Sincronização e Revisão do Branch `develop`**:
