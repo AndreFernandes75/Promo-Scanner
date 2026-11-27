@@ -131,6 +131,21 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-27 (Compilação Oficial de Artigos Novos: DEV e PROD)
+- **1. Contexto e Requisito**:
+  - Compilação num único documento Excel de todos os artigos novos criados na app (`artigos_criados_app`) em Produção (PROD) hoje e em Desenvolvimento (DEV) hoje e ontem, com a estrutura de 16 colunas oficiais padronizadas.
+- **2. Extração de Dados e Resultados**:
+  - **DEV (Ontem 26/11 e Hoje 27/11)**: **19 artigos criados** por `claudia`:
+    - 26/11 (Aldi Alverca): 10 artigos novos (IDs 119 a 128).
+    - 27/11 (Lidl Alverca): 9 artigos novos (IDs 129 a 137).
+  - **PROD (Hoje 27/11)**: **0 artigos novos** criados até ao momento (215 recolhas regulares efetuadas por `florbela` em Continente Ovar no catálogo existente).
+  - **PROD (Histórico Semana 48)**: 27 artigos criados incluídos em folha de apoio como referência completa.
+- **3. Ficheiros Excel Gerados e Formatados**:
+  - `C:\Users\gonca\Desktop\Compilado_Artigos_Novos_DEV_PROD_20261127.xlsx`
+  - `C:\Users\gonca\Desktop\site\Promo-Scanner\Dados Novos\Relatorios Oficiais\Compilado_Artigos_Novos_DEV_PROD_20261127.xlsx`
+  - Folhas: `Compilado Geral` (com coluna Ambiente), `DEV (Hoje e Ontem)`, `PROD (Hoje)` e `PROD (Semana 48)`.
+  - Estilos OpenPyXL profissionais: cabeçalhos azul-marinho (`#1F4E79`), formatação de texto para EANs (sem perda de zeros à esquerda), moeda em euros para preços e zebra striping.
+
 ### 2026-11-27 (Implementação do Sistema de Alertas em Tempo Real via Telegram Bot em PROD)
 - **1. Contexto e Requisito**:
   - Implementação da Opção A (serviço assíncrono e leve no servidor de PROD) para notificar o utilizador no Telegram a cada submissão efetuada por shoppers no terreno, bem como novos artigos criados na app.
