@@ -131,6 +131,20 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-27 (Integração de Atualizações de UI do Colega e Nova Build EAS)
+- **1. Sincronização e Revisão do Branch `develop`**:
+  - Recebidos e integrados via fast-forward os 2 commits do colega vindos de `andre/develop`:
+    - `92798c09`: Ajuste das dimensões dos logótipos Pingo Doce e Promo Scanner no ecrã de login (`app/login.tsx`).
+    - `66e9c240`: Redução de margem superior (`marginTop: 5` vs `30`) em `GLOBAL_STYLES.card2` (`styles/styles.js`) para otimizar o padding do formulário de artigo.
+- **2. Validações e Paridade**:
+  - `npx tsc --noEmit`: 0 erros de compilação TypeScript.
+  - `fc.exe /b`: 100% paridade binária entre ficheiros de storage (`selectionService.js` e `offlineService.js`).
+- **3. Build EAS Android (APK de Teste)**:
+  - Commit associado: `66e9c240`
+  - Perfil: `preview` (APK interno)
+  - Build ID: `9d0ded18-297c-417b-bb4f-e1ca68b42f2c`
+  - URL de acompanhamento: `https://expo.dev/accounts/levelsource-lda/projects/PromoScanner/builds/9d0ded18-297c-417b-bb4f-e1ca68b42f2c`
+
 ### 2026-11-25 (Ocultação de Cards Submetidos, Retoma Multi-Dia ao Descarregar e Isolamento Total de Cabazes)
 - **1. Ocultação Permanente de Cards Submetidos**:
   - Quando a shopper clica em "Submeter" (seja no card na Home ou dentro de `listOfProducts`), o card dessa recolha é adicionado à persistência local `hidden_submitted_stores_${username}_${week}` com a chave isolada `${semana}|${insignia}|${loja}|${basketId}`.
