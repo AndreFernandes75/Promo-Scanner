@@ -1042,17 +1042,17 @@ export default function FormScan() {
       <View
         style={{
           backgroundColor: COLORS.primary,
-          paddingTop: 10,
+          paddingTop: Platform.OS === "android" ? 4 : 8,
         }}
       >
-        <View style={GLOBAL_STYLES.navbar}>
+        <View style={[GLOBAL_STYLES.navbar, { height: 50 }]}>
           <TouchableOpacity
             style={GLOBAL_STYLES.menuIcon}
             onPress={handleBackNavigation}
           >
             <Ionicons
               name="arrow-back"
-              size={FONT_SIZE.xxlarge}
+              size={FONT_SIZE.xlarge}
               color={COLORS.white}
             />
           </TouchableOpacity>
@@ -1060,7 +1060,7 @@ export default function FormScan() {
           <View style={GLOBAL_STYLES.logoNavbarContainer}>
             <Image
               source={require("@/assets/images/promo_scanner.png")}
-              style={GLOBAL_STYLES.logoNavbar}
+              style={{ width: 160, height: 32, resizeMode: "contain" }}
             />
           </View>
 
@@ -1074,7 +1074,7 @@ export default function FormScan() {
           >
             <Ionicons
               name="menu"
-              size={FONT_SIZE.xxlarge}
+              size={FONT_SIZE.xlarge}
               color={COLORS.white}
             />
           </TouchableOpacity>
@@ -1084,20 +1084,20 @@ export default function FormScan() {
           <View
             style={{
               backgroundColor: "rgba(0, 0, 0, 0.18)",
-              paddingVertical: 5,
-              paddingHorizontal: 16,
+              paddingVertical: 3,
+              paddingHorizontal: 12,
               alignItems: "center",
               justifyContent: "center",
               flexDirection: "row",
             }}
           >
-            <Ionicons name="storefront" size={14} color="#A7F3D0" style={{ marginRight: 6 }} />
+            <Ionicons name="storefront" size={13} color="#A7F3D0" style={{ marginRight: 5 }} />
             <Text
               style={{
                 color: "#FFFFFF",
-                fontSize: 12,
+                fontSize: 11.5,
                 fontWeight: "700",
-                letterSpacing: 0.5,
+                letterSpacing: 0.4,
               }}
               numberOfLines={1}
             >
@@ -1110,7 +1110,7 @@ export default function FormScan() {
         ref={form.scrollRef}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        style={{ padding: 20, width: "95%", marginLeft: 10, flex: 1 }}
+        style={{ paddingHorizontal: 16, paddingTop: 6, width: "100%", flex: 1 }}
         contentContainerStyle={{
           paddingBottom: form.activePriceField !== null
             ? 220
@@ -1122,13 +1122,13 @@ export default function FormScan() {
         }}
       >
         {displayEan ? (
-          <View style={{ width: "100%", alignItems: "center", marginBottom: 8, marginTop: -4 }}>
+          <View style={{ width: "100%", alignItems: "center", marginBottom: 4, marginTop: 0 }}>
             <Text
               style={{
-                fontSize: 12,
+                fontSize: 11.5,
                 fontWeight: "700",
                 color: "#555555",
-                letterSpacing: 0.6,
+                letterSpacing: 0.5,
               }}
             >
               EAN: {displayEan}
@@ -1142,9 +1142,10 @@ export default function FormScan() {
             {
               width: "100%",
               height: "auto",
-              minHeight: 70,
-              paddingVertical: 10,
-              paddingHorizontal: 15,
+              minHeight: 48,
+              paddingVertical: 8,
+              paddingHorizontal: 12,
+              marginTop: 3,
               alignSelf: "center",
             },
           ]}
@@ -1155,8 +1156,9 @@ export default function FormScan() {
                 style={{
                   color: COLORS.black,
                   textAlign: "center",
-                  fontSize: FONT_SIZE.medium,
+                  fontSize: (product.descricaoArtigo?.length || 0) > 40 ? 14 : 15.5,
                   fontWeight: "bold",
+                  lineHeight: (product.descricaoArtigo?.length || 0) > 40 ? 18 : 20,
                 }}
               >
                 {product.descricaoArtigo}
@@ -1168,30 +1170,34 @@ export default function FormScan() {
                     borderColor: COLORS.primary,
                     borderWidth: 1,
                     borderRadius: 8,
-                    padding: 8,
-                    marginTop: 6,
+                    paddingVertical: 5,
+                    paddingHorizontal: 8,
+                    marginTop: 5,
                     width: "100%",
                     alignItems: "center",
                   }}
                 >
+                  <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 2 }}>
+                    <Ionicons name="storefront-outline" size={11} color={COLORS.primary} style={{ marginRight: 3 }} />
+                    <Text
+                      style={{
+                        color: COLORS.primary,
+                        fontSize: 10,
+                        fontWeight: "bold",
+                        textTransform: "uppercase",
+                        letterSpacing: 0.4,
+                      }}
+                    >
+                      Artigo Concorrente
+                    </Text>
+                  </View>
                   <Text
                     style={{
-                      color: COLORS.primary,
-                      fontSize: 10,
-                      fontWeight: "bold",
-                      textTransform: "uppercase",
-                      letterSpacing: 0.5,
-                      marginBottom: 2,
-                    }}
-                  >
-                    Artigo Concorrente
-                  </Text>
-                  <Text
-                    style={{
-                      color: COLORS.black,
-                      fontSize: FONT_SIZE.medium,
-                      fontWeight: "600",
+                      color: "#111827",
+                      fontSize: (product.descricaoArtigoConcorrente.length > 35) ? 13.5 : 15,
+                      fontWeight: "700",
                       textAlign: "center",
+                      lineHeight: (product.descricaoArtigoConcorrente.length > 35) ? 17 : 20,
                     }}
                   >
                     {product.descricaoArtigoConcorrente}
@@ -1200,52 +1206,56 @@ export default function FormScan() {
               ) : null}
             </>
           ) : (
-            <Text>{form.nomeProduto || "Nenhum produto selecionado"}</Text>
+            <Text style={{ textAlign: "center", fontSize: 14, fontWeight: "600", color: COLORS.black }}>
+              {form.nomeProduto || "Nenhum produto selecionado"}
+            </Text>
           )}
+        </View>
 
-          {/* Observações - Top of the Form right below Article name */}
-          <View style={{ marginTop: 8, width: "100%", borderTopWidth: 1, borderTopColor: "#EEE", paddingTop: 8 }}>
-            {!showObsInput ? (
-              <TouchableOpacity onPress={() => setShowObsInput(true)}
-                style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", paddingVertical: 4 }}
-              >
-                <Ionicons name="create-outline" size={16} color={COLORS.primary} />
-                <Text style={{ color: COLORS.primary, fontSize: 13, fontWeight: "600", marginLeft: 6 }}>
-                  Adicionar Observação
-                </Text>
-              </TouchableOpacity>
-            ) : (
-              <View style={{ width: "100%" }}>
-                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-                  <Text style={{ fontSize: 11, fontWeight: "600", color: COLORS.gray }}>OBSERVAÇÕES</Text>
-                  <TouchableOpacity onPress={() => { form.setObservacoes(""); setShowObsInput(false); Keyboard.dismiss(); }}>
-                    <Text style={{ fontSize: 11, color: "red", fontWeight: "600" }}>Limpar</Text>
-                  </TouchableOpacity>
-                </View>
-                <View style={[GLOBAL_STYLES.backgroundFormTextInput, { height: 40 }]}>
-                  <TextInput
-                    ref={form.observacoesRef}
-                    onChangeText={form.setObservacoes}
-                    editable={true}
-                    value={form.observacoes}
-                    placeholder="Insira observações..."
-                    placeholderTextColor={COLORS.gray}
-                    style={[GLOBAL_STYLES.textInputForm, { fontSize: 14 }]}
-                    returnKeyType="done"
-                    blurOnSubmit={true}
-                    onSubmitEditing={() => {
-                      Keyboard.dismiss();
-                      form.observacoesRef.current?.blur();
-                    }}
-                  />
-                </View>
+        {/* Observações - Compact trigger / input outside card2 */}
+        <View style={{ marginTop: 6, width: "100%", paddingHorizontal: 4 }}>
+          {!showObsInput && !form.observacoes ? (
+            <TouchableOpacity
+              onPress={() => setShowObsInput(true)}
+              style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", paddingVertical: 3 }}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="create-outline" size={14} color={COLORS.primary} />
+              <Text style={{ color: COLORS.primary, fontSize: 12, fontWeight: "600", marginLeft: 4 }}>
+                + Adicionar Observação
+              </Text>
+            </TouchableOpacity>
+          ) : (
+            <View style={{ width: "100%", backgroundColor: COLORS.white, borderRadius: 8, padding: 8, borderWidth: 1, borderColor: "#E5E7EB" }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+                <Text style={{ fontSize: 10, fontWeight: "700", color: COLORS.gray, letterSpacing: 0.5 }}>OBSERVAÇÕES</Text>
+                <TouchableOpacity onPress={() => { form.setObservacoes(""); setShowObsInput(false); Keyboard.dismiss(); }}>
+                  <Text style={{ fontSize: 11, color: "red", fontWeight: "600" }}>Limpar</Text>
+                </TouchableOpacity>
               </View>
-            )}
-          </View>
+              <View style={[GLOBAL_STYLES.backgroundFormTextInput, { height: 38, paddingHorizontal: 8 }]}>
+                <TextInput
+                  ref={form.observacoesRef}
+                  onChangeText={form.setObservacoes}
+                  editable={true}
+                  value={form.observacoes}
+                  placeholder="Insira observações..."
+                  placeholderTextColor={COLORS.gray}
+                  style={[GLOBAL_STYLES.textInputForm, { fontSize: 13 }]}
+                  returnKeyType="done"
+                  blurOnSubmit={true}
+                  onSubmitEditing={() => {
+                    Keyboard.dismiss();
+                    form.observacoesRef.current?.blur();
+                  }}
+                />
+              </View>
+            </View>
+          )}
         </View>
 
         {/* EAN Code Row */}
-        <View style={{ flexDirection: "row", width: "100%", marginTop: 15, alignItems: "center", justifyContent: "space-between" }}>
+        <View style={{ flexDirection: "row", width: "100%", marginTop: 10, alignItems: "center", justifyContent: "space-between" }}>
           <TouchableOpacity
             style={[GLOBAL_STYLES.backgroundFormTextInput, { width: "80%", height: 45, justifyContent: "center" }]}
             onPress={() => {
@@ -1283,7 +1293,7 @@ export default function FormScan() {
         </View>
 
         {/* Checkboxes Row: NÃO DISP | SEM ETIQ | PESO VAR | PROMOÇÃO */}
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 15, paddingHorizontal: 2 }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 10, paddingHorizontal: 2 }}>
           {/* 1. Não Disponível */}
           <TouchableOpacity
             onPress={() => {
@@ -1424,7 +1434,7 @@ export default function FormScan() {
 
         {/* Prices Row: PREÇO NORMAL | PREÇO PROMOÇÃO */}
         {!naoEncontrado && !semEtiqueta && (
-          <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 15 }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 10 }}>
             <View style={{ width: showPromoField ? "48%" : "100%" }}>
               <Text style={{ color: COLORS.black, fontSize: 12, fontWeight: "600", marginBottom: 5 }}>
                 PREÇO NORMAL

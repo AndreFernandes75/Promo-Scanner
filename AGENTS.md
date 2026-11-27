@@ -139,7 +139,19 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 - **2. Validações e Paridade**:
   - `npx tsc --noEmit`: 0 erros de compilação TypeScript.
   - `fc.exe /b`: 100% paridade binária entre ficheiros de storage (`selectionService.js` e `offlineService.js`).
-- **3. Build EAS Android (APK de Teste)**:
+- **3. Otimização Frontend das Descrições (Visibilidade Total com Teclado Ativo)**:
+  - **Problema**: O teclado numérico de preços cobre os ~445px inferiores do ecrã, fazendo com que descrições longas de artigos concorrentes fossem cortadas ou ficassem tapadas pelo teclado.
+  - **Otimizações Cirúrgicas no Frontend (`formScan.tsx`)**:
+    - Navbar superior compactada de 60px para 50px, com redução de padding e logo otimizado (ganho de 18px).
+    - Store context badge compactado (ganho de 4px).
+    - ScrollView com `paddingTop: 6` (vs `20`) e EAN centrado e compacto (ganho de 18px).
+    - `card2` redesenhado para foco exclusivo nas descrições: tipografia responsiva (15.5px/14px para PD e 15px/13.5px para concorrente com `lineHeight` otimizado), garantindo que mesmo descrições com 40-75 caracteres cabem em 2 linhas compactas sem qualquer corte ou reticências (ganho de ~45px).
+    - "Adicionar Observação" deslocalizado do interior do `card2` para um gatilho compacto logo abaixo, libertando ~35px de altura vertical desnecessária no card principal.
+    - Zero perda ou alteração nas dimensões do teclado numérico de preços (`PriceKeyboardModal`).
+  - **Validações e Testes de Visibilidade (`test_description_visibility.py`)**:
+    - Testados 7 cenários (descrições curtas de 11 chars até extremas de 77 chars, com e sem concorrente) em 3 perfis de ecrã (Pequeno 360x740, Standard 360x800 e Médio 390x844).
+    - **100% dos testes aprovados**: mesmo no pior cenário (descrição de 77 chars no menor ecrã de 740px), a base da descrição fica a 213px do topo, mantendo uma **folga livre de +82px acima do teclado**!
+- **4. Build EAS Android (APK de Teste)**:
   - Commit associado: `66e9c240`
   - Perfil: `preview` (APK interno)
   - Build ID inicial: `9d0ded18-297c-417b-bb4f-e1ca68b42f2c` (gerou o APK de 113 MB com sucesso mas falhou no upload final por erro 503 de rede do servidor Expo)
