@@ -131,6 +131,22 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-27 (Implementação do Sistema de Alertas em Tempo Real via Telegram Bot em PROD)
+- **1. Contexto e Requisito**:
+  - Implementação da Opção A (serviço assíncrono e leve no servidor de PROD) para notificar o utilizador no Telegram a cada submissão efetuada por shoppers no terreno, bem como novos artigos criados na app.
+  - Zero impacto em Produção: não altera Spring Boot, não reinicia contentores Docker, corre como serviço nativo de monitorização somente leitura em PostgreSQL (`127.0.0.1:5433`).
+- **2. Configuração e Ativação do Bot**:
+  - Bot: `@promoscanner_alertas_bot` (`t.me/promoscanner_alertas_bot`).
+  - Chat ID configurado: `8821481024`.
+  - Daemon Python: `/opt/promoscanner-alerts/promoscanner_telegram_daemon.py`.
+  - Configuração: `/opt/promoscanner-alerts/config.json`.
+  - Estado persistente: `/opt/promoscanner-alerts/state.json`.
+- **3. Serviço Systemd em PROD (`165.227.173.57`)**:
+  - `promoscanner-alerts.service` instalado, habilitado para arranque automático no boot e ativo (`active (running)`).
+  - Ciclo de polling: a cada 20 segundos deteta novas recolhas em `cabaz_recolha`, agrupa por shopper, loja e cabaz, correlaciona com novos artigos em `artigos_criados_app` e dispara notificação rica em HTML no Telegram.
+- **4. Testes e Validação Live**:
+  - Mensagem de boas-vindas e teste de submissão real disparados com 100% de sucesso.
+
 ### 2026-11-27 (Integração de Atualizações de UI do Colega e Nova Build EAS)
 - **1. Sincronização e Revisão do Branch `develop`**:
   - Recebidos e integrados via fast-forward os 2 commits do colega vindos de `andre/develop`:
