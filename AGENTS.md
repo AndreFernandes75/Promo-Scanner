@@ -138,13 +138,12 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
   - **DEV (Ontem 26/11 e Hoje 27/11)**: **19 artigos criados** por `claudia`:
     - 26/11 (Aldi Alverca): 10 artigos novos (IDs 119 a 128).
     - 27/11 (Lidl Alverca): 9 artigos novos (IDs 129 a 137).
-  - **PROD (Hoje 27/11)**: **0 artigos novos** criados até ao momento (215 recolhas regulares efetuadas por `florbela` em Continente Ovar no catálogo existente).
-  - **PROD (Histórico Semana 48)**: 27 artigos criados incluídos em folha de apoio como referência completa.
+  - **PROD (Hoje 27/11)**: **2 artigos novos criados** às 17:36 por `shopping` em Lidl Ovar (IDs 28 e 29 - Patês Mila's World), integrados numa submissão global de 965 recolhas detetada e notificada automaticamente pelo bot de Telegram.
+  - **PROD (Histórico Semana 48)**: 29 artigos criados no acumulado.
 - **3. Ficheiros Excel Gerados e Formatados**:
-  - `C:\Users\gonca\Desktop\Compilado_Artigos_Novos_DEV_PROD_20261127.xlsx`
-  - `C:\Users\gonca\Desktop\site\Promo-Scanner\Dados Novos\Relatorios Oficiais\Compilado_Artigos_Novos_DEV_PROD_20261127.xlsx`
-  - Folhas: `Compilado Geral` (com coluna Ambiente), `DEV (Hoje e Ontem)`, `PROD (Hoje)` e `PROD (Semana 48)`.
-  - Estilos OpenPyXL profissionais: cabeçalhos azul-marinho (`#1F4E79`), formatação de texto para EANs (sem perda de zeros à esquerda), moeda em euros para preços e zebra striping.
+  - `C:\Users\gonca\Desktop\Artigos_Novos_Shopping_Lidl_Ovar_20261127.xlsx` (Ficheiro dedicado com 1 folha no template oficial solicitado).
+  - `C:\Users\gonca\Desktop\Compilado_Artigos_Novos_DEV_PROD_20261127.xlsx` (Compilado geral atualizado com os 21 artigos novos de DEV e PROD).
+  - Cópias espelhadas em `Dados Novos\Relatorios Oficiais\`.
 
 ### 2026-11-27 (Implementação do Sistema de Alertas em Tempo Real via Telegram Bot em PROD)
 - **1. Contexto e Requisito**:
