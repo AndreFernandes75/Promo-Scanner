@@ -131,6 +131,25 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-29 (Build EAS Oficial de Produção PROD: APK e QR Code para o Grupo de Shoppers)
+- **1. Contexto e Requisito**:
+  - Migração autorizada pelo utilizador da branch `develop` para `main` (merge fast-forward sem conflitos) após aprovação de todos os testes obrigatórios.
+  - Geração de Build EAS de Produção para que todo o grupo de shoppers (incluindo a Cláudia, que anteriormente usava a versão de DEV) passe a recolher diretamente em Produção na Semana 49 (`202649`).
+- **2. Validações Prévias Realizadas**:
+  - `npx tsc --noEmit`: 0 erros de compilação TypeScript.
+  - Paridade binária dos ficheiros de storage (`offlineService.js` e `selectionService.js`): 0 diferenças (`fc /b`).
+  - Suíte de testes unitários `test_rapid_scanner.js`: 15/15 testes aprovados (`PASS`).
+  - Testes de visibilidade com teclado numérico ativo (`test_description_visibility.py`): 100% aprovados.
+  - Endpoints de backend em Produção (`165.227.173.57:8080`) e DEV (`159.173.143.87:8080`) validados e operacionais com a Semana 49 (`202649`).
+- **3. Dados da Build EAS de Produção**:
+  - **Build ID**: `ee94da2f-9eda-4921-8875-8c89341227e7`
+  - **Perfil**: `preview` (APK autónomo para Android na branch `main`)
+  - **Ambiente**: Produção (`http://165.227.173.57:8080`), Nome: `Promo Scanner`
+  - **Estado**: Finished (Sucesso)
+  - **Commit**: `62b36d9c4ff33c6494446073c640197467e0e8f7`
+  - **Link de Download Direto do APK de Produção**: `https://expo.dev/artifacts/eas/hFfQrActvTW2gm0P0Qo7OipAgY3HeahFSsolcccHukw.apk`
+  - **Dashboard Expo & QR Code**: `https://expo.dev/accounts/levelsource-lda/projects/PromoScanner/builds/ee94da2f-9eda-4921-8875-8c89341227e7`
+
 ### 2026-11-29 (Rollout Oficial da Semana 49: Configuração Global DEV e PROD para Arranque das Shoppers)
 - **1. Contexto e Requisito**:
   - Preparação e atualização integral de dados na base de dados para o arranque das recolhas da Semana 49 (`202649`) pelas shoppers a partir dos novos ficheiros colocados em `Dados Novos/`:
