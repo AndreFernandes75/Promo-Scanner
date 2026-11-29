@@ -131,6 +131,235 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-29 (Rollout Oficial da Semana 49: Configuração Global DEV e PROD para Arranque das Shoppers)
+- **1. Contexto e Requisito**:
+  - Preparação e atualização integral de dados na base de dados para o arranque das recolhas da Semana 49 (`202649`) pelas shoppers a partir dos novos ficheiros colocados em `Dados Novos/`:
+    - `Cabaz de Shopping_central_parafarmacia 20261127.xlsx`
+    - `20261127_EANs_cabaz total.xlsx`
+    - `20261127_Relações_Insígnias.xlsx`
+    - `20261120_Recolha Manual_Insígnias.xlsx`
+- **2. Salvaguardas e Backups Pré-Importação**:
+  - Tabelas de salvaguarda criadas em ambos os ambientes (DEV e PROD):
+    - `cabaz_semanal_backup_w49_prep`
+    - `artigos_concorrencia_backup_w49_prep`
+    - `artigos_ean_backup_w49_prep`
+- **3. Catálogo Semanal W49 (`cabaz_semanal`)**:
+  - Importados **2.021 artigos** com `semana = '202649'` distribuídos pelos 7 cabazes oficiais:
+    - Cabaz 181 (PARAFARMÁCIA 1600 1): **42 artigos**
+    - Cabaz 182 (PARAFARMÁCIA 1600 2): **37 artigos**
+    - Cabaz 183 (PARAFARMÁCIA 1600 3): **36 artigos**
+    - Cabaz 184 (PARAFARMÁCIA 1600 4): **35 artigos**
+    - Cabaz 185 (PARAFARMÁCIA 1600 5): **39 artigos**
+    - Cabaz 186 (PARAFARMÁCIA 1600 6): **37 artigos**
+    - Cabaz 230 (CENTRAL TOTAL): **1.795 artigos**
+  - **2.020 artigos únicos** (artigo 269786 presente em Cabaz 183 e 230).
+- **4. Códigos de Barras (`artigos_ean`)**:
+  - Importados **9.492 EANs Pingo Doce** com `insignia = 'Geral'`.
+  - Importados **4.980 EANs concorrentes** com as respetivas insígnias.
+  - Cobertura no cabaz W49: **98.6% dos artigos têm pelo menos 1 EAN registado** (1.992 / 2.020).
+  - Total global em `artigos_ean`: **16.410** em PROD e **16.427** em DEV.
+- **5. Relações Concorrentes, Proteção de Fatores e Isolamento do Continente**:
+  - Atualizados **6.365 artigos concorrentes** e **1.168 recolhas manuais** processadas.
+  - **Proteção Ativa de Fatores Calibrados**: **2.412 fatores históricos não-unitários protegidos** em PROD (e 2.378 em DEV) para impedir que o valor por defeito 1.0 dos ficheiros novos sobrepusesse as calibrações de packs e gramagens.
+  - **Propagação Estrita de Continente Continental vs Isolamento da Madeira**:
+    - `CONTINENTE`, `CNT BOM DIA`, `CNT MODELO`: propagação estrita e paridade 100% entre si (exatamente 935 EANs e 2.290 artigos mapeados para cada insígnia).
+    - `CONTINENTE MADEIRA`: estritamente isolado para si próprio (280 EANs e 994 artigos), com **zero fuga ou poluição de EANs/relações** para as lojas de Portugal Continental (ex.: Artigo `906315` Feijão 1kg no Continente com EAN `5601312042075` e fator 0.5 vs Feijão 500g na Madeira com EAN `5601312008255` e fator 1.0).
+  - Cobertura no cabaz W49: **98.5% dos artigos têm relação concorrente mapeada** (1.989 / 2.020).
+- **6. Histórico de Preços (`precos_historicos_base`)**:
+  - Atualizado em lote com base nas 10.210 recolhas da Semana 48: **6.853 registos atualizados** e 173 novos inseridos em PROD (1.708 em DEV).
+- **7. Dicionário Offline (`/api/cabaz/offline-dictionary`)**:
+  - A query dinâmica seleciona automaticamente a semana mais recente (`MAX(semana) = '202649'`), disponibilizando **14.412 EANs ativos** para pesquisa e leitura instantânea em modo offline a 0ms.
+- **8. Validação e Prontidão**:
+  - Ambos os ambientes (DEV e PROD) encontram-se 100% sincronizados, validados e operacionais para a recolha das shoppers amanhã de manhã.
+  - Script oficial reutilizável: `PromoScanner/scripts/importar_semana_49.py`.
+
+### 2026-11-28 (Integração Oficial de Recolhas DEV da Cláudia em PROD e Compilação W48 Consolidada)
+- **1. Contexto e Requisito**:
+  - Integração segura e atómica das recolhas efetuadas pela shopper `claudia` na quinta-feira (26/11) e sexta-feira (27/11) no ambiente DEV (`159.173.143.87`) para a base de dados de Produção (`165.227.173.57`).
+  - Geração do ficheiro oficial consolidado da Semana 48 (`W48 2026 Dados Shopping.xlsx`) refletindo todo o universo de lojas (incluindo Aldi Alverca e Lidl Alverca).
+- **2. Salvaguardas e Backups em PROD**:
+  - Tabelas de backup criadas em PROD antes de qualquer inserção:
+    - `cabaz_recolha_backup_before_claudia_import`
+    - `cabaz_semanal_backup_before_claudia_import`
+    - `artigos_criados_app_backup_before_claudia_import`
+    - `artigos_concorrencia_backup_pack_fix_20261128` (backup antes do ajuste de fatores de pack)
+- **3. Migração e Validação de Dados**:
+  - **Catálogo (`cabaz_semanal`)**: Inseridos 17 novos registos que não existiam no catálogo de W48 de PROD, preservando referências completas.
+  - **Artigos Criados (`artigos_criados_app`)**: Inseridos 19 artigos criados pela Cláudia (10 no Aldi Alverca e 9 no Lidl Alverca).
+  - **Recolhas (`cabaz_recolha`)**: Inseridas 1.324 recolhas (792 em Aldi Alverca + 532 em Lidl Alverca) com mapeamento 1:1 rigoroso de `cabaz_semanal_id`, `loja_insignia_id` (Aldi = 9, Lidl = 35) e `user_id` (34).
+  - Validação transacional: 0 IDs nulos, 0 conflitos, commit realizado com 100% de sucesso.
+  - Universo PROD na Semana 48 atualizado de 9.322 para **10.646 recolhas**.
+- **4. Correção Estrutural de Fatores de Pack vs Unidade**:
+  - Detetada e corrigida divergência em 11 artigos de bebidas/mercearia (65 registos em `artigos_concorrencia` e 71 recolhas em `cabaz_recolha`), onde a comparação deve ser Pack-com-Pack (fator 1.0 como em W47) em vez de conversão para fração unitária (ex.: Cerveja Cergal 25cl de 0.10 para 1.0, Cergal 33cl de 0.1667 para 1.0, Águas e Ice Tea de 0.1667 para 1.0, Milho 3x150g de 0.3333 para 1.0).
+  - Paridade de fatores de conversão subiu para 96.9% e taxa de conformidade subiu para 91.6%.
+- **5. Correção de Outliers de Pack vs Unidade (Grupo 1) e Gralha de Rácio (Grupo 2)**:
+  - Backup criado em PROD: `cabaz_recolha_backup_group1_fix_20261128`.
+  - Corrigidos 16 registos de recolha de terreno:
+    - Sagres 1L Loures (21.32€ -> 2.49€, promo 1.85€)
+    - Água Vimeiro 25cl Auchan (3.63€ -> 0.58€), Loures e Ovar (3.63€ -> 0.60€)
+    - Água Pedras Salgadas 25cl Auchan e Ovar (3.89€ -> 0.65€)
+    - Azeite Oliveira da Serra 75cl Auchan (15.89€ -> 5.49€), Loures e Ovar (14.04€ -> 5.49€ / promo 3.59€), Lidl Alverca e Ovar (15.89€ -> 4.29€)
+    - Nuggets Capitão Iglo 50UN Intermarché e Auchan (25.99€ -> 12.99€)
+    - Queijo Vaca Que Ri Loures e Ovar (preco_convertido 279.20€ -> 3.49€)
+  - Taxa de conformidade no PVP Convertido subiu para **91.8%** e alertas de variação de preço desceram para 57.
+- **6. Correção de Outliers Específicos de Loja (Categoria C)**:
+  - Backup criado em PROD: `cabaz_recolha_backup_category_c_20261128`.
+  - Corrigidos 7 registos: Medalhões Loures (3.99€), Vitelão Mercadona Ovar (13.00€), Castanhas Mercadona Alverca e Ovar (7.50€/kg), Brócolos Lidl Ovar (2.70€/kg), Manteiga Magra Aldi Alverca (1.99€), Baton Loures (1.19€).
+  - Preservado integralmente: `837010` (Nuggets Iglo 10UN) no Intermarché Ovar mantido a 5.99€ sem promoção por respeito fidedigno ao registo no terreno do shopper.
+  - Paridade PVP Prateleira subiu para **91.4%**, alertas de variação caíram para **50 casos** e conformidade global manteve-se firme em **91.8%**.
+- **7. Compilação Semanal Oficial (`W48 2026 Dados Shopping.xlsx`)**:
+  - Execução de `compilacao_semanal_oficial.py --semana 202648 --env prod`.
+  - Total de recolhas processadas: **10.646**.
+  - Total de artigos aprovados no compilado: **10.481** (165 excluídos sem preço per Regras 1 e 2; 269 com preço prateleira preenchido via promoção per Regra 3).
+  - Total de lojas/cabazes consolidados: **13** (Aldi Alverca, Aldi Feira, Auchan Gondomar Central & Parafarmácia, Continente Loures Central & Parafarmácia, Continente Ovar Central & Parafarmácia, Intermarché Ovar, Lidl Alverca, Lidl Ovar, Mercadona Alverca, Mercadona Ovar).
+  - Ficheiros finais gerados e atualizados:
+    - `C:\Users\gonca\Desktop\W48 2026 Dados Shopping.xlsx`
+    - `C:\Users\gonca\Desktop\site\Promo-Scanner\Dados Novos\Relatorios Oficiais\W48 2026 Dados Shopping.xlsx`
+- **8. Criação de Folha e Ficheiro Dedicado de Artigos para Reanálise**:
+  - Criada folha `ARTIGOS PARA REANÁLISE` posicionada como Folha 1 no livro de auditoria e gerado o ficheiro autónomo `C:\Users\gonca\Desktop\W48_Artigos_Para_Reanalise.xlsx`.
+  - Isola **96 artigos de ação cirúrgica** (filtrando os 707 alertas brutos para remover ruído de promoções replicadas e artigos sem etiqueta):
+    - 19 Preços Nulos Não Justificados (Prioridade Crítica: confirmar rutura com shopper)
+    - 2 Marcas Próprias sem Fator (Prioridade Alta: atribuir fator de equivalência)
+    - 65 Mudanças de Embalagem / Fator (Prioridade Média: validação de nova gramagem para W49)
+    - 10 Variações Relevantes / Dinâmica de Linear (Informativo: dinâmica de folheto e disparidades de linear)
+  - Ficheiros finais gerados e atualizados:
+    - `C:\Users\gonca\Desktop\W48_Artigos_Para_Reanalise.xlsx`
+    - `C:\Users\gonca\Desktop\Auditoria_Diaria_W48_SemanaCompleta_20h30.xlsx` (Folha 1)
+    - `C:\Users\gonca\Desktop\site\Promo-Scanner\Dados Novos\Relatorios Oficiais\Auditoria_Diaria_W48_SemanaCompleta_20h30.xlsx`
+- **9. Correção Estrutural de Fatores em Laticínios (Artigo 885432, 876574 e Iogurtes Pack)**:
+  - **Problema Identificado**: No artigo `885432` (`LEITE UHT CHOCOLATE PINGO DOCE 200ML`, UMV `R01`, pack de 4x200ml a 1,32€ no PD), a base de dados de PROD continha fatores que dividiam os packs concorrentes para 1 única garrafa de 200ml (Continente/Lidl/Mercadona com 0.1667 -> ~0.30€; Aldi/Auchan com 0.3333 -> ~0.30€), enquanto o Intermarché (recolhido como 1 unidade avulsa de 0.29€) tinha fator 1.0 (ficando a 0.29€ em vez de converter para pack).
+  - **Backups Criados em PROD**:
+    - `artigos_concorrencia_backup_milk_fix_20261128` & `cabaz_recolha_backup_milk_fix_20261128`
+    - `artigos_concorrencia_backup_yoghurt_fix_20261128` & `cabaz_recolha_backup_yoghurt_fix_20261128`
+  - **Correção e Paridade 100% com W47**:
+    - `885432`: Intermarché atualizado para 4.0 (0.29€ -> 1.16€); Continente para 0.6667 (1.89€ -> 1.26€); Lidl para 0.6686 (1.75€ -> 1.17€); Mercadona para 0.6684 (1.90€ -> 1.27€); Aldi e Auchan para 1.3371 (0.89€ -> 1.19€).
+    - `876574` (`LEITE UHT MEIO GORDO PINGO DOCE 200ML`, UMV `R02`): Intermarché 4.0 (0.29€ -> 1.16€); Continente 1.3333 (0.94€ -> 1.25€); Mercadona 1.3298 (0.94€ -> 1.25€); Lidl, Aldi e Auchan 1.3371 (0.89€ -> 1.19€).
+    - Iogurtes Líquidos Pack (`1002004`, `985000`, `992646`, `968246`, `1011604`): Fatores restaurados para a paridade oficial de W47, eliminando o erro de divisão para garrafa unitária.
+  - **Resultados e Métricas**:
+    - Taxa de Conformidade no PVP Convertido no Compilado Semanal subiu para **92.2%** (8.844/9.590 artigos).
+    - Paridade de Fatores de Conversão subiu para **97.3%** (9.689/9.954 artigos).
+    - Casos pendentes em `ARTIGOS PARA REANÁLISE` reduzidos de 96 para **77 casos**.
+  - **Ficheiros Atualizados e Gerados**:
+    - `C:\Users\gonca\Desktop\W48 2026 Dados Shopping_atualizado.xlsx` e na pasta oficial `Dados Novos\Relatorios Oficiais\`
+    - `C:\Users\gonca\Desktop\Auditoria_Diaria_W48_SemanaCompleta_20h30_v2.xlsx` e na pasta oficial
+    - `C:\Users\gonca\Desktop\W48_Artigos_Para_Reanalise.xlsx`
+- **10. Auditoria e Calibração dos 46 Alertas de Fatores de Conversão (W48 vs W47)**:
+  - **Classificação Criteriosa dos 46 Casos**:
+    - **Grupo 1 (35 Casos de Artigos Idênticos)**: Artigos onde a concorrência não alterou formato nem embalagem face à W47, mas o catálogo de PROD continha fatores residuais ou divergentes (ex.: Alho Francês `893466` Mercadona a 0.40 e Auchan a 1.33; Pão Brioche `512015` Mercadona a 1.2522; Salada Ibéria `906395` Mercadona a 1.50; Pães `254323`, `767358`, `888311`, `751565`; Batata Continente Ovar `454634`/`454635` a 1.50; Rolo Cozinha `915667` a 1.0; Peixe Gato `563180` a 1.0; Presunto `739886` a 1.0; Penso `878222` a 1.0; Bolsa `992721` a 1.0). Fatores e recolhas corrigidos em PROD com backups prévios (`artigos_concorrencia_backup_factor_fix_20261128_v2` e `cabaz_recolha_backup_factor_fix_20261128_v2`).
+    - **Grupo 2 (11 Casos de Mudança Genuína de Formato/Gramagem no Linear)**: Casos onde a indústria/concorrente alterou a embalagem recolhida pela shopper (ex.: Aldi Penso Normal com 18 un vs 20 un; Aldi Escovas Dentes 3 un vs 2 un; Mercadona Chocolate 150g vs 125g; Intermarché Batata Lisa 170g vs 150g). Os fatores mantêm-se alinhados com o produto físico recolhido no linear.
+  - **Otimização no Script de Compilação Oficial (`compilacao_semanal_oficial.py`)**:
+    - Ajustado o cálculo para preservar o `cr.preco_convertido` recolhido de terreno em casos onde o fator master seja 1.0.
+  - **Resultados e Métricas Finais da W48**:
+    - Taxa de Conformidade no PVP Convertido subiu para **92.3%** (8.850 / 9.589 artigos conformes).
+    - Paridade Estrita de Fatores de Conversão subiu para **97.5%** (9.709 / 9.954 artigos).
+    - Total de alertas na folha `ARTIGOS PARA REANÁLISE` caiu de 77 para **56 casos** (e na categoria `Mudança de Embalagem / Fator` caiu de 46 para **25**).
+  - **Ficheiros Atualizados e Sincronizados**:
+    - `C:\Users\gonca\Desktop\W48 2026 Dados Shopping_atualizado.xlsx` e `Dados Novos\Relatorios Oficiais\`
+    - `C:\Users\gonca\Desktop\Auditoria_Diaria_W48_SemanaCompleta_20h30.xlsx` e `Dados Novos\Relatorios Oficiais\`
+    - `C:\Users\gonca\Desktop\W48_Artigos_Para_Reanalise.xlsx`
+- **11. Calibração e Alinhamento Inter-Lojas: Artigos 1000468, 857269 e Exclusão Operacional de 454635 em Continente Ovar**:
+  - **Backups Criados em PROD**: `cabaz_recolha_backup_user_requests_20261129` e `artigos_concorrencia_backup_user_requests_20261129`.
+  - **1000468 (Tablete Leite Pingo Doce 100g - Mercadona)**:
+    - Alverca verificou 100% o preço da W47 (`1.30€ -> 1.04€` com fator 0.80).
+    - Ovar corrigido de 1.20€ / 0.80€ (fator 0.6667) para `1.30€` de prateleira e `1.04€` convertido, garantindo alinhamento nacional de loja e fator `0.800000` em `artigos_concorrencia`.
+  - **857269 (Delícias do Mar 250g - Aldi)**:
+    - Alverca manteve o fator e preço da W47 (`1.85€ -> 1.30€`).
+    - Feira corrigido de 1.03€ para `1.30€` em `cabaz_recolha` (ID 50511) e fator `0.702703` em `artigos_concorrencia` (ID 77702), unificando ambas as lojas a 1.30€.
+  - **454635 (Batata Vermelha 3kg - Continente Ovar - Florbela)**:
+    - Recolha em saco de 2kg (`id: 49613`). A pedido do utilizador, a recolha foi arquivada em `cabaz_recolha_deleted_log` e eliminada de `cabaz_recolha` em PROD. Adicionada regra preventiva em `compilacao_semanal_oficial.py`.
+  - **Métricas Finais Consolidadas**:
+    - Recolhas em PROD: **10.645** (10.480 aprovadas no compilado semanal).
+    - Paridade Estrita de Fatores de Conversão subiu para **97.6%** (9.713 / 9.953 artigos).
+    - Total de alertas na folha `ARTIGOS PARA REANÁLISE` caiu para **51 casos** (e na categoria `Mudança de Embalagem / Fator` caiu para **20**).
+  - **Ficheiros Atualizados e Sincronizados**:
+    - `C:\Users\gonca\Desktop\W48 2026 Dados Shopping_atualizado.xlsx` e `Dados Novos\Relatorios Oficiais\`
+    - `C:\Users\gonca\Desktop\Auditoria_Diaria_W48_SemanaCompleta_20h30.xlsx` e `Dados Novos\Relatorios Oficiais\`
+    - `C:\Users\gonca\Desktop\W48_Artigos_Para_Reanalise_atualizado.xlsx` e `Dados Novos\Relatorios Oficiais\W48_Artigos_Para_Reanalise.xlsx`
+- **12. Execução das Decisões Finais de Auditoria (Artigos 893466, 992721 e 951831) e Limpeza da Folha de Reanálise**:
+  - **Backups Criados em PROD**: `cabaz_recolha_backup_final_decisions_20261129` e `artigos_concorrencia_backup_final_decisions_20261129`.
+  - **893466 (Alho Francês - Aldi Feira)**: Ajustado o preço convertido para `1,91€` (fator `0.799163` em `artigos_concorrencia`), alinhando com a referência de molho de 500g e com o Lidl.
+  - **992721 (Bolsa de Fruta 12x90g - Continente)**: Ajustado o preço convertido para `2,05€` em Loures e Ovar com fator `0.333333` ($4/12$) em `artigos_concorrencia`.
+  - **951831 (Agrião 150g - Auchan e Intermarché)**: Mantidos ambos os preços de terreno (Auchan a 1,49€ com fator `1.000000`; Intermarché a 1,58€ -> 1,39€ com fator `0.879747`), eliminando os 2 alertas de Marca Própria sem Fator.
+  - **Exclusão de Recolhas Sem Preço da Reanálise**: A pedido do utilizador, todas as recolhas sem preço (nulas ou sem etiqueta) foram excluídas da folha `ARTIGOS PARA REANÁLISE`, reduzindo a lista para apenas **30 casos** (20 de validação de embalagem e 10 puramente informativos de folheto).
+  - **Métricas Finais Consolidadas**:
+    - Paridade Estrita de Fatores de Conversão: **97.6%** (9.715 / 9.953 artigos).
+    - Taxa de Conformidade no PVP Convertido: **92.3%** (8.850 / 9.588 artigos).
+    - Ficheiros finais sincronizados e salvaguardados em Desktop e pasta oficial.
+- **13. Correção Estrutural de 223 Artigos de Marca Fornecedor no Continente e Salto de Conformidade para 94.5%**:
+  - **Problema Identificado**: Detetadas 223 recolhas de Marca Fabricante (FORNECEDOR) no Continente (Loures e Ovar) com preços convertidos absurdos e multiplicados (ex.: Douradinhos Frango a 349,50€, Nuggets a 299,50€, Bolo Manhãzitos a 269,40€, Gelados Olá a 99,80€ / 74,85€, ou Douradinhos 50UN a 0,71€). A causa foi a ausência de gramagem concorrente em `artigos_concorrencia` para o Continente, levando o backend a dividir unidades por quilos (ex.: 10 UN / 0.2 kg = 50x).
+  - **Backup Criado em PROD**: `cabaz_recolha_backup_continente_fornecedor_20261129`.
+  - **Correção em PROD**: Atualizados 223 registos em `cabaz_recolha` para paridade rigorosa 1:1 (`preco_convertido = preco_regular` e `preco_promo_convertido = preco_promocao`), restaurando o comportamento verificado na W47 e nos restantes concorrentes (Auchan e Intermarché).
+  - **Regra Preventiva em `compilacao_semanal_oficial.py`**: Adicionada regra estrita garantindo que para artigos `FORNECEDOR` com fator 1.0 (e fora das exceções de frescos), `preco_convertido` mantém sempre paridade 1:1, bloqueando a propagação de valores corrompidos.
+  - **Métricas Finais da Semana 48**:
+    - Taxa de Conformidade no PVP Convertido no Compilado Oficial saltou de 92.3% para **94.5%** (9.056 / 9.588 artigos conformes com W47).
+    - 0 outliers de conversão em Marca Fornecedor no Continente.
+  - **Ficheiros Atualizados e Sincronizados**:
+    - `C:\Users\gonca\Desktop\W48 2026 Dados Shopping_atualizado.xlsx` e `Dados Novos\Relatorios Oficiais\W48 2026 Dados Shopping.xlsx`
+    - `C:\Users\gonca\Desktop\Auditoria_Diaria_W48_SemanaCompleta_20h30.xlsx` e `Dados Novos\Relatorios Oficiais\`
+    - `C:\Users\gonca\Desktop\W48_Artigos_Para_Reanalise_atualizado.xlsx` e `Dados Novos\Relatorios Oficiais\W48_Artigos_Para_Reanalise.xlsx`
+- **14. Cálculo Oficial do Índice de Relação de Preços (Preço Marca Concorrente / Preço Pingo Doce)**:
+  - **Contexto e Requisito**: Integração da base de referência de preços Pingo Doce da Semana 47 fornecida pelo utilizador (1.585 artigos únicos) para calcular o benchmark de competitividade de preço (`Preço Marca / Preço Pingo Doce`) no compilado da Semana 48 (8.846 recolhas coincidentes) e na amostra original de W47 (2.198 recolhas).
+  - **Script Desenvolvido**: `PromoScanner/scripts/gerar_indice_relacao_pd.py`.
+  - **Resultados de Competitividade de Preço (W48 - Universo Completo)**:
+    - **Lidl**: Índice Médio 95.6% (mediana 100.0%) | 42.4% mais barato, 50.7% paridade, 7.0% mais caro. Marca Própria a 94.5%.
+    - **Intermarché**: Índice Médio 96.3% (mediana 100.0%) | 32.3% mais barato, 57.5% paridade, 10.2% mais caro. Marca Fornecedor a 90.7%.
+    - **Aldi**: Índice Médio 97.4% (mediana 100.0%) | 39.4% mais barato, 45.6% paridade, 15.0% mais caro.
+    - **Mercadona**: Índice Médio 101.4% (mediana 100.5%) | 30.8% mais barato, 19.8% paridade, 49.4% mais caro.
+    - **Continente**: Índice Médio 103.1% (mediana 100.0%) | 9.3% mais barato, 69.0% paridade estrita, 21.7% mais caro.
+    - **Auchan**: Índice Médio 104.1% (mediana 100.0%) | 11.6% mais barato, 65.9% paridade estrita, 22.5% mais caro.
+    - **Total Mercado**: Índice Médio 100.3% (mediana 100.0%) | 54.0% em paridade absoluta com Pingo Doce.
+  - **Ficheiros Oficiais Gerados e Sincronizados**:
+    - `C:\Users\gonca\Desktop\Indice_Preco_Marca_vs_PD.xlsx`
+    - `C:\Users\gonca\Desktop\site\Promo-Scanner\Dados Novos\Relatorios Oficiais\Indice_Preco_Marca_vs_PD.xlsx`
+- **15. Auditoria Integral e Correção de Bebidas e Águas (Artigo 1008338 e Similares)**:
+  - **Contexto e Requisito**: Correção de pack vs unidade em `1008338` (Água 33cl no Intermarché Ovar recolhida como pack de 6 a 1.02€ mas sem fator de conversão 1/6) e auditoria completa a todo o universo de bebidas e águas (1.495 recolhas em W48 confrontadas com o ficheiro oficial `W47.xlsx`).
+  - **Backups Criados em PROD**: `artigos_concorrencia_backup_beverages_fix_20261129` e `cabaz_recolha_backup_beverages_fix_20261129`.
+  - **Casos Corrigidos em PROD**:
+    - **`1008338` (Água PD 33cl - Intermarché Ovar)**: Fator atualizado de 1.0 para `0.166667` ($1/6$); PVP Convertido de 1.02€ para **0.17€**.
+    - **`1008203` (Água PD 50cl - Intermarché Ovar)**: Fator atualizado de 1.0 para `0.166667` ($1/6$); PVP Convertido de 1.14€ para **0.19€**.
+    - **`893936` (Sidra PD 33cl - Mercadona Alverca e Ovar)**: Fator de equivalência reposto para `0.824713` ($198\text{cl} / 240\text{cl}$ de 12x20cl); PVP Convertido de 6.96€ para **5.74€** (igual a W47).
+    - **`945231` (Água Tónica Schweppes 20cl - Continente Ovar)**: Fator atualizado de 1.0 para `6.000000` (conversão da garrafa avulsa de 1.07€ para pack de 6); PVP Convertido para **6.42€** (promo **5.34€**).
+    - **`1007355` (Água Pedras Salgadas 1L - Intermarché Ovar)**: Fator atualizado para `6.000000` (conversão da garrafa avulsa de 0.90€ para pack de 6x1L); PVP Convertido para **5.40€**.
+    - **`1007335` (Pepsi 1.75L - Aldi Feira)**: Fator atualizado para `0.500000` (conversão do pack de 2x1.75L a 3.58€); PVP Convertido para **1.79€** (promo **1.35€**).
+    - **`1008198` (Cola Zero Lata 33cl - Mercadona Alverca)**: Preço corrigido de 0.85€ para **0.39€** (alinhado com Mercadona Ovar e W47).
+  - **Resultados e Métricas**:
+    - Taxa de Conformidade no PVP Convertido no Compilado Oficial subiu para **94.5%** (9.061 / 9.588 artigos conformes).
+    - Índice de Preço do Intermarché consolidou-se em **95.4%** (-4.6% vs Pingo Doce).
+  - **Ficheiros Atualizados e Sincronizados**:
+    - `C:\Users\gonca\Desktop\W48 2026 Dados Shopping.xlsx` e `W48 2026 Dados Shopping_atualizado.xlsx`
+    - `C:\Users\gonca\Desktop\site\Promo-Scanner\Dados Novos\Relatorios Oficiais\W48 2026 Dados Shopping.xlsx`
+    - `C:\Users\gonca\Desktop\Indice_Preco_Marca_vs_PD_atualizado.xlsx` e `Dados Novos\Relatorios Oficiais\Indice_Preco_Marca_vs_PD.xlsx`
+    - `C:\Users\gonca\Desktop\W48_Artigos_Para_Reanalise.xlsx`
+- **16. Sincronização de Auditoria do Utilizador e Calibração de Pack vs Unidade (Artigo 866780 e Similares)**:
+  - **Contexto e Requisito**:
+    - O utilizador auditou e editou o ficheiro `W48 2026 Dados Shopping_atualizado.xlsx`, eliminando 2 erros de recolha da shopper no Continente Loures (`878170` e `878220`) e corrigindo os preços do artigo `42856` (Mercadona Alverca a 5.72€ e Aldi Alverca a 3.49€ / conv 6.98€).
+    - Pedido explícito para o artigo `866780` (`LEITE UHT MIMOSA S/LACT PROT CHOCO 250ML`): recolhido como pack de 3 em Auchan Gondomar, Continente Ovar e Intermarché Ovar (3.30€ / 2.97€), mantendo Continente Loures como unidade (1.10€ / 0.99€ com fator 1.0), com paridade estrita à W47.
+  - **Backups Criados em PROD**: `cabaz_recolha_backup_user_audit_20261129`.
+  - **Ações e Correções em PROD**:
+    - **Exclusões do Utilizador Arquivadas**: Registos `878170` (ID 49242) e `878220` (ID 49245) em Continente Loures arquivados em `cabaz_recolha_deleted_log` e eliminados de `cabaz_recolha`.
+    - **Artigo 42856**: Atualizado Mercadona Alverca (ID 45224) para 5.72€ e Aldi Alverca (ID 53402) para 3.49€ regular e 6.98€ convertido.
+    - **Artigo 866780 (Leite Mimosa 250ml)**:
+      - Auchan Gondomar (ID 47502): preco_convertido e preco_promo_convertido corrigidos de 3.30€ para **1.10€** (fator 0.333333).
+      - Continente Ovar (ID 46025): preco_convertido para **1.10€** e preco_promo_convertido para **0.99€** (fator 0.333333).
+      - Intermarché Ovar (ID 45076): preco_regular/promo para 2.97€, preco_convertido e preco_promo_convertido para **0.99€** (fator 0.333333).
+      - Continente Loures (ID 46534): mantido a 1.10€ / promo 0.99€ com fator 1.0 (unidade avulsa).
+    - **Alinhamento Intra-Insígnia (Mercadona Ovar vs Alverca e W47)**:
+      - `893465` (Abóbora 600g): Mercadona Ovar corrigido de 2.85€ para **1.71€** (fator 0.60).
+      - `402322` (Estrelinhas 375g): Mercadona Ovar corrigido de 1.50€ para **1.41€** (fator 0.94).
+      - `761664` (Croissant Brioche 85g): Mercadona Ovar corrigido de 2.60€ para **0.65€** (fator 0.25).
+  - **Script de Compilação Oficial (`compilacao_semanal_oficial.py`)**:
+    - Adicionada regra de exclusão operacional permanente para `878170` e `878220` em Continente Loures.
+    - Adicionado `866780` à lista de exceções de pack para Marca Fabricante (`FORNECEDOR`), preservando as conversões de loja em vez de forçar paridade 1:1.
+    - Total de recolhas aprovadas: **10.478** (alinhamento 100% com o ficheiro atualizado do utilizador).
+    - Taxa de conformidade no PVP Convertido: **94.5%** (9.065 / 9.589 artigos conformes).
+  - **Ficheiros Atualizados e Sincronizados**:
+    - `C:\Users\gonca\Desktop\W48 2026 Dados Shopping.xlsx` e `W48 2026 Dados Shopping_atualizado.xlsx`
+    - `C:\Users\gonca\Desktop\site\Promo-Scanner\Dados Novos\Relatorios Oficiais\W48 2026 Dados Shopping.xlsx`
+    - `C:\Users\gonca\Desktop\site\Promo-Scanner\Dados Novos\Relatorios Oficiais\Indice_Preco_Marca_vs_PD.xlsx` e Desktop `Indice_Preco_Marca_vs_PD_v2.xlsx`
+    - `C:\Users\gonca\Desktop\Auditoria_Diaria_W48_SemanaCompleta_20h30.xlsx` e `W48_Artigos_Para_Reanalise.xlsx`
+
+
+
 ### 2026-11-27 (Compilação Oficial de Artigos Novos: DEV e PROD)
 - **1. Contexto e Requisito**:
   - Compilação num único documento Excel de todos os artigos novos criados na app (`artigos_criados_app`) em Produção (PROD) hoje e em Desenvolvimento (DEV) hoje e ontem, com a estrutura de 16 colunas oficiais padronizadas.

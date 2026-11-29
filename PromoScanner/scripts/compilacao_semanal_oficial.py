@@ -174,9 +174,16 @@ def run_compilation():
             ins = str(r['insignia'] or '').strip()
             loja = str(r['loja'] or '').strip()
 
-            # Regra 5: Excluir artigo 765154 em Loures (Junior)
+            # Regra 5: Exclusões Operacionais Específicas
+            # - Artigo 765154 em Loures (Junior)
             if cod == '765154' and loja.upper() == 'LOURES':
                 excluded_junior_765154 += 1
+                continue
+            # - Artigo 454635 em Continente Ovar (pedido do utilizador)
+            if cod == '454635' and 'CONTINENTE' in ins.upper() and loja.upper() == 'OVAR':
+                continue
+            # - Artigos 878170 e 878220 em Continente Loures (eliminados pelo utilizador por erro de shopper)
+            if cod in ['878170', '878220'] and 'CONTINENTE' in ins.upper() and loja.upper() == 'LOURES':
                 continue
 
             raw_reg = float(r['preco_regular']) if (r['preco_regular'] is not None and float(r['preco_regular']) > 0) else None
@@ -207,14 +214,26 @@ def run_compilation():
             p_reg = raw_reg
 
             # Cálculo de Preços Convertidos
-            if fator is not None and fator > 0:
+            is_fornecedor = str(r['tipo_marca'] or '').upper() == 'FORNECEDOR'
+            is_fresh_pack_exception = str(r['codigo_artigo']) in ['454634', '454635', '660906', '906515', '925901', '954290', '761664', '866780']
+
+            if fator is not None and fator > 0 and abs(fator - 1.0) > 0.0001:
                 p_conv = round(p_reg * fator, 2)
                 p_conv_promo = round(p_promo * fator, 2) if tem_desconto_real else p_conv
-            else:
-                p_conv = float(r['preco_convertido']) if (r['preco_convertido'] is not None and float(r['preco_convertido']) > 0) else p_reg
+            elif is_fornecedor and not is_fresh_pack_exception:
+                # Regra Pingo Doce: Marca Fornecedor com produto idêntico mantém paridade 1:1 rigorosa
+                p_conv = p_reg
+                p_conv_promo = p_promo if tem_desconto_real else p_reg
+                fator = 1.0
+            elif r['preco_convertido'] is not None and float(r['preco_convertido']) > 0 and abs(float(r['preco_convertido']) - p_reg) > 0.005:
+                p_conv = float(r['preco_convertido'])
+                fator = round(p_conv / p_reg, 4) if p_reg > 0 else 1.0
                 p_conv_promo = float(r['preco_promo_convertido']) if (tem_desconto_real and r['preco_promo_convertido'] is not None) else (
-                    p_conv if not tem_desconto_real else round(p_promo * (p_conv / p_reg), 2)
+                    p_conv if not tem_desconto_real else round(p_promo * fator, 2)
                 )
+            else:
+                p_conv = p_reg
+                p_conv_promo = p_promo if tem_desconto_real else p_reg
 
             valid_rows.append({
                 'semana': semana,
