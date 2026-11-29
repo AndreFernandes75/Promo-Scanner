@@ -131,6 +131,21 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-29 (Backend PROD: Atualização e Sincronização do Contentor com Bloqueio Inter-Insígnias)
+- **1. Contexto e Problema Detetado**:
+  - No teste da versão PROD no cartão do Continente Loures, ao ler o EAN de uma água de marca própria Auchan (`5601002103697`), o produto foi incorretamente devolvido como Água Continente (`868788`) em vez de ser bloqueado com o alerta `WRONG_INSIGNIA`.
+- **2. Diagnóstico de Causa Raiz**:
+  - A rotina de bloqueio inter-insígnias (`isEanValidForInsignia`) estava implementada no frontend (`formScan.tsx`, `scanProduct.tsx`, `offlineService.js`), mas dependia do campo `insignias` no payload do endpoint `/api/cabaz/offline-dictionary`.
+  - O contentor de backend em Produção (`165.227.173.57`) estava a executar uma compilação anterior (pré-commit `35987b50`) onde o SQL do endpoint ainda não continha `STRING_AGG(DISTINCT e.insignia, ',') as insignias`.
+  - Sem a propriedade `insignias`, a app recorria ao valor por defeito `"Geral"`, interpretando o código de barras como produto multimarca transversal, e pela ponte de código de artigo (`868788`), encontrava o artigo do Continente na loja ativa.
+- **3. Resolução e Validação**:
+  - Código fonte em `/home/app/backend` atualizado no servidor de Produção (`165.227.173.57`).
+  - Executado `docker compose build backend` com compilação Maven 100% aprovada (`BUILD SUCCESS`).
+  - Contentor `spring_pingodoce` recriado e reiniciado com sucesso.
+  - Teste ao endpoint `/api/cabaz/offline-dictionary` em Produção confirma que `5601002103697` agora devolve `'insignias': 'Auchan'`.
+  - Simulação unitária em Node.js valida que `isEanValidForInsignia` devolve `false` no Continente para o EAN Auchan e `true` em loja Auchan.
+  - Para refletir a alteração na app móvel já instalada, basta carregar no botão **"Sincronizar"** na Home para transferir o dicionário atualizado.
+
 ### 2026-11-29 (Build EAS Oficial de Produção PROD: APK e QR Code para o Grupo de Shoppers)
 - **1. Contexto e Requisito**:
   - Migração autorizada pelo utilizador da branch `develop` para `main` (merge fast-forward sem conflitos) após aprovação de todos os testes obrigatórios.
