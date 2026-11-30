@@ -266,14 +266,17 @@ def run_compilation():
                 'codigo_sub_categoria': r['codigo_sub_categoria'],
                 'descricao_sub_categoria': r['descricao_sub_categoria'],
                 'shopper': r['shopper'],
-                'tem_promocao': tem_desconto_real
+                'tem_promocao': bool(r.get('tem_promocao')) or tem_desconto_real,
+                'tem_desconto_real': tem_desconto_real
             })
 
-        total_desconto = sum(1 for vr in valid_rows if vr['tem_promocao'])
-        total_base = len(valid_rows) - total_desconto
+        total_com_promo = sum(1 for vr in valid_rows if vr['tem_promocao'])
+        total_desconto = sum(1 for vr in valid_rows if vr['tem_desconto_real'])
+        total_base = len(valid_rows) - total_com_promo
         print(f"Total de artigos aprovados para o compilado: {len(valid_rows)}")
-        print(f"  - Artigos em desconto real (PVP Promo < Prateleira): {total_desconto}")
-        print(f"  - Artigos com preenchimento base (PVP Promo == Prateleira): {total_base}")
+        print(f"  - Artigos observados em promoção ('Promoção'): {total_com_promo}")
+        print(f"  - Artigos com desconto real (PVP Promo < Prateleira): {total_desconto}")
+        print(f"  - Artigos sem promoção (campo vazio): {total_base}")
         print(f"  - Artigos excluídos por falta total de preço (Regras 1 e 2): {excluded_no_price}")
         if replicated_promo_to_shelf > 0:
             print(f"  - Artigos com preço prateleira preenchido via promoção (Regra 3): {replicated_promo_to_shelf}")
@@ -294,7 +297,7 @@ def run_compilation():
             "Semana", "Dia", "Descricao Categoria", "Cod. Artigo", "Descricao Artigo",
             "UMV", "Marca Shopping", "Descrição insignia", "Descrição de Loja", "Cabaz",
             "PVP Conc. c/ Promo", "PVP Conc. Convertido c/ Promo", "PVP Conc. Prateleira",
-            "PVP Conc. Convertido", "Fator Conversão", "Desc Artigo Concorrente", "Desc_OBS",
+            "PVP Conc. Convertido", "Fator Conversão", "Desc Artigo Concorrente", "Promoção", "Desc_OBS",
             "Nome Director", "Nome Category Manager", "Codigo Area", "Descricao Area",
             "Codigo Divisao", "Descricao Divisao", "Codigo Familia", "Descricao Familia",
             "Codigo Categoria", "Descricao Categoria", "Codigo Sub Categoria", "Descricao Sub Categoria", "Shopper"
@@ -323,23 +326,26 @@ def run_compilation():
             ws1.cell(row=r_idx, column=14, value=vr['pvp_conc_conv'])
             ws1.cell(row=r_idx, column=15, value=vr['fator'])
             ws1.cell(row=r_idx, column=16, value=vr['descricao_artigo_concorrente'])
-            ws1.cell(row=r_idx, column=17, value=vr['observacoes'])
-            ws1.cell(row=r_idx, column=18, value=vr['nome_director'])
-            ws1.cell(row=r_idx, column=19, value=vr['nome_category_manager'])
-            ws1.cell(row=r_idx, column=20, value=int(vr['codigo_area']) if vr['codigo_area'] else None)
-            ws1.cell(row=r_idx, column=21, value=vr['descricao_area'])
-            ws1.cell(row=r_idx, column=22, value=int(vr['codigo_divisao']) if vr['codigo_divisao'] else None)
-            ws1.cell(row=r_idx, column=23, value=vr['descricao_divisao'])
-            ws1.cell(row=r_idx, column=24, value=int(vr['codigo_familia']) if vr['codigo_familia'] else None)
-            ws1.cell(row=r_idx, column=25, value=vr['descricao_familia'])
-            ws1.cell(row=r_idx, column=26, value=int(vr['codigo_categoria']) if vr['codigo_categoria'] else None)
-            ws1.cell(row=r_idx, column=27, value=vr['desc_cat_detail'])
-            ws1.cell(row=r_idx, column=28, value=int(vr['codigo_sub_categoria']) if vr['codigo_sub_categoria'] else None)
-            ws1.cell(row=r_idx, column=29, value=vr['descricao_sub_categoria'])
-            ws1.cell(row=r_idx, column=30, value=vr['shopper'])
+            c_promo = ws1.cell(row=r_idx, column=17, value="Promoção" if vr['tem_promocao'] else None)
+            if vr['tem_promocao']:
+                c_promo.alignment = Alignment(horizontal="center")
+            ws1.cell(row=r_idx, column=18, value=vr['observacoes'])
+            ws1.cell(row=r_idx, column=19, value=vr['nome_director'])
+            ws1.cell(row=r_idx, column=20, value=vr['nome_category_manager'])
+            ws1.cell(row=r_idx, column=21, value=int(vr['codigo_area']) if vr['codigo_area'] else None)
+            ws1.cell(row=r_idx, column=22, value=vr['descricao_area'])
+            ws1.cell(row=r_idx, column=23, value=int(vr['codigo_divisao']) if vr['codigo_divisao'] else None)
+            ws1.cell(row=r_idx, column=24, value=vr['descricao_divisao'])
+            ws1.cell(row=r_idx, column=25, value=int(vr['codigo_familia']) if vr['codigo_familia'] else None)
+            ws1.cell(row=r_idx, column=26, value=vr['descricao_familia'])
+            ws1.cell(row=r_idx, column=27, value=int(vr['codigo_categoria']) if vr['codigo_categoria'] else None)
+            ws1.cell(row=r_idx, column=28, value=vr['desc_cat_detail'])
+            ws1.cell(row=r_idx, column=29, value=int(vr['codigo_sub_categoria']) if vr['codigo_sub_categoria'] else None)
+            ws1.cell(row=r_idx, column=30, value=vr['descricao_sub_categoria'])
+            ws1.cell(row=r_idx, column=31, value=vr['shopper'])
             r_idx += 1
 
-        auto_fit_columns(ws1, 30)
+        auto_fit_columns(ws1, 31)
 
         # -------------------------------------------------------------
         # Sheet 2: RESUMO POR LOJA & CABAZ

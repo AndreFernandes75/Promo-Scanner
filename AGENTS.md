@@ -131,6 +131,26 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-11-30 (Compilado Semanal Oficial: Inclusão da Coluna 'Promoção' nas Recolhas)
+- **1. Contexto e Requisito**:
+  - No ficheiro compilado semanal consolidado (`W(Week) 2026 Dados Shopping.xlsx`), a folha `LISTA DETALHADA LEVANTAMENTOS` não continha a coluna com o registo das recolhas observadas em promoção.
+  - Requisito de preenchimento estrito:
+    - Quando em Promoção: valor `'Promoção'`.
+    - Quando sem promoção: campo sem nada preenchido (`None` / vazio).
+- **2. Resolução e Implementação (`compilacao_semanal_oficial.py`)**:
+  - Inserida a coluna `Promoção` (Coluna 17) imediatamente a seguir a `Desc Artigo Concorrente` e antes de `Desc_OBS`, em conformidade com o formato histórico oficial.
+  - Regra de preenchimento: `bool(r.get('tem_promocao')) or tem_desconto_real`. Se verdadeiro, preenche `'Promoção'` com alinhamento centrado; caso contrário, deixa a célula vazia.
+  - Total de colunas na folha ajustado de 30 para 31 colunas com auto-fit de largura.
+- **3. Execução e Validação (W48 2026)**:
+  - Ficheiro regenerado a partir da base de dados de Produção (`165.227.173.57:5433`):
+    - Total de artigos aprovados: 10.481.
+    - Artigos observados em promoção com `'Promoção'`: **1.980 artigos** (1.711 com desconto real + 268 com preço prateleira preenchido via promoção + 1 com baseline).
+    - Artigos sem promoção (campo vazio): **8.498 artigos**.
+    - Taxa de conformidade no PVP Convertido vs W47: **94.5%** (9.065 / 9.589 artigos).
+  - Ficheiros atualizados gravados com sucesso em:
+    - `C:\Users\gonca\Desktop\W48 2026 Dados Shopping.xlsx`
+    - `C:\Users\gonca\Desktop\site\Promo-Scanner\Dados Novos\Relatorios Oficiais\W48 2026 Dados Shopping.xlsx`
+
 ### 2026-11-29 (Backend PROD: Atualização e Sincronização do Contentor com Bloqueio Inter-Insígnias)
 - **1. Contexto e Problema Detetado**:
   - No teste da versão PROD no cartão do Continente Loures, ao ler o EAN de uma água de marca própria Auchan (`5601002103697`), o produto foi incorretamente devolvido como Água Continente (`868788`) em vez de ser bloqueado com o alerta `WRONG_INSIGNIA`.
