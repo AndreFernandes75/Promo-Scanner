@@ -173,13 +173,32 @@ public class AuthController {
     private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
     @GetMapping(value = "/gps-logs-json", produces = "application/json")
-    public ResponseEntity<java.util.List<Map<String, Object>>> getGpsLogsJson() {
+    public ResponseEntity<java.util.List<Map<String, Object>>> getGpsLogsJson(
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        // Localizações das shoppers: apenas para administradores (o JwtFilter ignora /auth/**, por isso valida-se aqui).
+        if (!isAdminToken(authHeader)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
         String sql = "SELECT id, username, action_type, latitude, longitude, accuracy, " +
                      "to_char(COALESCE(recorded_at, created_at), 'DD/MM/YYYY HH24:MI:SS') as data_hora, " +
                      "to_char(COALESCE(recorded_at, created_at), 'YYYY-MM-DD') as dia_iso " +
                      "FROM shoppers_gps_logs ORDER BY COALESCE(recorded_at, created_at) DESC, id DESC LIMIT 1000";
         java.util.List<Map<String, Object>> logs = jdbcTemplate.queryForList(sql);
         return ResponseEntity.ok(logs);
+    }
+
+    private boolean isAdminToken(String authHeader) {
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) return false;
+        try {
+            String token = authHeader.substring(7);
+            String username = jwtService.extractUsername(token);
+            if (username == null || !jwtService.isTokenValid(token, username)) return false;
+            return userRepository.findByUsername(username)
+                    .map(u -> GeoportalController.isAdminRole(u.getRole()))
+                    .orElse(false);
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     @PostMapping(value = "/gps-logs", produces = "application/json")
