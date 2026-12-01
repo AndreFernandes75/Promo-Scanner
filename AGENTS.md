@@ -131,7 +131,48 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
-### 2026-11-30 (Compilado Semanal Oficial: Inclusão da Coluna 'Promoção' nas Recolhas)
+### 2026-12-01 (Geoportal GPS: Redesign UI/UX + Login de Administrador — Deploy em PROD)
+- **1. Contexto**: portal `http://165.227.173.57:8080/auth/geoportal` melhorado para apresentação ao cliente. O portal e `/auth/gps-logs-json` estavam **públicos** (localizações das shoppers expostas sem autenticação).
+- **2. Backend** (branch `feat/geoportal-redesign`, commit `a5a67999`):
+  - Novo `GeoportalController` em `/api/geoportal/{me,logs,summary}` — só leitura, protegido pelo `JwtFilter` existente + verificação de role `Admin` (403 para shoppers / sem token).
+  - `summary`: recolhas por shopper/loja/dia da semana mais recente (`cabaz_recolha`), usado para "artigos submetidos" e "lojas do dia". `lojas_insignias` **não tem coordenadas**, por isso não há "loja mais próxima" geográfica; a loja é associada pelas recolhas submetidas nesse dia.
+  - `/auth/gps-logs-json` passa a exigir Bearer de Admin (401 caso contrário). Único consumidor era o próprio geoportal (verificado: app, scripts e daemon Telegram não o usam).
+  - **Não alterados**: `SecurityConfig`, `JwtFilter`, `JwtService` (30 dias), `POST /auth/gps-logs`, `/auth/login`. Features protegidas 1–4 intactas.
+  - `pom.xml`: `spring-boot-starter-test` (scope test) + `GeoportalControllerTest` (4 testes, 100% PASS).
+- **3. Frontend** (`backend/src/main/resources/static/geoportal.html`): login de administrador (usa `/auth/login`, token em `sessionStorage`), paleta Pingo Doce (verdes `#5FA52E`/`#95C556`, tema escuro por defeito + claro), KPIs, equipa com estado (Ativa < 30 min, Parada < 3 h, Offline), trajeto e linha temporal agrupada por shopper, recolhas submetidas por loja, marcadores SVG + clustering, modo apresentação (nomes "Shopper A/B/…", coordenadas e links ocultos, zoom limitado), export CSV, layout responsivo. Mapas sem chave de API (Esri Dark Gray / OSM / Esri Satélite) — **CARTO passou a exigir API key**.
+- **4. Validação**: `mvn clean verify` (BUILD SUCCESS, 4/4 testes); staging isolado em `127.0.0.1:8091` no host PROD; teste E2E Playwright (login falhado, sessão admin, detalhe, registos, modo apresentação, tema claro, mobile, token de shopper rejeitado); regressão PROD: `/api/cabaz/offline-dictionary` OK com token de shopper (14.452 EANs).
+- **5. Deploy PROD** (21:21 UTC, sem atividade de shoppers nas 24 h anteriores): backup do código em `/home/app/backend_backup_pre_geoportal_20261201_2121` e imagem `app-backend:pre_geoportal_20261201_2121` (rollback: repor pasta e `docker compose build backend && docker compose up -d backend`).
+- **6. Pendentes / observações**:
+  - Acesso DEV (`159.173.143.87`) por SSH não disponível nesta máquina (sem chave) — DEV **não** foi atualizado.
+  - `/auth/user-info` devolve 403 para qualquer token (pré-existente: o `JwtFilter` ignora `/auth/**`). Não alterado.
+  - `JwtFilter` imprime tokens completos nos logs (pré-existente) — recomendado remover numa próxima alteração.
+  - Push e merge para `main` aguardam autorização do utilizador.
+
+### 2026-11-30 (Compilado Semanal Oficial W48: Calibração de Fatores de Pack com Base em W47 e Índice PD)
+- **1. Contexto e Requisito**:
+  - Reanálise dos outliers detetados no compilado semanal W48 (`W48 2026 Dados Shopping.xlsx`) confrontando-os diretamente com a folha de referência oficial `W47.xlsx` e utilizando o Índice de Preço Pingo Doce ($\text{Preço PD} / \text{Preço Convertido}$) como prova matemática da correta paridade.
+  - Salvaguarda crítica: **preservação total da base de dados de produção** sem escritas/bloqueios enquanto as shoppers se encontram em recolha ativa no terreno para a Semana 49 (`202649`).
+- **2. Diagnóstico e Resolução via `compilacao_semanal_oficial.py`**:
+  - Integrado o dicionário de calibração oficial `CALIBRACOES_W47` no script de compilação oficial, operando em modo de leitura estrita (`SELECT`) na BD de Produção.
+  - **Grupo 1 (Falsos Outliers Baixos Resolvidos — 16 Artigos, 94 Recolhas)**:
+    - Artigos onde o concorrente foi recolhido em linear já como pack completo (Cerveja Cergal 25cl e 33cl, Sidra PD 33cl, Águas com Gás 25cl, Iced Tea 20cl, Sumos 20cl, Milho Doce 150g, Leites 200ml, Iogurtes Líquidos 170g): fatores restaurados para `1.0`, `1.3333`, `0.6667` e `2.124` em conformidade estrita com W47.
+    - O Índice PD nestas recolhas convergiu perfeitamente para **95.0% a 106.9%** (paridade de linear).
+  - **Grupo 2 (Outliers Baixos Legítimos Validados com W47 — 53 Artigos, 95 Recolhas)**:
+    - Cervejas (Sagres 15x, 24x, 30x, Super Bock 30x), Azeites (Oliveira da Serra, Gallo) e Higiene (Nivea, Colgate) onde o Pingo Doce praticou preços de prateleira muito inferiores aos preços regulares de tabela do Continente e Auchan (fator 1.0 legítimo validado com W47).
+  - **Grupo 3 (Outliers Altos Resolvidos — Bref Pack 4)**:
+    - `913444` Bloco WC Bref Pack 4: Lidl vendeu Pack 2 a 5,49€. O fator `2.0` corrigiu o preço convertido para 10,98€ e o Índice PD para **114.7%**, saindo dos outliers altos.
+- **3. Resultados da Regeneração Oficial W48**:
+  - Total de recolhas auditadas: **10.478 recolhas**.
+  - **Mediana do Índice Regular**: **100.0%** (paridade perfeita).
+  - **Média do Índice Regular**: **102.0%**.
+  - Outliers Baixos ($\le 60\%$): reduzidos de 189 para **95 recolhas** (53 artigos, todos comerciais legítimos).
+  - Outliers Altos ($\ge 200\%$): reduzidos para **32 recolhas** (21 artigos, maioritariamente promoções reais de 50% no Intermarché).
+  - Folha `REANÁLISE DE ÍNDICES` nos relatórios atualizada dinamicamente com os novos KPIs e tabelas de diagnóstico.
+  - Ficheiros atualizados gravados com sucesso em:
+    - `C:\Users\gonca\Desktop\W48 2026 Dados Shopping.xlsx`
+    - `C:\Users\gonca\Desktop\site\Promo-Scanner\Dados Novos\Relatorios Oficiais\W48 2026 Dados Shopping.xlsx`
+    - `C:\Users\gonca\Desktop\W48_Reanalise_Indices_Outliers.xlsx`
+    - `C:\Users\gonca\Desktop\site\Promo-Scanner\Dados Novos\Relatorios Oficiais\W48_Reanalise_Indices_Outliers.xlsx`
 - **1. Contexto e Requisito**:
   - No ficheiro compilado semanal consolidado (`W(Week) 2026 Dados Shopping.xlsx`), a folha `LISTA DETALHADA LEVANTAMENTOS` não continha a coluna com o registo das recolhas observadas em promoção.
   - Requisito de preenchimento estrito:
@@ -150,8 +191,47 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
   - Ficheiros atualizados gravados com sucesso em:
     - `C:\Users\gonca\Desktop\W48 2026 Dados Shopping.xlsx`
     - `C:\Users\gonca\Desktop\site\Promo-Scanner\Dados Novos\Relatorios Oficiais\W48 2026 Dados Shopping.xlsx`
+### 2026-11-30 (Compilado Semanal Oficial W48: Integração com REF48.xlsx, Diretores, Índices de Preço e Diagnóstico de Outliers)
+- **1. Contexto e Requisito**:
+  - Confronto exaustivo entre o ficheiro oficial do cliente `REF48.xlsx` (`C:\Users\gonca\Desktop\DadosPDPW\REF48.xlsx`) contendo a estrutura mercadológica e preços em vigor do Pingo Doce e o compilado semanal gerado (`W48 2026 Dados Shopping.xlsx`).
+  - Requisitos estritos cumpridos:
+    - Verificação e alinhamento da estrutura mercadológica (`Diretor`, `Gestor de Categoria`, `Área`, `Divisão`, `Categoria`, `Subcategoria`, `UMV`, `Tipo de Marca`).
+    - Adição das colunas oficiais de `Diretor` e `Gestor de Categoria` no compilado com os nomes corretos do cliente.
+    - Integração dos preços Pingo Doce (`PVP PD Prateleira`, `PVP PD Promoção`) e cálculo dos índices de preço de reanálise:
+      - $\text{Índice Regular} = (\text{Preço PD} / \text{Preço Convertido Regular}) \times 100$
+      - $\text{Índice Promo} = (\text{Preço PD Promo} / \text{Preço Convertido Promo}) \times 100$
+    - Deteção e categorização de outliers no Índice Regular ($\ge 200\%$ e $\le 60\%$).
+- **2. Resultados do Confronto Mercadológico**:
+  - Cobertura de correspondência: **10.327 recolhas (98.6%)** com match rigoroso em `REF48.xlsx` (1.774 artigos únicos).
+  - Áreas, Divisões, Categorias, Subcategorias e Gestores de Categoria: **100% de conformidade**.
+  - Diretores: **10.300 registos corrigidos**. A base de dados continha o nome do Gestor repetido na coluna `Nome Director`; o valor foi substituído pelos diretores oficiais do cliente (`JOSÉ LOURO`, `JOSÉ ALMEIDA`, `CARLA PRIETO`, `MARTA MONIZ PEREIRA`, `CLÁUDIA PARAÍZO`, `SOFIA MESQUITA`, etc.).
+- **3. Distribuição Estatística dos Índices de Preço**:
+  - Mediana do Índice Regular: **100.0%** (paridade perfeita).
+  - Média do Índice Regular: **101.4%**.
+  - P25: 100.0% | P75: 100.9% (metade de todas as recolhas estão situadas rigorosamente entre 100% e 101%).
+- **4. Diagnóstico de Causa Raiz dos Outliers**:
+  - **Outliers Baixos ($\le 60\%$, 189 linhas / 68 artigos únicos)**:
+    - Casos onde o concorrente foi recolhido em linear já como pack completo, mas o fator na BD sobre-multiplicou o valor:
+      - Cerveja Cergal 25cl (721248): recolhido pack 10x25cl a 3,79€, fator 10.0 gerou 37,90€ (Índice 10.0%).
+      - Sidra PD 33cl (893936): pack 6x33cl a 4,49€, fator 6.0 gerou 26,94€ (Índice 15.9%).
+      - Cerveja Cergal 33cl (988270): pack 6x33cl a 2,79€ com fator 6.0 gerou 16,74€ (Índice 16.7%).
+      - Água com Gás 25cl (738612), Iced Tea (739157), Sumos (596158, 822445): packs com fator 6.0 (Índice 16.7%).
+      - Milho 150g (678374): pack de 3 com fator 3.0 gerou 5,97€ (Índice 33.3%).
+      - Iogurtes Líquidos (985000, 968246, 992646): packs multiplicados por 4 ou 8.
+  - **Outliers Altos ($\ge 200\%$, 34 linhas / 22 artigos únicos)**:
+    - Preço concorrente recolhido como unidade vs pack de baseline (ex.: Purio 40UN a 0,49€ vs PD 1,39€ gerando índice 283.7%; Iogurte Mimosa recolhido a 1,44€ vs pack PD 3,89€ gerando índice 270.1%; Bref pack 2 recolhido a 5,49€ vs pack 4 PD 12,59€ gerando 229.3%).
+    - Promoções de 50% em prateleira no concorrente (ex.: Intermarché Ovar em Caldo Knorr, Cillit Bang, Sanytol, Estrelitas, Bref gerando índice 200.0% a 200.4%).
+- **5. Entregas e Ficheiros Gerados**:
+  - `W48 2026 Dados Shopping.xlsx` atualizado com 36 colunas em `LISTA DETALHADA LEVANTAMENTOS` + Folha `REANÁLISE DE ÍNDICES` com KPI cards, Tabela 1 (Outliers Baixos), Tabela 2 (Outliers Altos) e diagnósticos acionáveis.
+  - `W48_Reanalise_Indices_Outliers.xlsx`: ficheiro executivo autónomo de auditoria e reanálise de outliers.
+  - Script oficial `compilacao_semanal_oficial.py` atualizado com leitura automática de referências `REF{semana}.xlsx`, diretores oficiais, cálculo de índices e folha de reanálise para execuções futuras.
+  - Ficheiros gravados em:
+    - `C:\Users\gonca\Desktop\W48 2026 Dados Shopping.xlsx`
+    - `C:\Users\gonca\Desktop\site\Promo-Scanner\Dados Novos\Relatorios Oficiais\W48 2026 Dados Shopping.xlsx`
+    - `C:\Users\gonca\Desktop\W48_Reanalise_Indices_Outliers.xlsx`
+    - `C:\Users\gonca\Desktop\site\Promo-Scanner\Dados Novos\Relatorios Oficiais\W48_Reanalise_Indices_Outliers.xlsx`
 
-### 2026-11-29 (Backend PROD: Atualização e Sincronização do Contentor com Bloqueio Inter-Insígnias)
+### 2026-11-30 (Compilado Semanal Oficial: Inclusão da Coluna 'Promoção' nas Recolhas)
 - **1. Contexto e Problema Detetado**:
   - No teste da versão PROD no cartão do Continente Loures, ao ler o EAN de uma água de marca própria Auchan (`5601002103697`), o produto foi incorretamente devolvido como Água Continente (`868788`) em vez de ser bloqueado com o alerta `WRONG_INSIGNIA`.
 - **2. Diagnóstico de Causa Raiz**:
