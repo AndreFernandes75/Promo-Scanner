@@ -131,6 +131,24 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-12-01 (Geoportal GPS: Isolamento da App + HTTPS em `https://geoportal.levelsourcelda.com`)
+- **1. Contexto**: pedido do utilizador para isolar o Geoportal do backend da app móvel (`spring_pingodoce:8080`) e servi-lo em HTTPS válido para apresentação ao cliente.
+- **2. Serviço isolado** (`PromoScanner/geoportal/`, branch `feat/geoportal-redesign`):
+  - `app.py` (Python FastAPI, `Dockerfile` não-root, `mem_limit: 192m`): endpoints `GET /`, `GET /health`, `POST /api/login`, `POST /api/logout`, `GET /api/me`, `GET /api/logs`, `GET /api/summary`.
+  - Autenticação própria contra `users` (BCrypt), restrita a role `Admin`, sessão assinada em cookie `HttpOnly` + `Secure` + `SameSite=Strict` (12 h), rate-limiting de login por IP (`CF-Connecting-IP`/`X-Real-IP`, 5 tentativas/min) e cabeçalhos de segurança (`HSTS`, `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`).
+  - `static/index.html`: frontend do geoportal adaptado para sessão por cookie (`/api/*`), sem tokens em `sessionStorage`.
+  - Testes: `tests/test_app.py` — **8/8 `pytest` PASS** (helpers, health, proteção sem sessão, login admin + cookie HttpOnly, shopper 403, rate-limit 429, cookie adulterado 401, revogação imediata de role Admin).
+- **3. Base de dados (só leitura)**:
+  - Utilizador PostgreSQL `geoportal_ro` criado em `postgres_pingodoce` com `SELECT` apenas em `shoppers_gps_logs`, `cabaz_recolha`, `cabaz_semanal`, `lojas_insignias` e `users(id, username, email, password, role)`; `INSERT` verificado como bloqueado (`permission denied`). Ligação configurada adicionalmente em modo `default_transaction_read_only=on`.
+  - Segredos (`DB_PASSWORD` de `geoportal_ro` e `SESSION_SECRET`) guardados apenas no servidor em `/home/app/.env.geoportal` (`chmod 600`).
+- **4. Infraestrutura e HTTPS**:
+  - Contentor `geoportal_gps` adicionado a `/home/app/docker-compose.yml` (backup em `docker-compose.yml.bak_pre_geoportal`), ligado apenas a `127.0.0.1:8095` (confirmado inacessível externamente). **`spring_pingodoce` não foi tocado nem reiniciado.**
+  - Firewall externa da DigitalOcean bloqueia portas `80`, `443` e `8443` (pelo que `pvp-postgres` na 443 não está exposto à Internet). Optou-se por **Cloudflare Tunnel** (`cloudflared` 2026.11.2 como serviço systemd, 4 ligações QUIC, Public Hostname `geoportal.levelsourcelda.com` → `http://127.0.0.1:8095`), dando HTTPS válido sem abrir portas inbound.
+- **5. Validação**: acesso em browser confirmado pelo utilizador em `https://geoportal.levelsourcelda.com` (logs do `geoportal_gps`: `GET /` 200, `GET /api/me` 401 sem sessão, `POST /api/login` 200, `GET /api/logs` 200, `GET /api/summary` 200). `spring_pingodoce` intacto (`Up 3 hours`).
+- **6. Pendentes**:
+  - Decidir se/quando remover o geoportal antigo do `spring_pingodoce` (`/auth/geoportal` e `/auth/gps-logs-json`) — depende de confirmar se `cpanel_geoportal.php` ainda está em uso.
+  - Merge de `feat/geoportal-redesign` para `main` e push aguardam autorização do utilizador.
+
 ### 2026-12-01 (Geoportal GPS: Redesign UI/UX + Login de Administrador — Deploy em PROD)
 - **1. Contexto**: portal `http://165.227.173.57:8080/auth/geoportal` melhorado para apresentação ao cliente. O portal e `/auth/gps-logs-json` estavam **públicos** (localizações das shoppers expostas sem autenticação).
 - **2. Backend** (branch `feat/geoportal-redesign`, commit `a5a67999`):
