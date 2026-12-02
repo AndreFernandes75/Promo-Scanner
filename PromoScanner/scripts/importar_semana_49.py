@@ -278,11 +278,17 @@ def import_relacoes_insignias(conn, env_name):
     print(f"[{env_name}]    Linhas lidas do Excel de Relações: {len(df_r)}")
 
     cur = conn.cursor()
-    cur.execute("SELECT insignia, codigo_artigo, fator_conversao FROM artigos_concorrencia WHERE fator_conversao IS NOT NULL;")
+    cur.execute("SELECT insignia, codigo_artigo, fator_conversao, peso_variavel_permitido FROM artigos_concorrencia;")
     calibrated_factors = {}
-    for ins, cod, fat in cur.fetchall():
+    peso_var_map = {}
+    for ins, cod, fat, peso_var in cur.fetchall():
+        if not ins or not cod:
+            continue
+        k = (ins.upper().strip(), cod.strip())
         if fat is not None and abs(float(fat) - 1.0) > 0.0001:
-            calibrated_factors[(ins.upper().strip(), cod.strip())] = float(fat)
+            calibrated_factors[k] = float(fat)
+        if peso_var:
+            peso_var_map[k] = True
 
     print(f"[{env_name}]    Total de fatores calibrados protegidos na BD: {len(calibrated_factors)}")
 
@@ -300,6 +306,7 @@ def import_relacoes_insignias(conn, env_name):
         target_ins_list = INSIGNIA_PROPAGATION.get(raw_ins_upper, [INSIGNIA_STANDARDIZATION.get(raw_ins_upper, raw_ins.title().strip())])
         desc_conc = clean_str(r.get('Texto breve de material'))
         qtd_conc = clean_str(r.get('ConteúdLíq'))
+        qtd_pd = clean_str(r.get('ConteúdLíq.1'))
         fat_in = clean_float(r.get('Fact.Conver.'))
 
         raw_ean = clean_str(r.get('EAN/UPC'))
@@ -309,15 +316,17 @@ def import_relacoes_insignias(conn, env_name):
             ean_clean = raw_ean.strip()
 
         for ins in target_ins_list:
-            # Proteção de fatores existentes
-            db_factor = calibrated_factors.get((ins.upper().strip(), cod))
+            # Proteção de fatores existentes apenas para relações que continuam no ficheiro
+            key_u = (ins.upper().strip(), cod)
+            db_factor = calibrated_factors.get(key_u)
             if db_factor is not None and (fat_in is None or abs(fat_in - 1.0) < 0.0001):
                 fator_final = db_factor
             else:
                 fator_final = fat_in if fat_in is not None else (db_factor if db_factor is not None else 1.0)
 
+            peso_var_final = bool(peso_var_map.get(key_u, False))
             conc_key = (ins, cod)
-            val_tuple = (ins, cod, desc_conc, qtd_conc, fator_final)
+            val_tuple = (ins, cod, desc_conc, qtd_conc, qtd_pd, fator_final, peso_var_final)
             if conc_key not in conc_dict:
                 conc_dict[conc_key] = val_tuple
             else:
@@ -333,6 +342,14 @@ def import_relacoes_insignias(conn, env_name):
 
     conc_records = list(conc_dict.values())
 
+    # Regra obrigatória: eliminar sempre as relações anteriormente estabelecidas antes de inserir as novas
+    # (em artigos_ean preservam-se apenas os EANs Pingo Doce com insignia = 'Geral')
+    cur.execute("DELETE FROM artigos_concorrencia;")
+    del_conc = cur.rowcount
+    cur.execute("DELETE FROM artigos_ean WHERE UPPER(TRIM(COALESCE(insignia, ''))) <> 'GERAL';")
+    del_ean = cur.rowcount
+    print(f"[{env_name}]    Relações anteriores eliminadas: {del_conc} em artigos_concorrencia, {del_ean} EANs concorrentes em artigos_ean.")
+
     insert_eans_sql = """
         INSERT INTO artigos_ean (codigo_artigo, ean, insignia)
         VALUES %s
@@ -341,16 +358,18 @@ def import_relacoes_insignias(conn, env_name):
     execute_values(cur, insert_eans_sql, ean_records, page_size=2000)
 
     insert_conc_sql = """
-        INSERT INTO artigos_concorrencia (insignia, codigo_artigo, descricao_artigo_concorrente, quantidade_liquida, fator_conversao)
+        INSERT INTO artigos_concorrencia (insignia, codigo_artigo, descricao_artigo_concorrente, quantidade_liquida, quantidade_liquida_pd, fator_conversao, peso_variavel_permitido)
         VALUES %s
         ON CONFLICT (insignia, codigo_artigo) DO UPDATE SET
             descricao_artigo_concorrente = EXCLUDED.descricao_artigo_concorrente,
             quantidade_liquida = COALESCE(NULLIF(EXCLUDED.quantidade_liquida, ''), artigos_concorrencia.quantidade_liquida),
-            fator_conversao = EXCLUDED.fator_conversao;
+            quantidade_liquida_pd = COALESCE(NULLIF(EXCLUDED.quantidade_liquida_pd, ''), artigos_concorrencia.quantidade_liquida_pd),
+            fator_conversao = EXCLUDED.fator_conversao,
+            peso_variavel_permitido = EXCLUDED.peso_variavel_permitido;
     """
     execute_values(cur, insert_conc_sql, conc_records, page_size=1000)
     conn.commit()
-    print(f"[{env_name}]    [OK] {len(conc_records)} artigos concorrentes atualizados e {len(ean_records)} EANs concorrentes integrados.")
+    print(f"[{env_name}]    [OK] {len(conc_records)} relações inseridas em artigos_concorrencia e {len(ean_records)} EANs concorrentes em artigos_ean.")
 
 def import_recolha_manual(conn, env_name):
     print(f"\n[{env_name}] 5. A importar Recolhas Manuais...")

@@ -131,6 +131,15 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-12-02 (Relações de Insígnias: Limpeza Integral em DEV e PROD a partir de `20261127_Relações_Insígnias.xlsx`)
+- **1. Causa raiz**: `PromoScanner/scripts/importar_semana_49.py` (`import_relacoes_insignias`) fazia apenas `INSERT ... ON CONFLICT DO UPDATE/NOTHING` sem eliminar as relações anteriormente estabelecidas. Em consequência, `artigos_concorrencia` tinha acumulado 20.912 registos antigos (incluindo `(Lidl, 904974 — DETERGENTE PÓ FRESCURA AZUL 130D)` já removido no ficheiro de 27/11) e `artigos_ean` retinha EANs concorrentes obsoletos.
+- **2. Correção no script** (`PromoScanner/scripts/importar_semana_49.py`):
+  - Regra obrigatória aplicada em `import_relacoes_insignias`: `DELETE FROM artigos_concorrencia;` e `DELETE FROM artigos_ean WHERE UPPER(TRIM(COALESCE(insignia, ''))) <> 'GERAL';` dentro da mesma transação atómica antes de inserir o novo ficheiro (preservando os 9.496 EANs Pingo Doce `'Geral'`, fatores calibrados e `peso_variavel_permitido` apenas para pares que permaneçam no ficheiro oficial).
+- **3. Aplicação e validação em DEV (`159.173.143.87`) e PROD (`165.227.173.57`)**:
+  - Backups criados em ambos os ambientes: `artigos_concorrencia_backup_20261202_relacoes` e `artigos_ean_backup_20261202_relacoes`.
+  - Resultado idêntico em DEV e PROD: **6.365** relações em `artigos_concorrencia`, **6.805** EANs concorrentes e **9.496** EANs `'Geral'` em `artigos_ean`.
+  - Validado na BD e na API `/api/cabaz/offline-dictionary` (14.360 entradas): artigo `904974` (`DETERGENTE PÓ ACTIVE ULTRA 40D`) sem relação em `Lidl` nem `Continente Madeira`; EAN `5604260344611` mapeia exclusivamente para `Intermarché`.
+
 ### 2026-12-01 (Geoportal GPS: Isolamento da App + HTTPS em `https://geoportal.levelsourcelda.com`)
 - **1. Contexto**: pedido do utilizador para isolar o Geoportal do backend da app móvel (`spring_pingodoce:8080`) e servi-lo em HTTPS válido para apresentação ao cliente.
 - **2. Serviço isolado** (`PromoScanner/geoportal/`, branch `feat/geoportal-redesign`):
