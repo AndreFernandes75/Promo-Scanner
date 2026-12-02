@@ -145,9 +145,12 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
   - Contentor `geoportal_gps` adicionado a `/home/app/docker-compose.yml` (backup em `docker-compose.yml.bak_pre_geoportal`), ligado apenas a `127.0.0.1:8095` (confirmado inacessível externamente). **`spring_pingodoce` não foi tocado nem reiniciado.**
   - Firewall externa da DigitalOcean bloqueia portas `80`, `443` e `8443` (pelo que `pvp-postgres` na 443 não está exposto à Internet). Optou-se por **Cloudflare Tunnel** (`cloudflared` 2026.11.2 como serviço systemd, 4 ligações QUIC, Public Hostname `geoportal.levelsourcelda.com` → `http://127.0.0.1:8095`), dando HTTPS válido sem abrir portas inbound.
 - **5. Validação**: acesso em browser confirmado pelo utilizador em `https://geoportal.levelsourcelda.com` (logs do `geoportal_gps`: `GET /` 200, `GET /api/me` 401 sem sessão, `POST /api/login` 200, `GET /api/logs` 200, `GET /api/summary` 200). `spring_pingodoce` intacto (`Up 3 hours`).
-- **6. Pendentes**:
-  - Decidir se/quando remover o geoportal antigo do `spring_pingodoce` (`/auth/geoportal` e `/auth/gps-logs-json`) — depende de confirmar se `cpanel_geoportal.php` ainda está em uso.
-  - Merge de `feat/geoportal-redesign` para `main` e push aguardam autorização do utilizador.
+- **6. Limpeza do portal antigo e merge (2026-12-02 00:03 UTC)**:
+  - Removidos de `PromoScanner/backend/`: `GeoportalController.java`, `GeoportalControllerTest.java`, `static/geoportal.html` e `/auth/gps-logs-json`.
+  - `/auth/geoportal` e `/auth/gps-dashboard` redirecionam (`302 Found`) para `https://geoportal.levelsourcelda.com` (testado por `AuthControllerGeoportalRedirectTest` em `mvn clean verify`).
+  - `POST /auth/gps-logs`, `/auth/login`, `SecurityConfig`, `JwtFilter` e `JwtService` **não alterados**.
+  - Deploy PROD com backup em `/home/app/backend_backup_pre_cleanup_*`; regressão confirmada: `POST /auth/gps-logs` (`200`), `/api/cabaz/offline-dictionary` com JWT de shopper (`200`, 14.452 EANs), `geoportal_gps` intacto.
+  - Branch `feat/geoportal-redesign` integrada em `main`. Push aguarda indicação do remote (`origin` ou `andre`).
 
 ### 2026-12-01 (Geoportal GPS: Redesign UI/UX + Login de Administrador — Deploy em PROD)
 - **1. Contexto**: portal `http://165.227.173.57:8080/auth/geoportal` melhorado para apresentação ao cliente. O portal e `/auth/gps-logs-json` estavam **públicos** (localizações das shoppers expostas sem autenticação).
