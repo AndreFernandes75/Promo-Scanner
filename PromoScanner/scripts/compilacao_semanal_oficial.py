@@ -274,13 +274,13 @@ def load_relacoes_mn():
     return rel_map
 
 
-def load_w48_baseline():
-    """Carrega PVP Conc. Convertido (col 21) e Prateleira (col 20) do RELATORIO_semana48_2026_mudança.xlsx."""
-    w48_path = os.path.join(os.path.expanduser("~"), "Desktop", "DadosPDPW", "RELATORIO_semana48_2026_mudança.xlsx")
+def load_w48_baseline(filename="RELATORIO_semana48_2026_mudança.xlsx"):
+    """Carrega PVP Conc. Convertido (col 21) e Prateleira (col 20) de um relatório semanal de referência."""
+    w48_path = os.path.join(os.path.expanduser("~"), "Desktop", "DadosPDPW", filename)
     if not os.path.exists(w48_path):
-        print(f"   [AVISO] Relatório W48 não encontrado: {w48_path}")
+        print(f"   [AVISO] Relatório de referência não encontrado: {w48_path}")
         return {}, {}
-    print(f">>> A carregar controlo de preços regulares convertidos W48 ({w48_path})...")
+    print(f">>> A carregar controlo de preços regulares convertidos ({w48_path})...")
     wb = openpyxl.load_workbook(w48_path, read_only=True, data_only=True)
     ws = wb["LISTA DETALHADA LEVANTAMENTOS"]
     by_store = {}
@@ -711,7 +711,8 @@ def run_compilation():
         # -------------------------------------------------------------
         ref_data = load_ref_client(semana)
         relacoes_mn = load_relacoes_mn()
-        w48_by_store, w48_by_ins = load_w48_baseline()
+        w48_by_store, w48_by_ins = load_w48_baseline("RELATORIO_semana48_2026_mudança.xlsx")
+        w47_by_store, w47_by_ins = load_w48_baseline("RELATORIO_semana47_2026_mudança.xlsx")
 
         # -------------------------------------------------------------
         # 2. Filtrar e Preparar Dados com as Regras de Negócio
@@ -899,21 +900,26 @@ def run_compilation():
                         conversion_method = f"PACK_VS_UNID_W48 (x{best_m:g})"
                 var_pct = ((p_conv - p_w48) / p_w48) * 100.0
                 if abs(var_pct) >= 35.0:
-                    w48_anomalies.append({
-                        'cod': cod,
-                        'desc_pd': r['descricao_artigo'],
-                        'insignia': ins,
-                        'loja': loja,
-                        'shopper': r.get('shopper'),
-                        'peso_variavel': 'Sim' if is_pv else 'Não',
-                        'conteudo_decl': r.get('conteudo_liquido'),
-                        'metodo': conversion_method,
-                        'pvp_prat_w49': round(p_reg, 2),
-                        'fator_w49': round(fator, 4) if fator else 1.0,
-                        'pvp_conv_w49': round(p_conv, 2),
-                        'pvp_conv_w48': round(p_w48, 2),
-                        'var_pct': round(var_pct, 1),
-                    })
+                    # Se o preço já existia na Semana 47 (retorno ao preço normal após promo W48), é credível — não assinalar
+                    w47_ref = w47_by_store.get((cod, ins.upper(), loja.upper())) or w47_by_ins.get((cod, ins.upper()))
+                    p_w47 = w47_ref.get('pvp_conv_w48') if w47_ref else None
+                    is_credible_w47 = (p_w47 is not None and p_w47 > 0 and (abs(p_conv - p_w47) <= 0.05 or abs(p_conv - p_w47) / p_w47 <= 0.05))
+                    if not is_credible_w47:
+                        w48_anomalies.append({
+                            'cod': cod,
+                            'desc_pd': r['descricao_artigo'],
+                            'insignia': ins,
+                            'loja': loja,
+                            'shopper': r.get('shopper'),
+                            'peso_variavel': 'Sim' if is_pv else 'Não',
+                            'conteudo_decl': r.get('conteudo_liquido'),
+                            'metodo': conversion_method,
+                            'pvp_prat_w49': round(p_reg, 2),
+                            'fator_w49': round(fator, 4) if fator else 1.0,
+                            'pvp_conv_w49': round(p_conv, 2),
+                            'pvp_conv_w48': round(p_w48, 2),
+                            'var_pct': round(var_pct, 1),
+                        })
 
             # Dados de Referência e Mercadológicos
             ref = ref_data.get(cod)
