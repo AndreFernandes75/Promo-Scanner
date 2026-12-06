@@ -131,6 +131,32 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-12-06 (Rollout Oficial da Semana 50 — `202650`: Importação Integral em DEV e PROD + Validação de API)
+- **1. Contexto e Ficheiros**:
+  - Importação dos 3 ficheiros oficiais da Semana 50 (`202650`) em `Dados Novos/` (sem ficheiro de recolha manual):
+    - `Cabaz de Shopping_central_parafarmacia 20261204.xlsx`
+    - `20261204_EANs_cabaz total.xlsx`
+    - `20261204_Relações_Insígnias.xlsx`
+  - Script criado: `PromoScanner/scripts/importar_semana_50.py` (com substituição integral de `artigos_ean` `'Geral'` e concorrentes, limpeza integral de `artigos_concorrencia` filtrados estritamente aos artigos do cabaz atual `202650`, preservação de fatores calibrados e `peso_variavel_permitido`, isolamento de `Continente Madeira` vs grupo continental `Continente`/`Cnt Bom Dia`/`Cnt Modelo`, e atualização de `precos_historicos_base` a partir da semana `202649`).
+- **2. Salvaguardas e Backups Pré-Importação**:
+  - Tabelas de backup criadas em DEV (`159.173.143.87`) e PROD (`165.227.173.57`):
+    - `cabaz_semanal_backup_w50_prep`
+    - `artigos_concorrencia_backup_w50_prep`
+    - `artigos_ean_backup_w50_prep`
+- **3. Validação na Base de Dados (Paridade DEV = PROD)**:
+  - `cabaz_semanal` (`semana = '202650'`): **2.021 registos** (**2.020 artigos únicos**) nos 7 cabazes:
+    - Cabaz 181 (`PARAFARMÁCIA 1600 1`): **42** | Cabaz 182 (`PARAFARMÁCIA 1600 2`): **37** | Cabaz 183 (`PARAFARMÁCIA 1600 3`): **36** | Cabaz 184 (`PARAFARMÁCIA 1600 4`): **35** | Cabaz 185 (`PARAFARMÁCIA 1600 5`): **39** | Cabaz 186 (`PARAFARMÁCIA 1600 6`): **37** | Cabaz 230 (`CENTRAL TOTAL`): **1.795**.
+  - `artigos_ean`: **16.330** registos (**9.492** `'Geral'` + **6.838** concorrentes), **0** EANs fora do cabaz `202650`, cobertura de **1.992 / 2.020** artigos (98.6%).
+  - `artigos_concorrencia`: **6.368** relações (**0** fora do cabaz `202650`), **2.249** fatores calibrados protegidos em PROD (**2.250** em DEV). Paridade estrita no grupo continental (`Continente`/`Cnt Bom Dia`/`Cnt Modelo`: 846 relações e 917 EANs cada) e `Continente Madeira` isolado (204 relações, 252 EANs).
+  - `precos_historicos_base`: **6.068** recolhas da Semana 49 (`202649`) integradas em PROD (total 16.267 registos).
+- **4. Validação na API (PROD e DEV)**:
+  - Reiniciado `spring_pingodoce` em PROD para atualizar a cache em memória (`EanMappingService` e `acCache`), validando que EANs novos da W50 (ex.: `4056489831464` → `994721`) resolvem corretamente e EANs removidos (ex.: `3596710530045`) devolvem `404`.
+  - `GET /api/cabaz/semanas` (`200`): inclui `202650`.
+  - `GET /api/cabaz/cabazes-unicos?semana=202650` (`200`): devolve os **7** cabazes corretos (`181`–`186` e `230`).
+  - `GET /api/cabaz/offline-dictionary` (`200`): **14.381** entradas/EANs únicos (**1.992** artigos únicos, 0 sem insígnias, 0 sem nome, `Continente Madeira` isolado) em DEV e PROD.
+  - `GET /api/cabaz/search?semana=202650` (`200`): **2.021** artigos totais e soma exata dos 7 cabazes (`42+37+36+35+39+37+1795 = 2021`) em DEV e PROD.
+  - Nota: DEV tem `EanMappingService` em cache de arranque (sem acesso SSH para reiniciar), mas `/api/cabaz/offline-dictionary` e `/api/cabaz/search` leem diretamente da BD e já refletem 100% da W50.
+
 ### 2026-12-02 (Relações de Insígnias: Limpeza Integral em DEV e PROD a partir de `20261127_Relações_Insígnias.xlsx`)
 - **1. Causa raiz**: `PromoScanner/scripts/importar_semana_49.py` (`import_relacoes_insignias`) fazia apenas `INSERT ... ON CONFLICT DO UPDATE/NOTHING` sem eliminar as relações anteriormente estabelecidas. Em consequência, `artigos_concorrencia` tinha acumulado 20.912 registos antigos (incluindo `(Lidl, 904974 — DETERGENTE PÓ FRESCURA AZUL 130D)` já removido no ficheiro de 27/11) e `artigos_ean` retinha EANs concorrentes obsoletos.
 - **2. Correção no script** (`PromoScanner/scripts/importar_semana_49.py`):
