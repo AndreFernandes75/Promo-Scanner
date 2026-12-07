@@ -131,6 +131,17 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-12-07 (Gerador Python do RELATORIO semanal para o Power BI — branch `feat/gerador-relatorio`)
+- **Contexto**: o backoffice vai permitir à equipa de controlo e à cliente corrigir recolhas e republicar o relatório Power BI (o link "Publicar na Web" mantém-se; o dataset passa a ser atualizado pela API). Para isso, o `RELATORIO_semanaXX_2026_mudança.xlsx`, hoje montado à mão em Excel, tem de ser gerado automaticamente.
+- **Calendário acordado**: sexta às 20h compilado em PROD e cópia segura para DEV; sábado e domingo correções pela equipa de controlo; segunda upload do ficheiro da cliente (recolhas próprias + `PVP POR ARTIGO COM PROMO` com universo de artigos, PONDERADOR e preços PD), correções e publicação.
+- **Novos ficheiros** (sem acesso a BD):
+  - `PromoScanner/scripts/gerar_relatorio_semanal.py`: reproduz as fórmulas da folha `PVP POR ARTIGO PROMO="_"` (preço mínimo PD/concorrente, espaço à frente = promoção, `CNT BOM DIA`/`CNT MODELO` contam como CONTINENTE, VAR, HEL das 8 semanas, índices ponderados) a partir da LISTA, do ficheiro da cliente e de 7 RELATORIO anteriores (X9 = semana mais antiga, X15 = semana anterior). Escreve só valores.
+  - `PromoScanner/scripts/validar_relatorio_gerado.py`: compara célula a célula com o RELATORIO manual.
+  - `PromoScanner/scripts/tests/test_gerar_relatorio_semanal.py`: 6 testes unitários (correm sem pytest).
+- **Validação W48**: **100% de coincidência** nas 104 278 células das colunas usadas pelo Power BI (1 980 artigos). Há 4 artigos a mais no gerado (`1007115`, `984806`, `945231 R01`, `923707`), que têm recolhas mas não estão no RELATORIO manual. A confirmar com o utilizador.
+- **Notas**: a Folha1 do RELATORIO é um controlo pessoal e não é fonte. As colunas auxiliares sem cabeçalho (rácios `AD`, `BG`, …) têm valores em cache inconsistentes no Excel; o gerador calcula-as pela fórmula.
+- **Pendente**: SHOPPING*/LISTA na saída, integração com a BD DEV e o backoffice, App Registration para a API do Power BI. Merge para `main` e push aguardam autorização.
+
 ### 2026-12-06 (Rollout Oficial da Semana 50 — `202650`: Importação Integral em DEV e PROD + Validação de API)
 - **1. Contexto e Ficheiros**:
   - Importação dos 3 ficheiros oficiais da Semana 50 (`202650`) em `Dados Novos/` (sem ficheiro de recolha manual):
