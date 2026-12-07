@@ -16,6 +16,7 @@ import io.minio.StatObjectResponse;
 import io.minio.messages.DeleteError;
 import io.minio.messages.DeleteObject;
 import io.minio.messages.Item;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -43,6 +44,7 @@ public class MinioStorageService {
     private volatile MinioClient minioClient;
     private volatile boolean bucketInitialized = false;
 
+    @Autowired
     public MinioStorageService(
             @Value("${app.minio.endpoint:http://localhost:9000}") String endpoint,
             @Value("${app.minio.access-key:minioadmin}") String accessKey,
