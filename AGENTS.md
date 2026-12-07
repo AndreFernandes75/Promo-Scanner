@@ -141,6 +141,8 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 - **Validação W48**: **100% de coincidência** nas 104 278 células das colunas usadas pelo Power BI (1 980 artigos). Há 4 artigos a mais no gerado (`1007115`, `984806`, `945231 R01`, `923707`), que têm recolhas mas não estão no RELATORIO manual. A confirmar com o utilizador.
 - **Notas**: a Folha1 do RELATORIO é um controlo pessoal e não é fonte. As colunas auxiliares sem cabeçalho (rácios `AD`, `BG`, …) têm valores em cache inconsistentes no Excel; o gerador calcula-as pela fórmula.
 - **Pendente**: SHOPPING*/LISTA na saída, integração com a BD DEV e o backoffice, App Registration para a API do Power BI. Merge para `main` e push aguardam autorização.
+- **Atualização (23:45)**: a saída passa a ter 3 separadores: `LISTA DETALHADA LEVANTAMENTOS` (56 colunas; 99,999% igual à W48), `LISTA HISTORICO` (as 7 LISTAs anteriores num único separador, com a coluna `SEMANA_REL` de -1 a -7 para a janela avançar sozinha de semana para semana) e `PVP POR ARTIGO PROMO="_"`. Os erros Excel são sempre escritos como vazio. `--excluir` permite retirar artigos por controlo (na W48: `1007115`, `984806`, `945231 R01`, `923707`).
+- **Repositórios (decisão do utilizador)**: o frontend fica no repositório `Promo-Scanner-Backoffice`; o backend (endpoints `/api/relatorio/*` e `/powerbi/dados.xlsx`) e o gerador ficam neste repositório, no branch isolado `feat/gerador-relatorio` (a integrar depois com `develop`).
 
 ### 2026-12-06 (Rollout Oficial da Semana 50 — `202650`: Importação Integral em DEV e PROD + Validação de API)
 - **1. Contexto e Ficheiros**:

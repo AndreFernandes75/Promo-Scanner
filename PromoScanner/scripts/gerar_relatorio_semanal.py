@@ -31,6 +31,7 @@ import openpyxl
 from openpyxl.utils import column_index_from_string as cidx
 
 SHEET_LISTA = "LISTA DETALHADA LEVANTAMENTOS"
+SHEET_LISTA_HIST = "LISTA HISTORICO"
 SHEET_PVP = 'PVP POR ARTIGO PROMO="_"'
 SHEET_ARTIGOS = "PVP POR ARTIGO COM PROMO"
 
@@ -435,13 +436,24 @@ def limpar(v):
     return v
 
 
-def escrever(linhas, path, lista_rows=None):
+def escrever(linhas, path, lista_rows=None, historico_listas=None):
     wb = openpyxl.Workbook(write_only=True)
     if lista_rows is not None:
         wl = wb.create_sheet(SHEET_LISTA)
         wl.append(LISTA_HEADERS)
         for row in linhas_lista(lista_rows):
             wl.append([limpar(v) for v in row])
+    if historico_listas:
+        # 7 semanas anteriores num só separador; SEMANA_REL = -1 (semana anterior) ... -7.
+        # Na semana seguinte a janela avança sozinha: o Power BI filtra por SEMANA_REL, não pelo n.º da semana.
+        wh = wb.create_sheet(SHEET_LISTA_HIST)
+        wh.append(LISTA_HEADERS + ["SEMANA_REL"])
+        n = len(historico_listas)
+        for k, rows in enumerate(historico_listas):
+            rel = -(n - k)
+            for r in rows:
+                row = list(r[:56]) + [None] * max(0, 56 - len(r))
+                wh.append([limpar(v) for v in row] + [rel])
     ws = wb.create_sheet(SHEET_PVP)
     maxc = cidx("LE")
     hdr = [None] * maxc
@@ -465,6 +477,8 @@ def main(argv=None):
     ap.add_argument("--saida", required=True)
     ap.add_argument("--excluir", nargs="*", default=[],
                     help="CHAVE_RELACIONAL a excluir (controlo manual), ex.: FORNECEDOR1007115UN")
+    ap.add_argument("--sem-lista-historico", action="store_true",
+                    help="não escrever o separador 'LISTA HISTORICO' (7 LISTAs anteriores)")
     a = ap.parse_args(argv)
     print("A ler LISTA...", flush=True)
     lista = ler_lista(a.lista)
@@ -472,12 +486,15 @@ def main(argv=None):
     artigos = ler_artigos(a.artigos)
     print(f"  {len(artigos)} artigos no universo da cliente")
     hist = []
+    hist_listas = []
     for p in a.historico:
         print("A ler histórico", p, flush=True)
         hist.append(ler_historico(p))
+        if not a.sem_lista_historico:
+            hist_listas.append(ler_lista(p))
     linhas = gerar(lista, artigos, hist, a.semana, a.excluir)
     print(f"  {len(linhas)} artigos no relatório ({len(a.excluir)} exclusões pedidas)")
-    escrever(linhas, a.saida, lista)
+    escrever(linhas, a.saida, lista, hist_listas or None)
     print("Gerado:", a.saida)
 
 
