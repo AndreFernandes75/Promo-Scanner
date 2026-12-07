@@ -131,6 +131,20 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-12-07 (Integração MinIO Drive no Backend Spring Boot + Backoffice Angular com Keycloak)
+- **1. Integração MinIO no Backend Spring Boot (`feat/minio-drive`)**:
+  - Adicionada dependência `io.minio:minio:8.5.14` (e `spring-boot-starter-test` em escopo `test`) ao `PromoScanner/backend/pom.xml`, com `<java.version>17</java.version>` alinhado ao `Dockerfile`.
+  - Criado `MinioStorageService.java`: inicialização lazy (nunca bloqueia o arranque caso o MinIO não esteja ativo), auto-criação do bucket (`promoscanner-drive`) e pastas iniciais (`Cabazes`, `Relatorios-Oficiais`, `Relacoes-Insignias`, `Uploads-Cliente`), sanitização anti path-traversal, listagem por prefixo/pastas, criação de pastas, upload multipart, download streaming, eliminação recursiva e helper `readObjectBytes(key)` para futuros serviços de processamento no backend.
+  - Criado `DriveController.java` (`/api/drive/health`, `/list`, `/folder`, `/upload`, `/download`, `/object`) com DTOs `DriveEntryDTO` e `DriveListResponseDTO`.
+  - Criado `KeycloakJwtFilter.java`: valida tokens JWT RS256 emitidos pelo Keycloak via JWKS **exclusivamente** em `/api/drive/**`, mantendo o `JwtFilter` e o `JwtService` (token JWT de 30 dias da app mobile — Feature Protegida #2) 100% intactos.
+  - `SecurityConfig.java`: ativado `.cors(Customizer.withDefaults())`, `/api/drive/health` em `permitAll()`, e filtro `KeycloakJwtFilter` registado após `JwtFilter`.
+  - Configurações parametrizáveis por variáveis de ambiente em `application.properties` (`MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_BUCKET`, `KEYCLOAK_ISSUER_URI`, `KEYCLOAK_JWKS_URI`).
+- **2. Validações e Testes**:
+  - `mvn clean verify`: **BUILD SUCCESS**, **13/13 testes unitários aprovados** (`DriveControllerTest`: 6/6, `MinioStorageServiceTest`: 6/6, `JwtServiceTest` regressão JWT 30 dias: 1/1) e JAR executável gerado sem erros.
+  - Zero impacto em `main` e Produção (`165.227.173.57`). Push ainda pendente de autorização explícita do utilizador.
+- **3. Projeto Externo de Backoffice (`D:\Projetos\Promo-Scanner-Backoffice`)**:
+  - Criado fora do repositório `Promo-Scanner`: frontend Angular 22 (arquitetura `core/shared/pages`), Keycloak 26 com tema personalizado `promoscanner` em Português e favicon próprio, e MinIO local em `D:\tools\promoscanner-runtime` (0 espaço gasto no disco `C:`).
+
 ### 2026-11-25 (Ocultação de Cards Submetidos, Retoma Multi-Dia ao Descarregar e Isolamento Total de Cabazes)
 - **1. Ocultação Permanente de Cards Submetidos**:
   - Quando a shopper clica em "Submeter" (seja no card na Home ou dentro de `listOfProducts`), o card dessa recolha é adicionado à persistência local `hidden_submitted_stores_${username}_${week}` com a chave isolada `${semana}|${insignia}|${loja}|${basketId}`.
