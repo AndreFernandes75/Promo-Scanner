@@ -3,6 +3,8 @@ package com.promoscanner.service;
 import com.promoscanner.dto.DriveEntryDTO;
 import com.promoscanner.dto.DriveListResponseDTO;
 import io.minio.BucketExistsArgs;
+import io.minio.CopyObjectArgs;
+import io.minio.CopySource;
 import io.minio.GetObjectArgs;
 import io.minio.ListObjectsArgs;
 import io.minio.MakeBucketArgs;
@@ -288,6 +290,44 @@ public class MinioStorageService {
         DownloadedObject downloaded = downloadObject(rawKey);
         try (InputStream in = downloaded.stream()) {
             return in.readAllBytes();
+        }
+    }
+
+    /**
+     * Copia um objeto dentro do mesmo bucket (ex.: staging -> publicado / historico).
+     */
+    public void copyObject(String rawSourceKey, String rawTargetKey) throws Exception {
+        ensureBucketAndDefaultFolders();
+        String sourceKey = sanitizeKey(rawSourceKey);
+        String targetKey = sanitizeKey(rawTargetKey);
+        if (sourceKey.isEmpty() || sourceKey.endsWith("/") || targetKey.isEmpty() || targetKey.endsWith("/")) {
+            throw new IllegalArgumentException("Chave de origem ou destino inválida.");
+        }
+        getClient().copyObject(CopyObjectArgs.builder()
+                .bucket(bucket)
+                .object(targetKey)
+                .source(CopySource.builder().bucket(bucket).object(sourceKey).build())
+                .build());
+    }
+
+    /**
+     * Devolve metadados de um objeto (ou null se não existir).
+     */
+    public DriveEntryDTO statObjectOrNull(String rawKey) throws Exception {
+        ensureBucketAndDefaultFolders();
+        String key = sanitizeKey(rawKey);
+        if (key.isEmpty() || key.endsWith("/")) {
+            return null;
+        }
+        try {
+            StatObjectResponse stat = getClient().statObject(
+                    StatObjectArgs.builder().bucket(bucket).object(key).build());
+            int slashIdx = key.lastIndexOf('/');
+            String fileName = slashIdx >= 0 ? key.substring(slashIdx + 1) : key;
+            String lastMod = stat.lastModified() != null ? stat.lastModified().toInstant().toString() : null;
+            return new DriveEntryDTO(fileName, key, "file", stat.size(), lastMod);
+        } catch (Exception e) {
+            return null;
         }
     }
 
