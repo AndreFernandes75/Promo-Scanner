@@ -1,0 +1,59 @@
+"""Testes unitários das regras do gerador (sem ficheiros Excel)."""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import gerar_relatorio_semanal as g  # noqa: E402
+
+
+def linha(artigo, umv, marca, ins, p, v, obs=None, pd_promo=1.0, pd_prat=1.0, desc=None, conv="N", diretor="D"):
+    r = [None] * 60
+    r[g.L_E], r[g.L_G], r[g.L_H], r[g.L_I] = artigo, umv, marca, ins
+    r[g.L_P], r[g.L_V], r[g.L_AA] = p, v, obs
+    r[g.L_Y], r[g.L_Z], r[g.L_AB] = desc, conv, diretor
+    r[g.L_AZ], r[g.L_BA] = pd_promo, pd_prat
+    return r
+
+
+ART = [{"diretor": "D", "gestor": "G", "cod_area": 1, "desc_area": "A", "cod_div": 2, "div": "V", "cat": "C",
+        "subcat": "S", "tipo": "PROPRIA", "artigo": 100, "desc": "X", "umv": "UN", "peso": 10.0,
+        "pd_promo": 1.0, "pd_prat": 1.0}]
+
+
+def test_xround_meio_para_cima():
+    assert g.xround(2.345, 2) == 2.35
+    assert g.xround(-2.345, 2) == -2.35
+
+
+def test_pd_promo_tem_espaco():
+    rows = [linha(100, "UN", "PROPRIA", "Lidl", 1.5, 1.5, pd_promo=0.89, pd_prat=0.99)]
+    R = g.gerar(rows, ART, [{}] * 7, 202648)[0]
+    assert R["U"] == " 0.89"
+
+
+def test_concorrente_minimo_e_grupo_continente():
+    rows = [linha(100, "UN", "PROPRIA", "Continente", 1.2, 1.2),
+            linha(100, "UN", "PROPRIA", "CNT BOM DIA", 1.1, 1.1)]
+    R = g.gerar(rows, ART, [{}] * 7, 202648)[0]
+    assert R["AF"] == 1.1
+    assert R["AI"] == g.xround(1.0, 2) - 1.1
+
+
+def test_concorrente_em_promocao():
+    rows = [linha(100, "UN", "PROPRIA", "Lidl", 0.8, 0.8, obs="Promoção")]
+    R = g.gerar(rows, ART, [{}] * 7, 202648)[0]
+    assert R["BH"] == " 0.8"
+
+
+def test_artigo_sem_recolhas_fica_fora():
+    rows = [linha(999, "UN", "PROPRIA", "Lidl", 1, 1)]
+    assert g.gerar(rows, ART, [{}] * 7, 202648) == []
+
+
+def test_hel_conta_semanas_high():
+    hist = [{"PROPRIA100UN": {"PD": 2.0, "CNT": 1.0, "LIDL": None, "MCD": None, "AUCHAN": None, "ITM": None, "ALDI": None}}] * 7
+    rows = [linha(100, "UN", "PROPRIA", "Continente", 0.5, 0.5, pd_promo=1.0, pd_prat=1.0)]
+    R = g.gerar(rows, ART, hist, 202648)[0]
+    assert R["AX"] == 8
+    assert R["AZ"] == ""  # histórico vazio -> ""
