@@ -428,13 +428,20 @@ def gerar(lista_rows, artigos, historicos, semana, excluir=()):
     return linhas
 
 
+def limpar(v):
+    """Nunca escrever erros Excel (#VALUE!, #DIV/0!, #REF!...) para o Power BI: passam a vazio."""
+    if v == "" or (isinstance(v, str) and v.startswith("#") and v.endswith("!")):
+        return None
+    return v
+
+
 def escrever(linhas, path, lista_rows=None):
     wb = openpyxl.Workbook(write_only=True)
     if lista_rows is not None:
         wl = wb.create_sheet(SHEET_LISTA)
         wl.append(LISTA_HEADERS)
         for row in linhas_lista(lista_rows):
-            wl.append(row)
+            wl.append([limpar(v) for v in row])
     ws = wb.create_sheet(SHEET_PVP)
     maxc = cidx("LE")
     hdr = [None] * maxc
@@ -444,7 +451,7 @@ def escrever(linhas, path, lista_rows=None):
     for R in linhas:
         row = [None] * maxc
         for c, v in R.items():
-            row[cidx(c) - 1] = None if v == "" else v
+            row[cidx(c) - 1] = limpar(v)
         ws.append(row)
     wb.save(path)
 

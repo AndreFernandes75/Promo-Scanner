@@ -36,6 +36,8 @@ def load(path):
 def norm(v):
     if v is None or v == "":
         return None
+    if isinstance(v, str) and v.startswith("#") and v.endswith("!"):
+        return None  # erros Excel: o Power BI converte-os em null ("Erros para Null")
     if isinstance(v, bool):
         return v
     if isinstance(v, (int, float)):
