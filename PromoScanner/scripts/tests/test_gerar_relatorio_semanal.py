@@ -51,6 +51,12 @@ def test_artigo_sem_recolhas_fica_fora():
     assert g.gerar(rows, ART, [{}] * 7, 202648) == []
 
 
+def test_nunca_escreve_erros_excel():
+    assert g.limpar("#VALUE!") is None
+    assert g.limpar("#DIV/0!") is None
+    assert g.limpar(" 1.5") == " 1.5"
+
+
 def test_hel_conta_semanas_high():
     hist = [{"PROPRIA100UN": {"PD": 2.0, "CNT": 1.0, "LIDL": None, "MCD": None, "AUCHAN": None, "ITM": None, "ALDI": None}}] * 7
     rows = [linha(100, "UN", "PROPRIA", "Continente", 0.5, 0.5, pd_promo=1.0, pd_prat=1.0)]
