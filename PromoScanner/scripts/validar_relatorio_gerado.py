@@ -43,13 +43,43 @@ def norm(v):
     return str(v)
 
 
+def comparar_lista(gerado, referencia):
+    def rows(p):
+        wb = openpyxl.load_workbook(p, read_only=True, data_only=True)
+        out = []
+        for r in wb["LISTA DETALHADA LEVANTAMENTOS"].iter_rows(values_only=True):
+            if r and len(r) > 4 and r[4] is not None:
+                out.append(list(r[:56]) + [None] * max(0, 56 - len(r)))
+        return out
+    G, R = rows(gerado), rows(referencia)
+    print(f"LISTA: linhas gerado={len(G)} referência={len(R)}")
+    diff = Counter(); ex = defaultdict(list); cells = 0
+    for g, r in zip(G, R):
+        for i in range(56):
+            gv, rv = norm(g[i]), norm(r[i])
+            if gv is None and rv is None:
+                continue
+            cells += 1
+            if gv != rv:
+                c = get_column_letter(i + 1); diff[c] += 1
+                if len(ex[c]) < 3:
+                    ex[c].append((gv, rv))
+    bad = sum(diff.values())
+    print(f"LISTA: células={cells} diferentes={bad} coincidência={100 * (1 - bad / max(cells, 1)):.3f}%")
+    for c, n in diff.most_common():
+        print(f"  {c} {n} ex: {ex[c]}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--gerado", required=True)
     ap.add_argument("--referencia", required=True)
     ap.add_argument("--colunas-pbi", action="store_true")
+    ap.add_argument("--lista", action="store_true", help="comparar também a folha LISTA")
     ap.add_argument("--exemplos", type=int, default=4)
     a = ap.parse_args()
+    if a.lista:
+        comparar_lista(a.gerado, a.referencia)
     _, G = load(a.gerado)
     hdr, R = load(a.referencia)
     kg, kr = set(G), set(R)
