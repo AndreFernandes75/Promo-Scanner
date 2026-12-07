@@ -168,30 +168,10 @@ def preparar_lista(rows):
     x_first = {}                   # X (marca&artigo&insígnia) -> (Y, Z)
     dir_first = {}                 # artigo -> diretor
     for r in rows:
-        E, G, H, I = r[L_E], r[L_G], r[L_H], r[L_I]
-        P, V, AA = r[L_P], r[L_V], r[L_AA]
-        AZ, BA = r[L_AZ], r[L_BA]
-        # PD
-        if is_blank(AZ) and is_blank(BA):
-            BB = ""
-        else:
-            vals = [float(v) for v in (AZ, BA) if isinstance(v, (int, float))]
-            BB = min(vals) if vals else 0.0
-        BAn = num(BA) if isinstance(BA, (int, float)) else (0.0 if BA is None else BA)
-        BC = 0 if (BB != "" and BAn == BB) or (BB == "" and BA in (None, "")) else 1
-        pd_by[u(s(E) + s(G))].append((BB, BC))
-        # Concorrente
-        AW = P if isinstance(P, (int, float)) else (0.0 if P is None else P)
-        Vv = V if isinstance(V, (int, float)) else (0.0 if V is None else V)
-        if u(AA) in ("PROMOÇÃO", "FOLHETO") and Vv == AW:
-            AX = ""
-        else:
-            AX = Vv
-        nums = [v for v in (AW, AX) if isinstance(v, (int, float))]
-        AY = min(nums) if nums else ""
-        BD = 0 if AX == AY else 1
-        ins = "CONTINENTE" if u(I) in ("CNT BOM DIA", "CNT MODELO") else s(I)
-        conc_by[u(s(E) + ins + s(H) + s(G))].append((AY, BD))
+        E, H, I = r[L_E], r[L_H], r[L_I]
+        x = aux_lista(r)
+        pd_by[u(x["AN"])].append((x["BB"], x["BC"]))
+        conc_by[u(x["AO"])].append((x["AY"], x["BD"]))
         xk = u(s(H) + s(E) + s(I))
         if xk not in x_first:
             x_first[xk] = (r[L_Y], r[L_Z])
@@ -199,6 +179,61 @@ def preparar_lista(rows):
         if ek not in dir_first:
             dir_first[ek] = r[L_AB]
     return pd_by, conc_by, x_first, dir_first
+
+
+def aux_lista(r):
+    """Colunas calculadas por fórmula numa linha da LISTA."""
+    E, G, H, I, K = r[L_E], r[L_G], r[L_H], r[L_I], r[10]
+    P, V, AA = r[L_P], r[L_V], r[L_AA]
+    AZ, BA = r[L_AZ], r[L_BA]
+    if is_blank(AZ) and is_blank(BA):
+        BB = ""
+    else:
+        vals = [float(v) for v in (AZ, BA) if isinstance(v, (int, float))]
+        BB = min(vals) if vals else 0.0
+    BAn = BA if isinstance(BA, (int, float)) else (0.0 if BA is None else BA)
+    BC = 0 if (BB != "" and BAn == BB) or (BB == "" and BA in (None, "")) else 1
+    AW = P if isinstance(P, (int, float)) else (0.0 if P is None else P)
+    Vv = V if isinstance(V, (int, float)) else (0.0 if V is None else V)
+    AX = "" if (u(AA) in ("PROMOÇÃO", "FOLHETO") and Vv == AW) else Vv
+    nums = [v for v in (AW, AX) if isinstance(v, (int, float))]
+    AY = min(nums) if nums else ""
+    BD = 0 if AX == AY else 1
+    ins = "CONTINENTE" if u(I) in ("CNT BOM DIA", "CNT MODELO") else s(I)
+    return {
+        "A": s(H) + s(E) + s(G) + s(I) + s(K),
+        "J": s(H) + s(E) + s(G),
+        "X": s(H) + s(E) + s(I),
+        "AN": s(E) + s(G),
+        "AO": s(E) + ins + s(H) + s(G),
+        "AW": AW, "AX": AX, "AY": AY, "BB": BB, "BC": BC, "BD": BD,
+    }
+
+
+# Cabeçalhos da LISTA (56 colunas; None = sem cabeçalho, o Power BI chama-lhes ColumnN)
+LISTA_HEADERS = ['CHAVE CONCORRENCIA LOJA', 'Semana', 'Dia', 'Descricao Categoria', 'Codigo do  Artigo', 'Descricao Artigo',
+                 'UMV', 'Marca Shopping', 'Descrição insignia', 'CHAVE_RELACIONAL', 'Descrição de Loja', None, None, None,
+                 'PVP Conc. c/ Promo', 'PVP Conc. Convertido c/ Promo', None, None, None, None, 'PVP Conc. Prateleira',
+                 'PVP Conc. Convertido', None, 'chave', 'Desc Artigo Concorrente', None, 'Desc_OBS', 'Nome Director',
+                 'Nome Category Manager', 'Codigo Area', 'Descricao Area', 'Codigo Divisao', 'Descricao Divisao',
+                 'Codigo Familia', 'Descricao Familia', 'Codigo Categoria', 'Descricao Categoria', 'Codigo Sub Categoria',
+                 'Descricao Sub Categoria', 'CHAVE PD', 'CHAVE CONCORRÊNCIA', None, None, None, None, None, None, None,
+                 'PVP  c/ Promo', 'PVP  Prateleira', 'PVP + BAIXO', 'PVP PD c/ Promo', 'PVP PD Prateleira', 'PVP + BAIXO',
+                 'Promoção PD', 'Promoção Concorrência']
+LISTA_CALC = {"A": 0, "J": 9, "X": 23, "AN": 39, "AO": 40, "AW": 48, "AX": 49, "AY": 50, "BB": 53, "BC": 54, "BD": 55}
+
+
+def linhas_lista(rows):
+    out = []
+    for r in rows:
+        row = list(r[:56]) + [None] * max(0, 56 - len(r))
+        for k, i in LISTA_CALC.items():
+            row[i] = None
+        x = aux_lista(r)
+        for k, i in LISTA_CALC.items():
+            row[i] = None if x[k] == "" else x[k]
+        out.append(row)
+    return out
 
 
 def minifs(lst, ix):
@@ -272,13 +307,16 @@ def ratio(pd_v, x_v):
     return a / b
 
 
-def gerar(lista_rows, artigos, historicos, semana):
+def gerar(lista_rows, artigos, historicos, semana, excluir=()):
     pd_by, conc_by, x_first, dir_first = preparar_lista(lista_rows)
+    excluir = {u(k) for k in excluir}
     linhas = []
     for a in artigos:
         an = u(s(a["artigo"]) + s(a["umv"]))
         if an not in pd_by:
             continue  # artigo sem recolhas nesta semana -> fora do relatório
+        if u(s(a["tipo"]) + s(a["artigo"]) + s(a["umv"])) in excluir:
+            continue  # exclusão manual de controlo
         R = {}
         R["A"] = s(a["tipo"]) + s(a["artigo"]) + s(a["umv"])
         R.update({"B": a["gestor"], "C": a["cod_area"], "D": a["desc_area"], "E": a["cod_div"],
@@ -390,8 +428,13 @@ def gerar(lista_rows, artigos, historicos, semana):
     return linhas
 
 
-def escrever(linhas, path):
+def escrever(linhas, path, lista_rows=None):
     wb = openpyxl.Workbook(write_only=True)
+    if lista_rows is not None:
+        wl = wb.create_sheet(SHEET_LISTA)
+        wl.append(LISTA_HEADERS)
+        for row in linhas_lista(lista_rows):
+            wl.append(row)
     ws = wb.create_sheet(SHEET_PVP)
     maxc = cidx("LE")
     hdr = [None] * maxc
@@ -413,6 +456,8 @@ def main(argv=None):
     ap.add_argument("--historico", nargs=7, required=True)
     ap.add_argument("--semana", required=True)
     ap.add_argument("--saida", required=True)
+    ap.add_argument("--excluir", nargs="*", default=[],
+                    help="CHAVE_RELACIONAL a excluir (controlo manual), ex.: FORNECEDOR1007115UN")
     a = ap.parse_args(argv)
     print("A ler LISTA...", flush=True)
     lista = ler_lista(a.lista)
@@ -423,9 +468,9 @@ def main(argv=None):
     for p in a.historico:
         print("A ler histórico", p, flush=True)
         hist.append(ler_historico(p))
-    linhas = gerar(lista, artigos, hist, a.semana)
-    print(f"  {len(linhas)} artigos no relatório")
-    escrever(linhas, a.saida)
+    linhas = gerar(lista, artigos, hist, a.semana, a.excluir)
+    print(f"  {len(linhas)} artigos no relatório ({len(a.excluir)} exclusões pedidas)")
+    escrever(linhas, a.saida, lista)
     print("Gerado:", a.saida)
 
 
