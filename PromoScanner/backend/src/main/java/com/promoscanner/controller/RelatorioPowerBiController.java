@@ -1,5 +1,7 @@
 package com.promoscanner.controller;
 
+import com.promoscanner.dto.DriveEntryDTO;
+import com.promoscanner.dto.DriveListResponseDTO;
 import com.promoscanner.service.MinioStorageService;
 import com.promoscanner.service.PowerBiService;
 import org.springframework.beans.factory.annotation.Value;
@@ -77,12 +79,12 @@ public class RelatorioPowerBiController {
         }
 
         try {
-            Map<String, Object> stat = storageService.statObjectOrNull(PUBLISHED_KEY);
+            DriveEntryDTO stat = storageService.statObjectOrNull(PUBLISHED_KEY);
             if (stat == null) {
                 return ResponseEntity.status(HttpStatus.NOT_FOUND)
                         .body(Map.of("error", "Ainda não existe relatório publicado"));
             }
-            InputStream stream = storageService.getObjectStream(PUBLISHED_KEY);
+            InputStream stream = storageService.downloadObject(PUBLISHED_KEY).stream();
             return ResponseEntity.ok()
                     .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"RELATORIO_ATUAL.xlsx\"")
                     .header(HttpHeaders.CACHE_CONTROL, "no-store")
@@ -109,7 +111,7 @@ public class RelatorioPowerBiController {
         }
 
         try {
-            Map<String, Object> stat = storageService.statObjectOrNull(sourceKey);
+            DriveEntryDTO stat = storageService.statObjectOrNull(sourceKey);
             if (stat == null) {
                 return ResponseEntity.status(HttpStatus.NOT_FOUND)
                         .body(Map.of("error", "Ficheiro de origem não encontrado: " + sourceKey));
@@ -165,7 +167,8 @@ public class RelatorioPowerBiController {
     @GetMapping("/api/relatorio/versoes")
     public ResponseEntity<?> versoes() {
         try {
-            List<Map<String, Object>> items = storageService.listObjects(HISTORY_PREFIX);
+            DriveListResponseDTO list = storageService.listObjects(HISTORY_PREFIX);
+            List<DriveEntryDTO> items = list != null && list.getFiles() != null ? list.getFiles() : List.of();
             return ResponseEntity.ok(Map.of("prefix", HISTORY_PREFIX, "items", items));
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
@@ -213,7 +216,7 @@ public class RelatorioPowerBiController {
 
     private List<String> validateRequiredSheets(String key) throws Exception {
         Set<String> foundSheets = new HashSet<>();
-        try (InputStream raw = storageService.getObjectStream(key);
+        try (InputStream raw = storageService.downloadObject(key).stream();
              ZipInputStream zis = new ZipInputStream(raw)) {
             ZipEntry entry;
             while ((entry = zis.getNextEntry()) != null) {

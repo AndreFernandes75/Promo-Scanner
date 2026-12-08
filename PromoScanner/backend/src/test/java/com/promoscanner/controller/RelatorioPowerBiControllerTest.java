@@ -1,5 +1,7 @@
 package com.promoscanner.controller;
 
+import com.promoscanner.dto.DriveEntryDTO;
+import com.promoscanner.dto.DriveListResponseDTO;
 import com.promoscanner.service.MinioStorageService;
 import com.promoscanner.service.PowerBiService;
 import org.junit.jupiter.api.BeforeEach;
@@ -85,9 +87,9 @@ class RelatorioPowerBiControllerTest {
     void feedStreamsPublishedWorkbookWithValidBasicAuth() throws Exception {
         byte[] content = fakeXlsx("LISTA DETALHADA LEVANTAMENTOS", "PVP POR ARTIGO PROMO=\"_\"");
         when(storageService.statObjectOrNull(RelatorioPowerBiController.PUBLISHED_KEY))
-                .thenReturn(Map.of("key", RelatorioPowerBiController.PUBLISHED_KEY, "size", content.length));
-        when(storageService.getObjectStream(RelatorioPowerBiController.PUBLISHED_KEY))
-                .thenReturn(new ByteArrayInputStream(content));
+                .thenReturn(new DriveEntryDTO("RELATORIO_ATUAL.xlsx", RelatorioPowerBiController.PUBLISHED_KEY, "file", content.length, "2026-12-08T00:00:00Z"));
+        when(storageService.downloadObject(RelatorioPowerBiController.PUBLISHED_KEY))
+                .thenReturn(new MinioStorageService.DownloadedObject(new ByteArrayInputStream(content), "RELATORIO_ATUAL.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", content.length));
 
         ResponseEntity<?> resp = controller.downloadPowerBiFeed(basicAuth("powerbi", "secret123"));
         assertEquals(HttpStatus.OK, resp.getStatusCode());
@@ -106,9 +108,9 @@ class RelatorioPowerBiControllerTest {
     void publicarRejectsXlsxMissingRequiredSheets() throws Exception {
         byte[] invalid = fakeXlsx("Folha1");
         when(storageService.statObjectOrNull("Relatorios-Oficiais/bad.xlsx"))
-                .thenReturn(Map.of("key", "Relatorios-Oficiais/bad.xlsx", "size", invalid.length));
-        when(storageService.getObjectStream("Relatorios-Oficiais/bad.xlsx"))
-                .thenReturn(new ByteArrayInputStream(invalid));
+                .thenReturn(new DriveEntryDTO("bad.xlsx", "Relatorios-Oficiais/bad.xlsx", "file", invalid.length, "2026-12-08T00:00:00Z"));
+        when(storageService.downloadObject("Relatorios-Oficiais/bad.xlsx"))
+                .thenReturn(new MinioStorageService.DownloadedObject(new ByteArrayInputStream(invalid), "bad.xlsx", "application/octet-stream", invalid.length));
 
         ResponseEntity<?> resp = controller.publicar(
                 Map.of("sourceKey", "Relatorios-Oficiais/bad.xlsx", "semana", "202648"),
@@ -121,8 +123,10 @@ class RelatorioPowerBiControllerTest {
     void publicarCopiesToPublishedAndHistoryAndTriggersRefresh() throws Exception {
         byte[] valid = fakeXlsx("LISTA DETALHADA LEVANTAMENTOS", "LISTA HISTORICO", "PVP POR ARTIGO PROMO=\"_\"");
         String src = "Relatorios-Oficiais/w48.xlsx";
-        when(storageService.statObjectOrNull(src)).thenReturn(Map.of("key", src, "size", valid.length));
-        when(storageService.getObjectStream(src)).thenReturn(new ByteArrayInputStream(valid));
+        when(storageService.statObjectOrNull(src))
+                .thenReturn(new DriveEntryDTO("w48.xlsx", src, "file", valid.length, "2026-12-08T00:00:00Z"));
+        when(storageService.downloadObject(src))
+                .thenReturn(new MinioStorageService.DownloadedObject(new ByteArrayInputStream(valid), "w48.xlsx", "application/octet-stream", valid.length));
         when(powerBiService.triggerRefresh()).thenReturn(Map.of("status", "SKIPPED_NOT_CONFIGURED"));
 
         ResponseEntity<?> resp = controller.publicar(
@@ -143,7 +147,8 @@ class RelatorioPowerBiControllerTest {
         assertEquals(HttpStatus.BAD_REQUEST, bad.getStatusCode());
 
         String histKey = RelatorioPowerBiController.HISTORY_PREFIX + "202648_20261207_230000.xlsx";
-        when(storageService.statObjectOrNull(histKey)).thenReturn(Map.of("key", histKey, "size", 100L));
+        when(storageService.statObjectOrNull(histKey))
+                .thenReturn(new DriveEntryDTO("202648_20261207_230000.xlsx", histKey, "file", 100L, "2026-12-08T00:00:00Z"));
         when(powerBiService.triggerRefresh()).thenReturn(Map.of("status", "SKIPPED_NOT_CONFIGURED"));
 
         ResponseEntity<?> ok = controller.repor(Map.of("historyKey", histKey), auth("admin", "ROLE_ADMIN"));
@@ -155,9 +160,10 @@ class RelatorioPowerBiControllerTest {
     @Test
     void estadoAndVersoesReturnExpectedPayloads() throws Exception {
         when(storageService.statObjectOrNull(RelatorioPowerBiController.PUBLISHED_KEY))
-                .thenReturn(Map.of("key", RelatorioPowerBiController.PUBLISHED_KEY, "size", 1234L));
+                .thenReturn(new DriveEntryDTO("RELATORIO_ATUAL.xlsx", RelatorioPowerBiController.PUBLISHED_KEY, "file", 1234L, "2026-12-08T00:00:00Z"));
         when(powerBiService.getLatestRefreshStatus()).thenReturn(Map.of("status", "NOT_CONFIGURED"));
-        when(storageService.listObjects(RelatorioPowerBiController.HISTORY_PREFIX)).thenReturn(List.of());
+        when(storageService.listObjects(RelatorioPowerBiController.HISTORY_PREFIX))
+                .thenReturn(new DriveListResponseDTO("promoscanner-drive", RelatorioPowerBiController.HISTORY_PREFIX, List.of(), List.of()));
 
         ResponseEntity<?> estado = controller.estado();
         assertEquals(HttpStatus.OK, estado.getStatusCode());
