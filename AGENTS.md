@@ -131,6 +131,23 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-12-08 (Backoffice DEV 100% Real + Publicação Power BI + Artigos Novos + Sync Diário 21h PROD → DEV)
+- **1. Backend (`AndreFernandes75/Promo-Scanner`, branch `feat/relatorio-powerbi-api`)**:
+  - `RelatorioPowerBiController` + `PowerBiService`: feed `GET /powerbi/dados.xlsx` (HTTP Basic Auth, fail-closed se sem password), `POST /api/relatorio/publicar`, `GET /api/relatorio/estado`, `GET /api/relatorio/versoes`, `POST /api/relatorio/repor`.
+  - `BackofficeArtigosNovosController`: `GET /api/backoffice/artigos-novos?semana=...` (semana em curso, próxima semana, semanas disponíveis) e `POST /api/backoffice/artigos-novos/aprovar` (marca `validado = true` e insere em `cabaz_semanal` para a semana seguinte com `ON CONFLICT DO NOTHING`).
+  - `BackofficeTabelasController`: CRUD real sobre a BD de DEV (`/api/backoffice/summary`, `/lojas-insignias`, `/cabaz-semanal`, `/cabaz-recolha`, `/artigos-concorrencia`, com filtros por semana).
+  - `KeycloakJwtFilter` estendido para `/api/relatorio` e `/api/backoffice`; `@CrossOrigin(origins = "*")` nos novos controllers. **26/26 testes unitários PASS** (`JwtServiceTest` 30 dias intacto; nenhum endpoint da app móvel alterado).
+  - Deploy validado em DEV (`159.173.143.87`, `spring_pingodoce`, backup `app-backend:backup_pre_powerbi`, `/home/ubuntu/Promo-Scanner` local intacto).
+- **2. Frontend (`AndreFernandes75/Promo-Scanner-Backoffice`, branch `feat/relatorio-powerbi-ui`)**:
+  - Painel **Power BI — Relatório Publicado** no Drive (publicar `.xlsx`, estado do refresh, histórico com botão **Repor**).
+  - Nova página **Artigos Novos** (`/operations/artigos-novos`) com semana em curso, filtro por semana e modal de aprovação para o cabaz oficial da semana seguinte.
+  - Todas as tabelas ligadas a 100% dados reais de DEV (`useMockData = false`, removidos fallbacks mock), filtros por semana, scroll vertical com cabeçalho fixo (`sticky`) e 50 registos/página.
+  - Refactor UI/UX orientado à cliente (botão `Iniciar Sessão`, removidas referências técnicas a Keycloak, MinIO, S3, Angular e nomes de tabelas SQL).
+- **3. Dados & Automação em DEV (`159.173.143.87`)**:
+  - Carregados para o MinIO DEV: `RELATORIO_W48_3abas.xlsx` (com `LISTA HISTORICO` W41–W47) e os 4 ficheiros oficiais de `Dados Novos/`.
+  - Sincronizadas em modo só leitura de PROD → DEV **7 997 recolhas** (`202650`: 1 613, `202649`: 6 384) e artigos novos `202650`.
+  - Cron diário configurado em DEV (`CRON_TZ=Europe/Lisbon`, `0 21 * * * /usr/bin/python3 /home/ubuntu/sync_prod_to_dev.py`) com chave SSH dedicada (`id_ed25519_prod_sync`), testado e idempotente.
+
 ### 2026-12-07 (Integração MinIO Drive no Backend Spring Boot + Backoffice Angular com Keycloak)
 - **1. Integração MinIO no Backend Spring Boot (`feat/minio-drive`)**:
   - Adicionada dependência `io.minio:minio:8.5.14` (e `spring-boot-starter-test` em escopo `test`) ao `PromoScanner/backend/pom.xml`, com `<java.version>17</java.version>` alinhado ao `Dockerfile`.
