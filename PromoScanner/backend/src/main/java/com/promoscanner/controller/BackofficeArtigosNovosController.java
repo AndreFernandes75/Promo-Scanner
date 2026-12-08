@@ -18,6 +18,7 @@ import java.util.*;
  */
 @RestController
 @RequestMapping("/api/backoffice/artigos-novos")
+@CrossOrigin(origins = "*")
 public class BackofficeArtigosNovosController {
 
     private final JdbcTemplate jdbcTemplate;

@@ -37,6 +37,7 @@ import java.util.zip.ZipInputStream;
  * - POST /api/relatorio/repor      (repõe uma versão anterior do histórico e dispara refresh)
  */
 @RestController
+@CrossOrigin(origins = "*")
 public class RelatorioPowerBiController {
 
     public static final String PUBLISHED_KEY = "Relatorios-Oficiais/publicado/RELATORIO_ATUAL.xlsx";
