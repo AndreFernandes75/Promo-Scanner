@@ -61,7 +61,9 @@ public class KeycloakJwtFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getServletPath();
-        return !(path.startsWith("/api/drive") || path.startsWith("/api/relatorio"));
+        return !(path.startsWith("/api/drive")
+                || path.startsWith("/api/relatorio")
+                || path.startsWith("/api/backoffice"));
     }
 
     @Override
