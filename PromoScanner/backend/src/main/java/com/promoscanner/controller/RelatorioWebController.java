@@ -100,9 +100,12 @@ public class RelatorioWebController {
                             a.put("descricao", getStr(cols, headers, "Descrição do Artigo", 10));
                             a.put("umv", getStr(cols, headers, "UMV", 11));
                             a.put("tipoMarca", getStr(cols, headers, "Tipo de Marca", 8));
+                            a.put("codArea", getStr(cols, headers, "Cod. Área", 2));
                             a.put("area", getStr(cols, headers, "Desc. Área", 3));
+                            a.put("codDivisao", getStr(cols, headers, "Cod. Divisão", 4));
                             a.put("divisao", getStr(cols, headers, "Divisão", 5));
                             a.put("categoria", getStr(cols, headers, "Categoria", 6));
+                            a.put("subCategoria", getStr(cols, headers, "Sub-Categoria", 7));
                             String gestor = getStr(cols, headers, "GESTOR CATEGORIA", -1);
                             if (gestor.isBlank()) gestor = getStr(cols, headers, "Gestor de Categoria", 1);
                             a.put("gestor", gestor);
@@ -149,6 +152,16 @@ public class RelatorioWebController {
                             semHel.put("LIDL", getInt(cols, headers, "Nº SEMANAS HEL - LIDL", -1));
                             semHel.put("MCD", getInt(cols, headers, "Nº SEMANAS HEL - MCD", -1));
                             a.put("semanasHel", semHel);
+
+                            Map<String, List<Double>> historico = new LinkedHashMap<>();
+                            for (String prefix : List.of("PD", "CNT", "LIDL", "MCD", "AUCHAN", "ITM", "ALDI")) {
+                                List<Double> wks = new ArrayList<>(7);
+                                for (int w = 9; w <= 15; w++) {
+                                    wks.add(getNum(cols, headers, prefix + w, -1));
+                                }
+                                historico.put(prefix, wks);
+                            }
+                            a.put("historico", historico);
 
                             artigos.add(a);
                         });
@@ -198,9 +211,10 @@ public class RelatorioWebController {
             Files.deleteIfExists(tmp);
         }
 
-        // Enriquecer artigos com Promo_* e Conv_* calculados exatamente a partir da LISTA16 (regras DAX do Week16.tmdl)
+        // Enriquecer artigos com Promo_*, Conv_* e Desc_* calculados exatamente a partir da LISTA16 (regras DAX do Week16.tmdl)
         Map<String, Set<String>> convMap = new HashMap<>();
         Map<String, Set<String>> promoMap = new HashMap<>();
+        Map<String, Map<String, String>> descMap = new HashMap<>();
         for (Map<String, Object> l : levantamentos) {
             String chave = (String) l.get("chave");
             String ins = (String) l.get("insignia");
@@ -222,6 +236,11 @@ public class RelatorioWebController {
             if (isConv) {
                 convMap.computeIfAbsent(chave, k -> new HashSet<>()).add(ins);
             }
+
+            String dc = (String) l.get("descConcorrente");
+            if (dc != null && !dc.isBlank() && !"0".equals(dc) && !"0.0".equals(dc)) {
+                descMap.computeIfAbsent(chave, k -> new HashMap<>()).putIfAbsent(ins, dc);
+            }
         }
 
         List<String> allIns = List.of("CNT", "LIDL", "MCD", "AUCHAN", "ITM", "ALDI");
@@ -229,6 +248,7 @@ public class RelatorioWebController {
             String chave = (String) a.get("chave");
             Set<String> pSet = promoMap.getOrDefault(chave, Set.of());
             Set<String> cSet = convMap.getOrDefault(chave, Set.of());
+            Map<String, String> dMap = descMap.getOrDefault(chave, Map.of());
 
             Map<String, Boolean> promos = new LinkedHashMap<>();
             promos.put("PD", pSet.contains("PD"));
@@ -242,6 +262,12 @@ public class RelatorioWebController {
                 convs.put(ins, cSet.contains(ins));
             }
             a.put("convertido", convs);
+
+            Map<String, String> descs = new LinkedHashMap<>();
+            for (String ins : allIns) {
+                descs.put(ins, dMap.getOrDefault(ins, ""));
+            }
+            a.put("descs", descs);
         }
 
         Map<String, Object> out = new LinkedHashMap<>();
