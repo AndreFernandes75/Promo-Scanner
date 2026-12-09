@@ -3,6 +3,7 @@ package com.promoscanner.controller;
 import com.promoscanner.dto.DriveEntryDTO;
 import com.promoscanner.service.MinioStorageService;
 import org.apache.poi.ss.usermodel.*;
+import org.apache.poi.util.IOUtils;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -30,6 +31,7 @@ public class RelatorioWebController {
 
     public RelatorioWebController(MinioStorageService storageService) {
         this.storageService = storageService;
+        IOUtils.setByteArrayMaxOverride(300_000_000);
     }
 
     @GetMapping("/dados")
