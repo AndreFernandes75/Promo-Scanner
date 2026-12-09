@@ -1,5 +1,7 @@
 package com.promoscanner.controller;
 
+import com.promoscanner.service.ArtigosNovosExcelService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -22,9 +24,17 @@ import java.util.*;
 public class BackofficeArtigosNovosController {
 
     private final JdbcTemplate jdbcTemplate;
+    private final ArtigosNovosExcelService excelService;
 
-    public BackofficeArtigosNovosController(JdbcTemplate jdbcTemplate) {
+    @Autowired
+    public BackofficeArtigosNovosController(JdbcTemplate jdbcTemplate,
+                                            ArtigosNovosExcelService excelService) {
         this.jdbcTemplate = jdbcTemplate;
+        this.excelService = excelService;
+    }
+
+    BackofficeArtigosNovosController(JdbcTemplate jdbcTemplate) {
+        this(jdbcTemplate, null);
     }
 
     @GetMapping
@@ -110,6 +120,17 @@ public class BackofficeArtigosNovosController {
         int aprovados = 0;
         int adicionadosCabaz = 0;
         int jaExistiam = 0;
+        List<ArtigosNovosExcelService.ArtigoAprovadoInput> paraXlsx = new ArrayList<>();
+        Map<Long, String> codigosGerados = new LinkedHashMap<>();
+
+        Set<String> usedCodes = new HashSet<>();
+        usedCodes.addAll(jdbcTemplate.queryForList(
+                "SELECT DISTINCT codigo_artigo FROM cabaz_semanal WHERE codigo_artigo IS NOT NULL", String.class));
+        usedCodes.addAll(jdbcTemplate.queryForList(
+                "SELECT DISTINCT codigo_artigo FROM artigos_criados_app WHERE codigo_artigo IS NOT NULL", String.class));
+        if (excelService != null) {
+            usedCodes.addAll(excelService.collectExistingCodesFromXlsx());
+        }
 
         for (Long id : ids) {
             List<Map<String, Object>> rows = jdbcTemplate.queryForList(
@@ -124,11 +145,18 @@ public class BackofficeArtigosNovosController {
                 continue;
             }
             Map<String, Object> art = rows.get(0);
-            String codigo = art.get("codigo_artigo") != null && !art.get("codigo_artigo").toString().isBlank()
-                    ? art.get("codigo_artigo").toString().trim()
-                    : "APP-" + id;
+            String existingCode = art.get("codigo_artigo") == null ? "" : art.get("codigo_artigo").toString().trim();
+            String codigo;
+            if (!existingCode.isBlank() && !existingCode.startsWith("APP-")) {
+                codigo = existingCode;
+            } else if (excelService != null) {
+                codigo = excelService.generateUniqueRandomCode(usedCodes);
+            } else {
+                codigo = "APP-" + id;
+            }
+            codigosGerados.put(id, codigo);
 
-            jdbcTemplate.update("UPDATE artigos_criados_app SET validado = true WHERE id = ?", id);
+            jdbcTemplate.update("UPDATE artigos_criados_app SET validado = true, codigo_artigo = ? WHERE id = ?", codigo, id);
             aprovados++;
 
             int inserted = jdbcTemplate.update(
@@ -162,7 +190,24 @@ public class BackofficeArtigosNovosController {
             } else {
                 jaExistiam++;
             }
+
+            paraXlsx.add(new ArtigosNovosExcelService.ArtigoAprovadoInput(
+                    id,
+                    codigo,
+                    art.get("descricao_artigo") != null ? art.get("descricao_artigo").toString() : "",
+                    art.get("ean") != null ? art.get("ean").toString() : "",
+                    art.get("insignia") != null ? art.get("insignia").toString() : "",
+                    art.get("tipo_marca") != null ? art.get("tipo_marca").toString() : "",
+                    art.get("umv") != null ? art.get("umv").toString() : "UN",
+                    art.get("conteudo_liquido") != null ? art.get("conteudo_liquido").toString() : "",
+                    numeroCabaz,
+                    descricaoCabaz
+            ));
         }
+
+        ArtigosNovosExcelService.IntegracaoResult xlsxRes = excelService != null
+                ? excelService.gerarVersoesXlsx(paraXlsx)
+                : new ArtigosNovosExcelService.IntegracaoResult(List.of(), List.of());
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("status", "approved");
@@ -172,6 +217,9 @@ public class BackofficeArtigosNovosController {
         result.put("aprovados", aprovados);
         result.put("adicionadosCabaz", adicionadosCabaz);
         result.put("jaExistiam", jaExistiam);
+        result.put("codigosGerados", codigosGerados);
+        result.put("ficheirosGerados", xlsxRes.ficheirosGerados());
+        result.put("avisos", xlsxRes.avisos());
         return ResponseEntity.ok(result);
     }
 

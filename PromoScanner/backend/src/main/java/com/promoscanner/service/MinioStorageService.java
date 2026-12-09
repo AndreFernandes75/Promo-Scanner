@@ -294,6 +294,25 @@ public class MinioStorageService {
     }
 
     /**
+     * Grava bytes diretamente numa chave do bucket (ex.: ficheiros .xlsx versionados).
+     */
+    public void uploadBytes(String rawKey, byte[] data, String contentType) throws Exception {
+        ensureBucketAndDefaultFolders();
+        String key = sanitizeKey(rawKey);
+        if (key.isEmpty() || key.endsWith("/")) {
+            throw new IllegalArgumentException("Chave de destino inválida.");
+        }
+        try (InputStream in = new ByteArrayInputStream(data)) {
+            getClient().putObject(PutObjectArgs.builder()
+                    .bucket(bucket)
+                    .object(key)
+                    .stream(in, data.length, -1)
+                    .contentType(contentType != null ? contentType : "application/octet-stream")
+                    .build());
+        }
+    }
+
+    /**
      * Copia um objeto dentro do mesmo bucket (ex.: staging -> publicado / historico).
      */
     public void copyObject(String rawSourceKey, String rawTargetKey) throws Exception {

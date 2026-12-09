@@ -49,7 +49,7 @@ class BackofficeArtigosNovosControllerTest {
                         "ean", "5601234567890"
                 )
         ));
-        when(jdbc.update(contains("UPDATE artigos_criados_app"), eq(10L))).thenReturn(1);
+        when(jdbc.update(contains("UPDATE artigos_criados_app"), eq("999001"), eq(10L))).thenReturn(1);
         when(jdbc.update(contains("INSERT INTO cabaz_semanal"), any(Object[].class))).thenReturn(1);
 
         var ctrl = new BackofficeArtigosNovosController(jdbc);
