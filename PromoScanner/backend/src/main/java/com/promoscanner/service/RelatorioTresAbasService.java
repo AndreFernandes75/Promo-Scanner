@@ -68,7 +68,7 @@ public class RelatorioTresAbasService {
 
         byte[] outBytes = buildThreeSheetsBytes(sourceBytes, prevBytes);
         String generatedKey = "Relatorios-Oficiais/RELATORIO_" + semana + "_3abas.xlsx";
-        storageService.putObjectBytes(
+        storageService.uploadBytes(
                 generatedKey,
                 outBytes,
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
