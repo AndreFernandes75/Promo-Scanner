@@ -240,6 +240,41 @@ public class RelatorioWebController {
                             }
                             a.put("historico", historico);
 
+                            // Colunas exatas de numerador/denominador usadas pelas medidas DAX do Power BI (Highs.tmdl)
+                            // [totN, totD, mddN, mddD, mdfN, mdfD]
+                            Map<String, double[]> idxCols = new LinkedHashMap<>();
+                            idxCols.put("CNT", new double[]{
+                                    getNumZero(cols, 208), getNumZero(cols, 184),
+                                    getNumZero(cols, 209), getNumZero(cols, 185),
+                                    getNumZero(cols, 210), getNumZero(cols, 186)
+                            });
+                            idxCols.put("LIDL", new double[]{
+                                    getNumZero(cols, 220), getNumZero(cols, 196),
+                                    getNumZero(cols, 221), getNumZero(cols, 197),
+                                    getNumZero(cols, 222), getNumZero(cols, 198)
+                            });
+                            idxCols.put("MCD", new double[]{
+                                    getNumZero(cols, 224), getNumZero(cols, 200),
+                                    getNumZero(cols, 225), getNumZero(cols, 201),
+                                    getNumZero(cols, 226), getNumZero(cols, 202)
+                            });
+                            idxCols.put("AUCHAN", new double[]{
+                                    getNumZero(cols, 216), getNumZero(cols, 192),
+                                    getNumZero(cols, 217), getNumZero(cols, 193),
+                                    getNumZero(cols, 218), getNumZero(cols, 194)
+                            });
+                            idxCols.put("ITM", new double[]{
+                                    getNumZero(cols, 212), getNumZero(cols, 188),
+                                    getNumZero(cols, 213), getNumZero(cols, 189),
+                                    getNumZero(cols, 214), getNumZero(cols, 190)
+                            });
+                            idxCols.put("ALDI", new double[]{
+                                    getNumZero(cols, 230), getNumZero(cols, 204),
+                                    getNumZero(cols, 231), getNumZero(cols, 205),
+                                    getNumZero(cols, 232), getNumZero(cols, 206)
+                            });
+                            a.put("idx", idxCols);
+
                             artigos.add(a);
                         });
                     } else if (SHEET_LISTA.equals(name)) {
@@ -435,6 +470,19 @@ public class RelatorioWebController {
             return clean.isBlank() ? null : Double.parseDouble(clean);
         } catch (Exception e) {
             return null;
+        }
+    }
+
+    private double getNumZero(Map<Integer, String> cols, int colIdx) {
+        String raw = cols.get(colIdx);
+        if (raw == null) return 0.0;
+        String clean = raw.trim().replace("€", "").replace("%", "").replace(" ", "").replace(",", ".");
+        if (clean.isBlank() || clean.startsWith("#")) return 0.0;
+        try {
+            double d = Double.parseDouble(clean);
+            return Double.isFinite(d) ? d : 0.0;
+        } catch (Exception e) {
+            return 0.0;
         }
     }
 
