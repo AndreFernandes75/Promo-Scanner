@@ -119,6 +119,22 @@ public class RelatorioWebController {
                             precos.put("ALDI", getNum(cols, headers, "ALDI", -1));
                             a.put("precos", precos);
 
+                            Map<String, Boolean> promos = new LinkedHashMap<>();
+                            promos.put("PD", isPromoRaw(cols, headers, "PD"));
+                            promos.put("CNT", isPromoRaw(cols, headers, "CNT"));
+                            promos.put("LIDL", isPromoRaw(cols, headers, "LIDL"));
+                            promos.put("MCD", isPromoRaw(cols, headers, "MCD"));
+                            promos.put("AUCHAN", isPromoRaw(cols, headers, "AUCHAN"));
+                            promos.put("ITM", isPromoRaw(cols, headers, "ITM"));
+                            promos.put("ALDI", isPromoRaw(cols, headers, "ALDI"));
+                            a.put("promos", promos);
+
+                            Map<String, Boolean> convertido = new LinkedHashMap<>();
+                            convertido.put("CNT", isConv(cols, headers, "Preço CNT convertido? "));
+                            convertido.put("LIDL", isConv(cols, headers, "Preço LIDL convertido? "));
+                            convertido.put("MCD", isConv(cols, headers, "Preço MERCAD convertido? "));
+                            a.put("convertido", convertido);
+
                             Map<String, Double> vars = new LinkedHashMap<>();
                             vars.put("CNT", getNum(cols, headers, "VAR PD CNT", -1));
                             vars.put("LIDL", getNum(cols, headers, "VAR PD LIDL", -1));
@@ -152,8 +168,13 @@ public class RelatorioWebController {
                             l.put("loja", getStr(cols, headers, "Descrição de Loja", 10));
                             l.put("pvpPrateleira", getNum(cols, headers, "PVP Conc. Prateleira", 20));
                             l.put("pvpConvertido", getNum(cols, headers, "PVP Conc. Convertido", 21));
-                            l.put("pvpPromo", getNum(cols, headers, "PVP Conc. c/ Promo", 14));
+                            Double pvpPromo = getNum(cols, headers, "PVP Conc. c/ Promo", 14);
+                            l.put("pvpPromo", pvpPromo);
                             l.put("pvpConvPromo", getNum(cols, headers, "PVP Conc. Convertido c/ Promo", 15));
+                            Integer pConcFlag = getInt(cols, headers, "Promoção Concorrência", 55);
+                            Integer pPdFlag = getInt(cols, headers, "Promoção PD", 54);
+                            l.put("promoConc", (pConcFlag != null && pConcFlag == 1) || (pvpPromo != null && pvpPromo > 0));
+                            l.put("promoPd", pPdFlag != null && pPdFlag == 1);
                             l.put("descConcorrente", getStr(cols, headers, "Desc Artigo Concorrente", 24));
                             l.put("obs", getStr(cols, headers, "Desc_OBS", 26));
                             l.put("diretor", getStr(cols, headers, "Nome Director", 27));
@@ -264,6 +285,21 @@ public class RelatorioWebController {
     private Integer getInt(Map<Integer, String> cols, Map<String, Integer> headers, String name, int fallbackIdx) {
         Double d = getNum(cols, headers, name, fallbackIdx);
         return d == null ? null : (int) Math.round(d);
+    }
+
+    private boolean isPromoRaw(Map<Integer, String> cols, Map<String, Integer> headers, String name) {
+        Integer idx = headers.get(name);
+        if (idx == null || idx < 0) return false;
+        String raw = cols.get(idx);
+        return raw != null && raw.startsWith(" ") && !raw.trim().isBlank();
+    }
+
+    private boolean isConv(Map<Integer, String> cols, Map<String, Integer> headers, String name) {
+        String v = getStr(cols, headers, name, -1).toUpperCase(Locale.ROOT);
+        if (v.isBlank()) {
+            v = getStr(cols, headers, name.trim(), -1).toUpperCase(Locale.ROOT);
+        }
+        return v.startsWith("S") || v.equals("TRUE") || v.equals("1");
     }
 
     private String normalizeInsignia(String raw) {
