@@ -36,6 +36,7 @@ public class RelatorioWebController {
 
     private static final String SHEET_PVP = "PVP POR ARTIGO PROMO=\"_\"";
     private static final String SHEET_LISTA = "LISTA DETALHADA LEVANTAMENTOS";
+    public static final String WEB_PREFIX = "Relatorios-Oficiais/web/";
 
     private final MinioStorageService storageService;
 
@@ -47,49 +48,87 @@ public class RelatorioWebController {
         IOUtils.setByteArrayMaxOverride(300_000_000);
     }
 
+    @PostMapping("/publicar")
+    public ResponseEntity<?> publicarWeb(@RequestBody(required = false) Map<String, String> body) {
+        String sourceKey = body == null ? null : body.get("sourceKey");
+        if (sourceKey == null || sourceKey.isBlank() || !sourceKey.toLowerCase(Locale.ROOT).endsWith(".xlsx")) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", "sourceKey inválido (deve ser um ficheiro .xlsx)"));
+        }
+        try {
+            DriveEntryDTO stat = storageService.statObjectOrNull(sourceKey);
+            if (stat == null) {
+                return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                        .body(Map.of("error", "Ficheiro não encontrado: " + sourceKey));
+            }
+            String semanaInput = body.get("semana");
+            Integer weekNum = extractWeekNumber(semanaInput);
+            if (weekNum == null) weekNum = extractWeekNumber(stat.getName());
+            if (weekNum == null) {
+                return ResponseEntity.badRequest()
+                        .body(Map.of("error", "Não foi possível identificar o número da semana (ex.: 47, 48, 202649)."));
+            }
+            String targetKey = String.format("%sSEMANA_%02d.xlsx", WEB_PREFIX, weekNum);
+            storageService.copyObject(sourceKey, targetKey);
+            cachedPayloads.remove(targetKey);
+            cachedVersions.remove(targetKey);
+
+            Map<String, Object> resp = new LinkedHashMap<>();
+            resp.put("status", "published_web");
+            resp.put("semanaNum", weekNum);
+            resp.put("sourceKey", sourceKey);
+            resp.put("webKey", targetKey);
+            return ResponseEntity.ok(resp);
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Erro ao publicar no Portal Web: " + e.getMessage()));
+        }
+    }
+
     @GetMapping("/semanas")
     public ResponseEntity<?> getSemanas() {
         try {
-            Map<Integer, Map<String, Object>> byWeek = new TreeMap<>();
-            DriveEntryDTO currentStat = storageService.statObjectOrNull(RelatorioPowerBiController.PUBLISHED_KEY);
+            TreeMap<Integer, Map<String, Object>> byWeek = new TreeMap<>();
 
-            // Listar histórico de relatórios publicados
+            // 1. Prioridade: ficheiros publicados explicitamente para o Portal Web (Relatorios-Oficiais/web/SEMANA_XX.xlsx)
+            DriveListResponseDTO webList = storageService.listObjects(WEB_PREFIX);
+            if (webList != null && webList.getFiles() != null) {
+                for (DriveEntryDTO f : webList.getFiles()) {
+                    if (f.getName() == null || !f.getName().toLowerCase(Locale.ROOT).endsWith(".xlsx")) continue;
+                    Integer w = extractWeekNumber(f.getName());
+                    if (w == null || byWeek.containsKey(w)) continue;
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("semanaNum", w);
+                    item.put("semanaLabel", String.valueOf(w));
+                    item.put("key", f.getKey());
+                    item.put("name", f.getName());
+                    item.put("updatedAt", f.getLastModified());
+                    item.put("atual", false);
+                    byWeek.put(w, item);
+                }
+            }
+
+            // 2. Fallback: histórico de relatórios publicados (cada semana aponta SEMPRE para o seu próprio ficheiro!)
             DriveListResponseDTO hist = storageService.listObjects(RelatorioPowerBiController.HISTORY_PREFIX);
             if (hist != null && hist.getFiles() != null) {
                 for (DriveEntryDTO f : hist.getFiles()) {
                     if (f.getName() == null || !f.getName().toLowerCase(Locale.ROOT).endsWith(".xlsx")) continue;
                     Integer w = extractWeekNumber(f.getName());
-                    if (w == null) continue;
-                    // Ficheiros vêm ordenados por lastModified desc -> primeiro é o mais recente dessa semana
-                    if (!byWeek.containsKey(w)) {
-                        Map<String, Object> item = new LinkedHashMap<>();
-                        item.put("semanaNum", w);
-                        item.put("semanaLabel", String.valueOf(w));
-                        item.put("key", f.getKey());
-                        item.put("name", f.getName());
-                        item.put("updatedAt", f.getLastModified());
-                        item.put("atual", false);
-                        byWeek.put(w, item);
-                    }
+                    if (w == null || byWeek.containsKey(w)) continue;
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("semanaNum", w);
+                    item.put("semanaLabel", String.valueOf(w));
+                    item.put("key", f.getKey());
+                    item.put("name", f.getName());
+                    item.put("updatedAt", f.getLastModified());
+                    item.put("atual", false);
+                    byWeek.put(w, item);
                 }
             }
 
-            // Garantir que o relatório atual aparece e fica marcado como ATUAL
-            if (currentStat != null) {
-                int maxWeek = byWeek.isEmpty() ? 48 : ((TreeMap<Integer, Map<String, Object>>) byWeek).lastKey();
-                if (byWeek.containsKey(maxWeek)) {
-                    byWeek.get(maxWeek).put("atual", true);
-                    byWeek.get(maxWeek).put("key", RelatorioPowerBiController.PUBLISHED_KEY);
-                } else {
-                    Map<String, Object> item = new LinkedHashMap<>();
-                    item.put("semanaNum", maxWeek);
-                    item.put("semanaLabel", String.valueOf(maxWeek));
-                    item.put("key", RelatorioPowerBiController.PUBLISHED_KEY);
-                    item.put("name", currentStat.getName());
-                    item.put("updatedAt", currentStat.getLastModified());
-                    item.put("atual", true);
-                    byWeek.put(maxWeek, item);
-                }
+            // Marcar apenas a semana mais recente como ATUAL (sem nunca trocar a key de uma semana pela de outra!)
+            if (!byWeek.isEmpty()) {
+                byWeek.lastEntry().getValue().put("atual", true);
             }
 
             return ResponseEntity.ok(Map.of("items", new ArrayList<>(byWeek.values())));
@@ -100,12 +139,16 @@ public class RelatorioWebController {
     }
 
     private Integer extractWeekNumber(String name) {
-        if (name == null) return null;
-        java.util.regex.Matcher mIso = java.util.regex.Pattern.compile("20\\d{2}(\\d{2})").matcher(name);
+        if (name == null || name.isBlank()) return null;
+        String t = name.trim();
+        if (t.matches("\\d{1,2}")) {
+            return Integer.parseInt(t);
+        }
+        java.util.regex.Matcher mIso = java.util.regex.Pattern.compile("20\\d{2}(\\d{2})").matcher(t);
         if (mIso.find()) {
             return Integer.parseInt(mIso.group(1));
         }
-        java.util.regex.Matcher mW = java.util.regex.Pattern.compile("(?i)(?:W|semana[_\\s-]?)(\\d{1,2})").matcher(name);
+        java.util.regex.Matcher mW = java.util.regex.Pattern.compile("(?i)(?:W|semana[_\\s-]?)(\\d{1,2})").matcher(t);
         if (mW.find()) {
             return Integer.parseInt(mW.group(1));
         }
