@@ -169,14 +169,21 @@ public class RelatorioWebController {
                             l.put("pvpPrateleira", getNum(cols, headers, "PVP Conc. Prateleira", 20));
                             l.put("pvpConvertido", getNum(cols, headers, "PVP Conc. Convertido", 21));
                             Double pvpPromo = getNum(cols, headers, "PVP Conc. c/ Promo", 14);
+                            Double pvpConvPromo = getNum(cols, headers, "PVP Conc. Convertido c/ Promo", 15);
                             l.put("pvpPromo", pvpPromo);
-                            l.put("pvpConvPromo", getNum(cols, headers, "PVP Conc. Convertido c/ Promo", 15));
+                            l.put("pvpConvPromo", pvpConvPromo);
+                            l.put("pvpPdPromo", getNum(cols, headers, "PVP PD c/ Promo", 51));
+                            l.put("pvpPdPrat", getNum(cols, headers, "PVP PD Prateleira", 52));
+                            String obs = getStr(cols, headers, "Desc_OBS", 26);
                             Integer pConcFlag = getInt(cols, headers, "Promoção Concorrência", 55);
                             Integer pPdFlag = getInt(cols, headers, "Promoção PD", 54);
-                            l.put("promoConc", (pConcFlag != null && pConcFlag == 1) || (pvpPromo != null && pvpPromo > 0));
-                            l.put("promoPd", pPdFlag != null && pPdFlag == 1);
+                            boolean isPromoConc = "Promoção".equalsIgnoreCase(obs)
+                                    || (pConcFlag != null && pConcFlag == 1);
+                            boolean isPromoPd = pPdFlag != null && pPdFlag == 1;
+                            l.put("promoConc", isPromoConc);
+                            l.put("promoPd", isPromoPd);
                             l.put("descConcorrente", getStr(cols, headers, "Desc Artigo Concorrente", 24));
-                            l.put("obs", getStr(cols, headers, "Desc_OBS", 26));
+                            l.put("obs", obs);
                             l.put("diretor", getStr(cols, headers, "Nome Director", 27));
                             l.put("gestor", getStr(cols, headers, "Nome Category Manager", 28));
                             l.put("area", getStr(cols, headers, "Descricao Area", 30));
@@ -189,6 +196,52 @@ public class RelatorioWebController {
             }
         } finally {
             Files.deleteIfExists(tmp);
+        }
+
+        // Enriquecer artigos com Promo_* e Conv_* calculados exatamente a partir da LISTA16 (regras DAX do Week16.tmdl)
+        Map<String, Set<String>> convMap = new HashMap<>();
+        Map<String, Set<String>> promoMap = new HashMap<>();
+        for (Map<String, Object> l : levantamentos) {
+            String chave = (String) l.get("chave");
+            String ins = (String) l.get("insignia");
+            if (chave == null || ins == null) continue;
+
+            if (Boolean.TRUE.equals(l.get("promoPd"))) {
+                promoMap.computeIfAbsent(chave, k -> new HashSet<>()).add("PD");
+            }
+            if (Boolean.TRUE.equals(l.get("promoConc"))) {
+                promoMap.computeIfAbsent(chave, k -> new HashSet<>()).add(ins);
+            }
+
+            Double pp = (Double) l.get("pvpPromo");
+            Double pcp = (Double) l.get("pvpConvPromo");
+            Double pr = (Double) l.get("pvpPrateleira");
+            Double pcr = (Double) l.get("pvpConvertido");
+            boolean isConv = (pp != null && pcp != null && pp > 0 && pcp > 0 && Math.round(pp * 100.0) != Math.round(pcp * 100.0))
+                    || (pr != null && pcr != null && pr > 0 && pcr > 0 && Math.round(pr * 100.0) != Math.round(pcr * 100.0));
+            if (isConv) {
+                convMap.computeIfAbsent(chave, k -> new HashSet<>()).add(ins);
+            }
+        }
+
+        List<String> allIns = List.of("CNT", "LIDL", "MCD", "AUCHAN", "ITM", "ALDI");
+        for (Map<String, Object> a : artigos) {
+            String chave = (String) a.get("chave");
+            Set<String> pSet = promoMap.getOrDefault(chave, Set.of());
+            Set<String> cSet = convMap.getOrDefault(chave, Set.of());
+
+            Map<String, Boolean> promos = new LinkedHashMap<>();
+            promos.put("PD", pSet.contains("PD"));
+            for (String ins : allIns) {
+                promos.put(ins, pSet.contains(ins));
+            }
+            a.put("promos", promos);
+
+            Map<String, Boolean> convs = new LinkedHashMap<>();
+            for (String ins : allIns) {
+                convs.put(ins, cSet.contains(ins));
+            }
+            a.put("convertido", convs);
         }
 
         Map<String, Object> out = new LinkedHashMap<>();
