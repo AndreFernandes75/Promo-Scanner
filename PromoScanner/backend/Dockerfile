@@ -10,5 +10,7 @@ COPY src ./src
 RUN mvn package -DskipTests -B
 
 FROM eclipse-temurin:17-jdk-alpine
+RUN apk add --no-cache python3 py3-openpyxl
 COPY --from=build /app/target/*.jar app.jar
+COPY scripts/build_3abas.py /app/build_3abas.py
 ENTRYPOINT ["java","-jar","/app.jar"]
