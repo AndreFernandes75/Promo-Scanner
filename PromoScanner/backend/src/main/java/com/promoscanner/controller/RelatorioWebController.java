@@ -1,6 +1,7 @@
 package com.promoscanner.controller;
 
 import com.promoscanner.dto.DriveEntryDTO;
+import com.promoscanner.dto.DriveListResponseDTO;
 import com.promoscanner.service.MinioStorageService;
 import org.apache.poi.openxml4j.opc.OPCPackage;
 import org.apache.poi.openxml4j.opc.PackageAccess;
@@ -38,31 +39,107 @@ public class RelatorioWebController {
 
     private final MinioStorageService storageService;
 
-    private volatile String cachedVersion = null;
-    private volatile Map<String, Object> cachedPayload = null;
+    private final Map<String, String> cachedVersions = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, Map<String, Object>> cachedPayloads = new java.util.concurrent.ConcurrentHashMap<>();
 
     public RelatorioWebController(MinioStorageService storageService) {
         this.storageService = storageService;
         IOUtils.setByteArrayMaxOverride(300_000_000);
     }
 
-    @GetMapping("/dados")
-    public ResponseEntity<?> getDados(@RequestParam(value = "refresh", defaultValue = "false") boolean forceRefresh) {
+    @GetMapping("/semanas")
+    public ResponseEntity<?> getSemanas() {
         try {
-            DriveEntryDTO stat = storageService.statObjectOrNull(RelatorioPowerBiController.PUBLISHED_KEY);
-            if (stat == null) {
-                return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                        .body(Map.of("error", "Ainda não existe relatório publicado no Drive."));
-            }
-            String versionKey = stat.getSize() + "|" + stat.getLastModified();
-            if (!forceRefresh && versionKey.equals(cachedVersion) && cachedPayload != null) {
-                return ResponseEntity.ok(cachedPayload);
+            Map<Integer, Map<String, Object>> byWeek = new TreeMap<>();
+            DriveEntryDTO currentStat = storageService.statObjectOrNull(RelatorioPowerBiController.PUBLISHED_KEY);
+
+            // Listar histórico de relatórios publicados
+            DriveListResponseDTO hist = storageService.listObjects(RelatorioPowerBiController.HISTORY_PREFIX);
+            if (hist != null && hist.getFiles() != null) {
+                for (DriveEntryDTO f : hist.getFiles()) {
+                    if (f.getName() == null || !f.getName().toLowerCase(Locale.ROOT).endsWith(".xlsx")) continue;
+                    Integer w = extractWeekNumber(f.getName());
+                    if (w == null) continue;
+                    // Ficheiros vêm ordenados por lastModified desc -> primeiro é o mais recente dessa semana
+                    if (!byWeek.containsKey(w)) {
+                        Map<String, Object> item = new LinkedHashMap<>();
+                        item.put("semanaNum", w);
+                        item.put("semanaLabel", String.valueOf(w));
+                        item.put("key", f.getKey());
+                        item.put("name", f.getName());
+                        item.put("updatedAt", f.getLastModified());
+                        item.put("atual", false);
+                        byWeek.put(w, item);
+                    }
+                }
             }
 
-            byte[] bytes = storageService.readObjectBytes(RelatorioPowerBiController.PUBLISHED_KEY);
+            // Garantir que o relatório atual aparece e fica marcado como ATUAL
+            if (currentStat != null) {
+                int maxWeek = byWeek.isEmpty() ? 48 : ((TreeMap<Integer, Map<String, Object>>) byWeek).lastKey();
+                if (byWeek.containsKey(maxWeek)) {
+                    byWeek.get(maxWeek).put("atual", true);
+                    byWeek.get(maxWeek).put("key", RelatorioPowerBiController.PUBLISHED_KEY);
+                } else {
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("semanaNum", maxWeek);
+                    item.put("semanaLabel", String.valueOf(maxWeek));
+                    item.put("key", RelatorioPowerBiController.PUBLISHED_KEY);
+                    item.put("name", currentStat.getName());
+                    item.put("updatedAt", currentStat.getLastModified());
+                    item.put("atual", true);
+                    byWeek.put(maxWeek, item);
+                }
+            }
+
+            return ResponseEntity.ok(Map.of("items", new ArrayList<>(byWeek.values())));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Erro ao listar semanas: " + e.getMessage()));
+        }
+    }
+
+    private Integer extractWeekNumber(String name) {
+        if (name == null) return null;
+        java.util.regex.Matcher mIso = java.util.regex.Pattern.compile("20\\d{2}(\\d{2})").matcher(name);
+        if (mIso.find()) {
+            return Integer.parseInt(mIso.group(1));
+        }
+        java.util.regex.Matcher mW = java.util.regex.Pattern.compile("(?i)(?:W|semana[_\\s-]?)(\\d{1,2})").matcher(name);
+        if (mW.find()) {
+            return Integer.parseInt(mW.group(1));
+        }
+        return null;
+    }
+
+    @GetMapping("/dados")
+    public ResponseEntity<?> getDados(
+            @RequestParam(value = "refresh", defaultValue = "false") boolean forceRefresh,
+            @RequestParam(value = "key", required = false) String key) {
+        try {
+            String targetKey = (key != null && !key.isBlank()) ? key.trim() : RelatorioPowerBiController.PUBLISHED_KEY;
+            if (!targetKey.startsWith("Relatorios-Oficiais/") || !targetKey.toLowerCase(Locale.ROOT).endsWith(".xlsx")) {
+                return ResponseEntity.badRequest().body(Map.of("error", "Chave de relatório inválida."));
+            }
+
+            DriveEntryDTO stat = storageService.statObjectOrNull(targetKey);
+            if (stat == null) {
+                return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                        .body(Map.of("error", "Relatório não encontrado: " + targetKey));
+            }
+            String versionKey = stat.getSize() + "|" + stat.getLastModified();
+            if (!forceRefresh && versionKey.equals(cachedVersions.get(targetKey)) && cachedPayloads.containsKey(targetKey)) {
+                return ResponseEntity.ok(cachedPayloads.get(targetKey));
+            }
+
+            byte[] bytes = storageService.readObjectBytes(targetKey);
             Map<String, Object> parsed = parseStreaming(bytes, stat);
-            cachedVersion = versionKey;
-            cachedPayload = parsed;
+            if (cachedPayloads.size() >= 4) {
+                cachedPayloads.clear();
+                cachedVersions.clear();
+            }
+            cachedVersions.put(targetKey, versionKey);
+            cachedPayloads.put(targetKey, parsed);
             return ResponseEntity.ok(parsed);
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
