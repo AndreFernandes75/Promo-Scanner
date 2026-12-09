@@ -163,6 +163,7 @@ public class RelatorioWebController {
                         });
                     }
                     // LISTA HISTORICO é ignorada por completo -> zero RAM gasta!
+                    }
                 }
             }
         } finally {
