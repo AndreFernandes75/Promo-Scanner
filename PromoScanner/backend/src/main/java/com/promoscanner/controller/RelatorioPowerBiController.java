@@ -4,6 +4,8 @@ import com.promoscanner.dto.DriveEntryDTO;
 import com.promoscanner.dto.DriveListResponseDTO;
 import com.promoscanner.service.MinioStorageService;
 import com.promoscanner.service.PowerBiService;
+import com.promoscanner.service.RelatorioTresAbasService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.HttpHeaders;
@@ -52,16 +54,28 @@ public class RelatorioPowerBiController {
 
     private final MinioStorageService storageService;
     private final PowerBiService powerBiService;
+    private final RelatorioTresAbasService tresAbasService;
     private final String feedUsername;
     private final String feedPassword;
 
     public RelatorioPowerBiController(
             MinioStorageService storageService,
             PowerBiService powerBiService,
+            String feedUsername,
+            String feedPassword) {
+        this(storageService, powerBiService, null, feedUsername, feedPassword);
+    }
+
+    @Autowired
+    public RelatorioPowerBiController(
+            MinioStorageService storageService,
+            PowerBiService powerBiService,
+            @Autowired(required = false) RelatorioTresAbasService tresAbasService,
             @Value("${app.powerbi.feed-username:powerbi}") String feedUsername,
             @Value("${app.powerbi.feed-password:}") String feedPassword) {
         this.storageService = storageService;
         this.powerBiService = powerBiService;
+        this.tresAbasService = tresAbasService;
         this.feedUsername = feedUsername == null ? "" : feedUsername;
         this.feedPassword = feedPassword == null ? "" : feedPassword;
     }
@@ -118,7 +132,13 @@ public class RelatorioPowerBiController {
                         .body(Map.of("error", "Ficheiro de origem não encontrado: " + sourceKey));
             }
 
-            List<String> missingSheets = validateRequiredSheets(sourceKey);
+            Set<String> foundSheets = readSheetNames(sourceKey);
+            List<String> missingSheets = new ArrayList<>();
+            for (String req : REQUIRED_SHEETS) {
+                if (!foundSheets.contains(req)) {
+                    missingSheets.add(req);
+                }
+            }
             if (!missingSheets.isEmpty()) {
                 return ResponseEntity.badRequest()
                         .body(Map.of(
@@ -128,15 +148,22 @@ public class RelatorioPowerBiController {
             }
 
             String semana = sanitizeSemana(body.get("semana"));
+            String generatedKey = tresAbasService != null
+                    ? tresAbasService.buildIfNeeded(sourceKey, semana, foundSheets)
+                    : null;
+            String effectiveKey = generatedKey != null ? generatedKey : sourceKey;
             String historyKey = HISTORY_PREFIX + semana + "_" + TS_FMT.format(Instant.now()) + ".xlsx";
 
-            storageService.copyObject(sourceKey, PUBLISHED_KEY);
-            storageService.copyObject(sourceKey, historyKey);
+            storageService.copyObject(effectiveKey, PUBLISHED_KEY);
+            storageService.copyObject(effectiveKey, historyKey);
             Map<String, Object> refresh = powerBiService.triggerRefresh();
 
             Map<String, Object> response = new LinkedHashMap<>();
             response.put("status", "published");
             response.put("sourceKey", sourceKey);
+            if (generatedKey != null) {
+                response.put("generated3AbasKey", generatedKey);
+            }
             response.put("publishedKey", PUBLISHED_KEY);
             response.put("historyKey", historyKey);
             response.put("publishedBy", auth != null ? auth.getName() : "unknown");
@@ -215,7 +242,7 @@ public class RelatorioPowerBiController {
         }
     }
 
-    private List<String> validateRequiredSheets(String key) throws Exception {
+    private Set<String> readSheetNames(String key) throws Exception {
         Set<String> foundSheets = new HashSet<>();
         try (InputStream raw = storageService.downloadObject(key).stream();
              ZipInputStream zis = new ZipInputStream(raw)) {
@@ -239,13 +266,7 @@ public class RelatorioPowerBiController {
                 }
             }
         }
-        List<String> missing = new ArrayList<>();
-        for (String req : REQUIRED_SHEETS) {
-            if (!foundSheets.contains(req)) {
-                missing.add(req);
-            }
-        }
-        return missing;
+        return foundSheets;
     }
 
     private boolean isValidBasicAuth(String authHeader) {
