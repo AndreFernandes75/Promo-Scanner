@@ -3,7 +3,9 @@ package com.promoscanner.controller;
 import com.promoscanner.dto.DriveEntryDTO;
 import com.promoscanner.service.MinioStorageService;
 import org.apache.poi.openxml4j.opc.OPCPackage;
+import org.apache.poi.openxml4j.opc.PackageAccess;
 import org.apache.poi.ss.usermodel.DataFormatter;
+import org.apache.poi.util.IOUtils;
 import org.apache.poi.util.XMLHelper;
 import org.apache.poi.xssf.eventusermodel.ReadOnlySharedStringsTable;
 import org.apache.poi.xssf.eventusermodel.XSSFReader;
@@ -16,8 +18,9 @@ import org.springframework.web.bind.annotation.*;
 import org.xml.sax.InputSource;
 import org.xml.sax.XMLReader;
 
-import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
 
 /**
@@ -40,6 +43,7 @@ public class RelatorioWebController {
 
     public RelatorioWebController(MinioStorageService storageService) {
         this.storageService = storageService;
+        IOUtils.setByteArrayMaxOverride(300_000_000);
     }
 
     @GetMapping("/dados")
@@ -71,7 +75,10 @@ public class RelatorioWebController {
         List<Map<String, Object>> levantamentos = new ArrayList<>();
         String[] semanaHolder = new String[]{""};
 
-        try (OPCPackage pkg = OPCPackage.open(new ByteArrayInputStream(bytes))) {
+        Path tmp = Files.createTempFile("relatorio_web_", ".xlsx");
+        try {
+            Files.write(tmp, bytes);
+            try (OPCPackage pkg = OPCPackage.open(tmp.toFile(), PackageAccess.READ)) {
             ReadOnlySharedStringsTable strings = new ReadOnlySharedStringsTable(pkg);
             XSSFReader reader = new XSSFReader(pkg);
             StylesTable styles = reader.getStylesTable();
@@ -158,6 +165,8 @@ public class RelatorioWebController {
                     // LISTA HISTORICO é ignorada por completo -> zero RAM gasta!
                 }
             }
+        } finally {
+            Files.deleteIfExists(tmp);
         }
 
         Map<String, Object> out = new LinkedHashMap<>();
