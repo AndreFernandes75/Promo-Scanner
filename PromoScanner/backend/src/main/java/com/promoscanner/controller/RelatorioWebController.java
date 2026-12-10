@@ -477,8 +477,10 @@ public class RelatorioWebController {
             }
         };
 
+        // Passar styles=null evita que o DataFormatter arredonde números segundo a máscara
+        // visual do Excel (ex.: 0.00), preservando toda a precisão IEEE 754 (7+ casas decimais).
         XMLReader parser = XMLHelper.newXMLReader();
-        parser.setContentHandler(new XSSFSheetXMLHandler(styles, null, strings, handler, new DataFormatter(), false));
+        parser.setContentHandler(new XSSFSheetXMLHandler(null, null, strings, handler, new DataFormatter(), false));
         parser.parse(new InputSource(sheetStream));
     }
 
