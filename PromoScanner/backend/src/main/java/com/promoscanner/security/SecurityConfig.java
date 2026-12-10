@@ -21,7 +21,8 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http,
             JwtFilter jwtFilter,
-            KeycloakJwtFilter keycloakJwtFilter) throws Exception {
+            KeycloakJwtFilter keycloakJwtFilter,
+            ReportSsoJwtFilter reportSsoJwtFilter) throws Exception {
 
         return http
                 .cors(Customizer.withDefaults())
@@ -35,6 +36,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterAfter(keycloakJwtFilter, JwtFilter.class)
+                .addFilterAfter(reportSsoJwtFilter, KeycloakJwtFilter.class)
                 .build();
     }
 
