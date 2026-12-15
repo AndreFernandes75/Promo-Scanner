@@ -63,7 +63,7 @@ def test_convertido_vem_da_linha_do_preco_minimo():
     rows = [linha(100, "UN", "PROPRIA", "Lidl", 1.91, 1.91, desc="ALHO 500G", conv=1),
             linha(100, "UN", "PROPRIA", "LIDL", 1.51, 1.91, obs="Promoção", desc="ALHO UN", conv=0)]
     R = g.gerar(rows, ART, [{}] * 7, 202650)[0]
-    assert R["BH"] == 1.51
+    assert R["BH"] == " 1.51"  # promoção vem da recolha mais barata
     assert R["BJ"] == 0
     assert R["BK"] == "ALHO UN"
 
@@ -76,11 +76,29 @@ def test_convertido_mantem_se_quando_minimo_e_convertido():
     assert R["BJ"] == 1
 
 
-def test_convertido_empate_prefere_nao_convertido():
-    rows = [linha(100, "UN", "PROPRIA", "Mercadona", 1.92, 1.92, conv=1),
-            linha(100, "UN", "PROPRIA", "Mercadona", 1.92, 1.92, conv=0)]
+def test_convertido_empate_informacao_complementar():
+    rows = [linha(100, "UN", "PROPRIA", "Mercadona", 1.92, 1.92, conv=0),
+            linha(100, "UN", "PROPRIA", "Mercadona", 1.92, 1.92, conv=1, desc="ALHO KG")]
     R = g.gerar(rows, ART, [{}] * 7, 202650)[0]
-    assert R["CM"] == 0
+    assert R["CM"] == 1
+    assert R["CN"] == "ALHO KG"
+
+
+def test_promocao_vem_do_preco_minimo():
+    # recolha mais barata em promoção, outra mais cara sem promoção -> promoção
+    rows = [linha(100, "UN", "PROPRIA", "Lidl", 1.91, 1.91),
+            linha(100, "UN", "PROPRIA", "Lidl", 1.51, 1.91, obs="Promoção")]
+    assert g.gerar(rows, ART, [{}] * 7, 202650)[0]["BH"] == " 1.51"
+    # mínimo sem promoção, mais cara em promoção -> sem promoção
+    rows = [linha(100, "UN", "PROPRIA", "Lidl", 1.40, 1.40),
+            linha(100, "UN", "PROPRIA", "Lidl", 1.51, 1.91, obs="Promoção")]
+    assert g.gerar(rows, ART, [{}] * 7, 202650)[0]["BH"] == 1.4
+
+
+def test_promocao_empate_informacao_complementar():
+    rows = [linha(100, "UN", "PROPRIA", "Lidl", 1.51, 1.51),
+            linha(100, "UN", "PROPRIA", "Lidl", 1.51, 1.91, obs="Promoção")]
+    assert g.gerar(rows, ART, [{}] * 7, 202650)[0]["BH"] == " 1.51"
 
 
 def test_hel_conta_semanas_high():

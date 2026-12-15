@@ -194,19 +194,23 @@ def e_convertido(z) -> bool:
 
 
 def linha_do_minimo(lst):
-    """(Y, Z) da recolha que deu o preço mínimo.
+    """(Y, Z) da(s) recolha(s) que deram o preço mínimo.
 
     Correção ao VLOOKUP do RELATORIO manual (primeira ocorrência): a indicação de
-    conversão e a descrição passam a vir da mesma linha que o preço mostrado.
-    Em empate no mínimo, prefere-se uma linha não convertida (o preço existe sem conversão).
+    conversão e a descrição vêm da recolha com o preço mostrado. Em empate, a
+    informação é complementar: convertido se alguma das empatadas estiver convertida;
+    descrição = primeira não vazia (preferindo a da recolha convertida).
     """
     nums = [t for t in lst if isinstance(t[0], (int, float)) and not isinstance(t[0], bool)]
     if not nums:
         return None
     m = min(xround(t[0], 2) for t in nums)
     cand = [t for t in nums if xround(t[0], 2) == m]
-    escolhida = next((t for t in cand if not e_convertido(t[2])), cand[0])
-    return escolhida[1], escolhida[2]
+    conv = next((t for t in cand if e_convertido(t[2])), None)
+    z = conv[2] if conv else cand[0][2]
+    ordem = ([conv] if conv else []) + cand
+    y = next((t[1] for t in ordem if not is_blank(t[1]) and s(t[1]).strip() not in ("0", "0.0")), cand[0][1])
+    return y, z
 
 
 def aux_lista(r):
@@ -291,7 +295,12 @@ def preco_conc(lst):
     if a is None:
         return ""
     m = minifs(lst, 0)
-    return " " + xl_num_text(xround(m, 2)) if a == 1 else m
+    # Promoção vem da(s) recolha(s) com o preço mínimo; em empate basta uma marcar promoção
+    # (informação complementar). Difere do RELATORIO manual, que exigia todas as recolhas em promoção.
+    mins = [t for t in lst if isinstance(t[0], (int, float)) and not isinstance(t[0], bool)
+            and xround(t[0], 2) == xround(m, 2)]
+    promo = any(t[1] == 1 for t in mins) if mins else a == 1
+    return " " + xl_num_text(xround(m, 2)) if promo else m
 
 
 def hel(pd_v, x_v):
