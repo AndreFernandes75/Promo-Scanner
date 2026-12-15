@@ -57,6 +57,32 @@ def test_nunca_escreve_erros_excel():
     assert g.limpar(" 1.5") == " 1.5"
 
 
+def test_convertido_vem_da_linha_do_preco_minimo():
+    # Caso 893466 W50: Lidl Alverca convertido (1,91) aparece primeiro; LIDL Rio de Mouro
+    # não convertido em promoção (1,51) é o mínimo -> não pode surgir como convertido.
+    rows = [linha(100, "UN", "PROPRIA", "Lidl", 1.91, 1.91, desc="ALHO 500G", conv=1),
+            linha(100, "UN", "PROPRIA", "LIDL", 1.51, 1.91, obs="Promoção", desc="ALHO UN", conv=0)]
+    R = g.gerar(rows, ART, [{}] * 7, 202650)[0]
+    assert R["BH"] == 1.51
+    assert R["BJ"] == 0
+    assert R["BK"] == "ALHO UN"
+
+
+def test_convertido_mantem_se_quando_minimo_e_convertido():
+    rows = [linha(100, "UN", "PROPRIA", "Lidl", 2.39, 2.39, conv=0),
+            linha(100, "UN", "PROPRIA", "Lidl", 1.91, 1.91, conv=1)]
+    R = g.gerar(rows, ART, [{}] * 7, 202650)[0]
+    assert R["BH"] == 1.91
+    assert R["BJ"] == 1
+
+
+def test_convertido_empate_prefere_nao_convertido():
+    rows = [linha(100, "UN", "PROPRIA", "Mercadona", 1.92, 1.92, conv=1),
+            linha(100, "UN", "PROPRIA", "Mercadona", 1.92, 1.92, conv=0)]
+    R = g.gerar(rows, ART, [{}] * 7, 202650)[0]
+    assert R["CM"] == 0
+
+
 def test_hel_conta_semanas_high():
     hist = [{"PROPRIA100UN": {"PD": 2.0, "CNT": 1.0, "LIDL": None, "MCD": None, "AUCHAN": None, "ITM": None, "ALDI": None}}] * 7
     rows = [linha(100, "UN", "PROPRIA", "Continente", 0.5, 0.5, pd_promo=1.0, pd_prat=1.0)]

@@ -168,18 +168,45 @@ def preparar_lista(rows):
     conc_by = defaultdict(list)    # AO -> [(AY, BD)]
     x_first = {}                   # X (marca&artigo&insígnia) -> (Y, Z)
     dir_first = {}                 # artigo -> diretor
+    conc_rows = defaultdict(list)  # AO -> [(AY, Y, Z)] para alinhar 'convertido?' com o preço mínimo
     for r in rows:
         E, H, I = r[L_E], r[L_H], r[L_I]
         x = aux_lista(r)
         pd_by[u(x["AN"])].append((x["BB"], x["BC"]))
         conc_by[u(x["AO"])].append((x["AY"], x["BD"]))
+        conc_rows[u(x["AO"])].append((x["AY"], r[L_Y], r[L_Z]))
         xk = u(s(H) + s(E) + s(I))
         if xk not in x_first:
             x_first[xk] = (r[L_Y], r[L_Z])
         ek = u(E)
         if ek not in dir_first:
             dir_first[ek] = r[L_AB]
-    return pd_by, conc_by, x_first, dir_first
+    return pd_by, conc_by, x_first, dir_first, conc_rows
+
+
+def e_convertido(z) -> bool:
+    """Valor da coluna 'convertido?' da LISTA indica conversão."""
+    if isinstance(z, bool):
+        return z
+    if isinstance(z, (int, float)):
+        return z != 0
+    return u(z) in ("1", "S", "SIM", "Y", "YES", "TRUE", "VERDADEIRO", "CONVERTIDO")
+
+
+def linha_do_minimo(lst):
+    """(Y, Z) da recolha que deu o preço mínimo.
+
+    Correção ao VLOOKUP do RELATORIO manual (primeira ocorrência): a indicação de
+    conversão e a descrição passam a vir da mesma linha que o preço mostrado.
+    Em empate no mínimo, prefere-se uma linha não convertida (o preço existe sem conversão).
+    """
+    nums = [t for t in lst if isinstance(t[0], (int, float)) and not isinstance(t[0], bool)]
+    if not nums:
+        return None
+    m = min(xround(t[0], 2) for t in nums)
+    cand = [t for t in nums if xround(t[0], 2) == m]
+    escolhida = next((t for t in cand if not e_convertido(t[2])), cand[0])
+    return escolhida[1], escolhida[2]
 
 
 def aux_lista(r):
@@ -309,7 +336,7 @@ def ratio(pd_v, x_v):
 
 
 def gerar(lista_rows, artigos, historicos, semana, excluir=()):
-    pd_by, conc_by, x_first, dir_first = preparar_lista(lista_rows)
+    pd_by, conc_by, x_first, dir_first, conc_rows = preparar_lista(lista_rows)
     excluir = {u(k) for k in excluir}
     linhas = []
     for a in artigos:
@@ -340,12 +367,18 @@ def gerar(lista_rows, artigos, historicos, semana, excluir=()):
             ao = u(s(a["artigo"]) + insk + s(a["tipo"]) + s(a["umv"]))
             R[col] = preco_conc(conc_by.get(ao, []))
         U = R["U"]
-        # convertido? / descrição (VLOOKUP primeira ocorrência; vazio -> 0)
-        for flag_col, desc_col, ins_flag, ins_desc in (("AG", "AH", "Continente", "Continente"),
-                                                       ("BJ", "BK", "Lidl", "LIDL"),
-                                                       ("CM", "CN", "Mercadona", "MERCADONA")):
-            f = x_first.get(u(s(a["tipo"]) + s(a["artigo"]) + ins_flag))
-            d = x_first.get(u(s(a["tipo"]) + s(a["artigo"]) + ins_desc))
+        # convertido? / descrição: da recolha que deu o preço mínimo (vazio -> 0).
+        # Sem preço numérico, mantém-se o VLOOKUP da primeira ocorrência do RELATORIO manual.
+        for flag_col, desc_col, ins_flag, ins_desc, insk in (("AG", "AH", "Continente", "Continente", "CONTINENTE"),
+                                                             ("BJ", "BK", "Lidl", "LIDL", "LIDL"),
+                                                             ("CM", "CN", "Mercadona", "MERCADONA", "MERCADONA")):
+            ao = u(s(a["artigo"]) + insk + s(a["tipo"]) + s(a["umv"]))
+            mn = linha_do_minimo(conc_rows.get(ao, []))
+            if mn is not None:
+                f = d = mn
+            else:
+                f = x_first.get(u(s(a["tipo"]) + s(a["artigo"]) + ins_flag))
+                d = x_first.get(u(s(a["tipo"]) + s(a["artigo"]) + ins_desc))
             R[flag_col] = "" if f is None else (0 if f[1] is None else f[1])
             R[desc_col] = "" if d is None else (0 if d[0] is None else d[0])
         # VAR e rácios
