@@ -366,64 +366,7 @@ public class RelatorioWebController {
             Files.deleteIfExists(tmp);
         }
 
-        // Enriquecer artigos com Promo_*, Conv_* e Desc_* calculados exatamente a partir da LISTA16 (regras DAX do Week16.tmdl)
-        Map<String, Set<String>> convMap = new HashMap<>();
-        Map<String, Set<String>> promoMap = new HashMap<>();
-        Map<String, Map<String, String>> descMap = new HashMap<>();
-        for (Map<String, Object> l : levantamentos) {
-            String chave = (String) l.get("chave");
-            String ins = (String) l.get("insignia");
-            if (chave == null || ins == null) continue;
-
-            if (Boolean.TRUE.equals(l.get("promoPd"))) {
-                promoMap.computeIfAbsent(chave, k -> new HashSet<>()).add("PD");
-            }
-            if (Boolean.TRUE.equals(l.get("promoConc"))) {
-                promoMap.computeIfAbsent(chave, k -> new HashSet<>()).add(ins);
-            }
-
-            Double pp = (Double) l.get("pvpPromo");
-            Double pcp = (Double) l.get("pvpConvPromo");
-            Double pr = (Double) l.get("pvpPrateleira");
-            Double pcr = (Double) l.get("pvpConvertido");
-            boolean isConv = (pp != null && pcp != null && pp > 0 && pcp > 0 && Math.round(pp * 100.0) != Math.round(pcp * 100.0))
-                    || (pr != null && pcr != null && pr > 0 && pcr > 0 && Math.round(pr * 100.0) != Math.round(pcr * 100.0));
-            if (isConv) {
-                convMap.computeIfAbsent(chave, k -> new HashSet<>()).add(ins);
-            }
-
-            String dc = (String) l.get("descConcorrente");
-            if (dc != null && !dc.isBlank() && !"0".equals(dc) && !"0.0".equals(dc)) {
-                descMap.computeIfAbsent(chave, k -> new HashMap<>()).putIfAbsent(ins, dc);
-            }
-        }
-
-        List<String> allIns = List.of("CNT", "LIDL", "MCD", "AUCHAN", "ITM", "ALDI");
-        for (Map<String, Object> a : artigos) {
-            String chave = (String) a.get("chave");
-            Set<String> pSet = promoMap.getOrDefault(chave, Set.of());
-            Set<String> cSet = convMap.getOrDefault(chave, Set.of());
-            Map<String, String> dMap = descMap.getOrDefault(chave, Map.of());
-
-            Map<String, Boolean> promos = new LinkedHashMap<>();
-            promos.put("PD", pSet.contains("PD"));
-            for (String ins : allIns) {
-                promos.put(ins, pSet.contains(ins));
-            }
-            a.put("promos", promos);
-
-            Map<String, Boolean> convs = new LinkedHashMap<>();
-            for (String ins : allIns) {
-                convs.put(ins, cSet.contains(ins));
-            }
-            a.put("convertido", convs);
-
-            Map<String, String> descs = new LinkedHashMap<>();
-            for (String ins : allIns) {
-                descs.put(ins, dMap.getOrDefault(ins, ""));
-            }
-            a.put("descs", descs);
-        }
+        enriquecerComLista(artigos, levantamentos);
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("semana", semanaHolder[0]);
@@ -433,6 +376,104 @@ public class RelatorioWebController {
         out.put("artigos", artigos);
         out.put("levantamentos", levantamentos);
         return out;
+    }
+
+    /**
+     * Enriquece os artigos com promos / convertido / descs a partir da LISTA DETALHADA.
+     *
+     * Regras (por artigo e insígnia):
+     * - Conversão de uma recolha: PVP c/ Promo ≠ PVP Convertido c/ Promo, ou PVP Prateleira ≠ PVP Convertido.
+     * - Preço de uma recolha = menor entre PVP Convertido c/ Promo e PVP Convertido (o preço que entra no relatório).
+     * - Conversão, promoção e descrição vêm da recolha com o preço mais baixo.
+     * - Em empate no preço mais baixo, a informação é complementar: basta uma das recolhas empatadas
+     *   estar convertida / em promoção; descrição = primeira preenchida (preferindo a convertida).
+     * - Recolhas sem preço só contam se a insígnia não tiver nenhuma recolha com preço.
+     * - Promoção PD mantém-se: qualquer recolha com Promoção PD = 1.
+     */
+    static void enriquecerComLista(List<Map<String, Object>> artigos, List<Map<String, Object>> levantamentos) {
+        Set<String> promoPd = new HashSet<>();
+        Map<String, List<Map<String, Object>>> porChaveIns = new HashMap<>();
+        for (Map<String, Object> l : levantamentos) {
+            String chave = (String) l.get("chave");
+            String ins = (String) l.get("insignia");
+            if (chave == null || ins == null) continue;
+            if (Boolean.TRUE.equals(l.get("promoPd"))) {
+                promoPd.add(chave);
+            }
+            porChaveIns.computeIfAbsent(chave + "\u0000" + ins, k -> new ArrayList<>()).add(l);
+        }
+
+        List<String> allIns = List.of("CNT", "LIDL", "MCD", "AUCHAN", "ITM", "ALDI");
+        for (Map<String, Object> a : artigos) {
+            String chave = (String) a.get("chave");
+            Map<String, Boolean> promos = new LinkedHashMap<>();
+            Map<String, Boolean> convs = new LinkedHashMap<>();
+            Map<String, String> descs = new LinkedHashMap<>();
+            promos.put("PD", promoPd.contains(chave));
+            for (String ins : allIns) {
+                List<Map<String, Object>> rows = porChaveIns.getOrDefault(chave + "\u0000" + ins, List.of());
+                List<Map<String, Object>> sel = recolhasDoPrecoMinimo(rows);
+                boolean conv = false, promo = false;
+                for (Map<String, Object> l : sel) {
+                    if (isConvertida(l)) conv = true;
+                    if (Boolean.TRUE.equals(l.get("promoConc"))) promo = true;
+                }
+                List<Map<String, Object>> ordem = new ArrayList<>();
+                sel.stream().filter(RelatorioWebController::isConvertida).forEach(ordem::add);
+                ordem.addAll(sel);
+                String desc = "";
+                for (Map<String, Object> l : ordem) {
+                    String dc = (String) l.get("descConcorrente");
+                    if (dc != null && !dc.isBlank() && !"0".equals(dc) && !"0.0".equals(dc)) {
+                        desc = dc;
+                        break;
+                    }
+                }
+                promos.put(ins, promo);
+                convs.put(ins, conv);
+                descs.put(ins, desc);
+            }
+            a.put("promos", promos);
+            a.put("convertido", convs);
+            a.put("descs", descs);
+        }
+    }
+
+    /** Recolhas cujo preço (arredondado ao cêntimo) é o mais baixo; se nenhuma tiver preço, devolve todas. */
+    static List<Map<String, Object>> recolhasDoPrecoMinimo(List<Map<String, Object>> rows) {
+        Long min = null;
+        for (Map<String, Object> l : rows) {
+            Long p = precoCentimos(l);
+            if (p != null && (min == null || p < min)) min = p;
+        }
+        if (min == null) return rows;
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> l : rows) {
+            if (min.equals(precoCentimos(l))) out.add(l);
+        }
+        return out;
+    }
+
+    private static Long precoCentimos(Map<String, Object> l) {
+        Long best = null;
+        for (String k : new String[]{"pvpConvPromo", "pvpConvertido"}) {
+            Object v = l.get(k);
+            if (v instanceof Number n && n.doubleValue() > 0) {
+                long c = Math.round(n.doubleValue() * 100.0);
+                if (best == null || c < best) best = c;
+            }
+        }
+        return best;
+    }
+
+    static boolean isConvertida(Map<String, Object> l) {
+        return difere(l.get("pvpPromo"), l.get("pvpConvPromo")) || difere(l.get("pvpPrateleira"), l.get("pvpConvertido"));
+    }
+
+    private static boolean difere(Object a, Object b) {
+        if (!(a instanceof Number x) || !(b instanceof Number y)) return false;
+        if (x.doubleValue() <= 0 || y.doubleValue() <= 0) return false;
+        return Math.round(x.doubleValue() * 100.0) != Math.round(y.doubleValue() * 100.0);
     }
 
     @FunctionalInterface
