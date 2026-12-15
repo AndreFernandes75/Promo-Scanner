@@ -101,6 +101,21 @@ def test_promocao_empate_informacao_complementar():
     assert g.gerar(rows, ART, [{}] * 7, 202650)[0]["BH"] == " 1.51"
 
 
+def test_convertido_calculado_pelos_precos_da_lista():
+    # Lidl Alverca: 2,39 -> 1,91 (convertido); LIDL Rio de Mouro: 1,51 = 1,51 (não convertido)
+    a = linha(100, "UN", "PROPRIA", "Lidl", 1.91, 1.91, conv="N")
+    a[g.L_P - 1], a[g.L_V - 1] = 2.39, 2.39
+    b = linha(100, "UN", "PROPRIA", "LIDL", 1.51, 1.91, obs="Promoção", conv="S")
+    b[g.L_P - 1], b[g.L_V - 1] = 1.51, 1.91
+    assert g.convertido_lista(a) == 1
+    assert g.convertido_lista(b) == 0
+    R = g.gerar([a, b], ART, [{}] * 7, 202650)[0]
+    assert R["BH"] == " 1.51" and R["BJ"] == 0
+    # se o mínimo for o convertido, sinaliza
+    a2 = list(a); a2[g.L_P], a2[g.L_V] = 1.40, 1.40
+    assert g.gerar([a2, b], ART, [{}] * 7, 202650)[0]["BJ"] == 1
+
+
 def test_hel_conta_semanas_high():
     hist = [{"PROPRIA100UN": {"PD": 2.0, "CNT": 1.0, "LIDL": None, "MCD": None, "AUCHAN": None, "ITM": None, "ALDI": None}}] * 7
     rows = [linha(100, "UN", "PROPRIA", "Continente", 0.5, 0.5, pd_promo=1.0, pd_prat=1.0)]

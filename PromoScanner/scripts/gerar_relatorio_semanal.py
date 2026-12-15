@@ -174,7 +174,7 @@ def preparar_lista(rows):
         x = aux_lista(r)
         pd_by[u(x["AN"])].append((x["BB"], x["BC"]))
         conc_by[u(x["AO"])].append((x["AY"], x["BD"]))
-        conc_rows[u(x["AO"])].append((x["AY"], r[L_Y], r[L_Z]))
+        conc_rows[u(x["AO"])].append((x["AY"], r[L_Y], convertido_lista(r)))
         xk = u(s(H) + s(E) + s(I))
         if xk not in x_first:
             x_first[xk] = (r[L_Y], r[L_Z])
@@ -182,6 +182,17 @@ def preparar_lista(rows):
         if ek not in dir_first:
             dir_first[ek] = r[L_AB]
     return pd_by, conc_by, x_first, dir_first, conc_rows
+
+
+def convertido_lista(r):
+    """Conversão indicada pela própria LISTA DETALHADA: 1 se o PVP c/ Promo ou o PVP Prateleira
+    for diferente do respetivo PVP Convertido (tolerância de arredondamento 0,005 €); senão 0.
+    Sem nenhum par de preços numérico, usa-se a coluna 'convertido?' (Z)."""
+    pares = ((r[L_P - 1], r[L_P]), (r[L_V - 1], r[L_V]))
+    num_pares = [(a, b) for a, b in pares if num(a) is not None and num(b) is not None]
+    if not num_pares:
+        return r[L_Z]
+    return 1 if any(abs(num(a) - num(b)) > 0.005 for a, b in num_pares) else 0
 
 
 def e_convertido(z) -> bool:
