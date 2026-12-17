@@ -131,6 +131,21 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-12-17 (Keycloak DEV: Contas Admin Levelsource/Cliente, Logout HTTPS e Recuperação de Password via SMTP)
+- **1. Contas `admin` Reais Criadas no Keycloak em DEV (`159.173.143.87`, `promoscanner_keycloak`, realm `promoscanner`)**:
+  - Criados 6 utilizadores com roles `admin`, `operator`, `viewer` (e `realm-admin` em `realm-management`) e `requiredActions: ["UPDATE_PASSWORD"]` (alteração obrigatória de password no 1.º login; **zero passwords versionadas em Git**):
+    - `andre.fernandes@levelsource.pt` (`andre.fernandes`)
+    - `dev@levelsource.pt` (`dev`)
+    - `rosa.mendes@jeronimo-martins.com` (`rosa.mendes`)
+    - `florbela.monteiro.baptista@jeronimo-martins.com` (`florbela.monteiro.baptista`)
+    - `gabriella.carpinteira@jeronimo-martins.com` (`gabriella.carpinteira`)
+    - `joao.antunes@jeronimo-martins.com` (`joao.antunes`)
+- **2. Correção de Logout OIDC HTTPS (`invalid_redirect_uri`)**:
+  - Atualizado o cliente `promoscanner-backoffice` em direto via `kcadm.sh` (e sincronizado em `Promo-Scanner-Backoffice/keycloak/realm-export.json`, commit `5b73b78` em `feat/relatorio-powerbi-ui`) para autorizar `https://backoffice.levelsourcelda.com` e `https://relatorios.levelsourcelda.com` (com e sem `/*`) em `redirectUris`, `webOrigins` e `attributes["post.logout.redirect.uris"]`.
+- **3. SMTP e Recuperação de Password ("Esqueceu-se da palavra-passe?")**:
+  - Configurado `smtpServer` no realm `promoscanner` (`smtp.gmail.com:587`, `STARTTLS`, remetente `"Promo-Scanner Backoffice" <promoscannersupport@gmail.com>`), validado com envio real de email de redefinição.
+  - Isolamento garantido: as contas do Keycloak vivem na BD H2 persistente do volume `promo-scanner-backoffice_keycloak_data` (100% independentes da tabela `users` da app móvel no PostgreSQL). **Regra crítica**: nunca apagar o volume `promo-scanner-backoffice_keycloak_data` (`docker compose down -v`) em DEV.
+
 ### 2026-12-08 (Backoffice DEV 100% Real + Publicação Power BI + Artigos Novos + Sync Diário 21h PROD → DEV)
 - **1. Backend (`AndreFernandes75/Promo-Scanner`, branch `feat/relatorio-powerbi-api`)**:
   - `RelatorioPowerBiController` + `PowerBiService`: feed `GET /powerbi/dados.xlsx` (HTTP Basic Auth, fail-closed se sem password), `POST /api/relatorio/publicar`, `GET /api/relatorio/estado`, `GET /api/relatorio/versoes`, `POST /api/relatorio/repor`.
