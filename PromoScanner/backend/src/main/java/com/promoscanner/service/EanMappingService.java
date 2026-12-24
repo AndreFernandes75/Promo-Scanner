@@ -34,7 +34,9 @@ public class EanMappingService {
                             String normIns = normalizeInsignia(entry.getInsignia());
                             if (!normEan.isEmpty() && !normArt.isEmpty()) {
                                 eanToArtigo.put(normEan, normArt);
-                                artigoToEan.put(normArt, normEan);
+                                if ("geral".equals(normIns) || !artigoToEan.containsKey(normArt)) {
+                                    artigoToEan.put(normArt, normEan);
+                                }
                                 if (!normIns.isEmpty()) {
                                     artigoInsigniaToEan.put(normArt + "#" + normIns, normEan);
                                 }
@@ -83,17 +85,41 @@ public class EanMappingService {
 
         String normalizedInsignia = normalizeInsignia(rawInsignia);
         if (!normalizedInsignia.isEmpty()) {
-            String key = normalizedArtigo + "#" + normalizedInsignia;
-            String mapped = artigoInsigniaToEan.get(key);
-            if (mapped == null && normalizedArtigo.startsWith("0")) {
-                mapped = artigoInsigniaToEan.get(normalizedArtigo.replaceFirst("^0+", "") + "#" + normalizedInsignia);
-            }
+            String mapped = lookupArtigoInsignia(normalizedArtigo, normalizedInsignia);
             if (mapped != null) {
                 return Optional.of(mapped);
             }
+            // Mainland Continente group fallback (strictly excluding Continente Madeira)
+            if (isMainlandContinenteNormalized(normalizedInsignia)) {
+                for (String sib : List.of("continente", "cntbomdia", "cntmodelo")) {
+                    if (!sib.equals(normalizedInsignia)) {
+                        mapped = lookupArtigoInsignia(normalizedArtigo, sib);
+                        if (mapped != null) {
+                            return Optional.of(mapped);
+                        }
+                    }
+                }
+            }
+            // Fallback strictly to 'Geral' (multimarca) so private-label / Madeira EANs never leak across insignias
+            String geralEan = lookupArtigoInsignia(normalizedArtigo, "geral");
+            return Optional.ofNullable(geralEan);
         }
 
         return findEanForArtigo(rawArtigo);
+    }
+
+    private String lookupArtigoInsignia(String normalizedArtigo, String normalizedInsignia) {
+        String mapped = artigoInsigniaToEan.get(normalizedArtigo + "#" + normalizedInsignia);
+        if (mapped == null && normalizedArtigo.startsWith("0")) {
+            mapped = artigoInsigniaToEan.get(normalizedArtigo.replaceFirst("^0+", "") + "#" + normalizedInsignia);
+        }
+        return mapped;
+    }
+
+    static boolean isMainlandContinenteNormalized(String normIns) {
+        return "continente".equals(normIns)
+                || "cntbomdia".equals(normIns)
+                || "cntmodelo".equals(normIns);
     }
 
     public Optional<String> findEanForArtigo(String rawArtigo) {

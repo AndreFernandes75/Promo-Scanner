@@ -58,11 +58,11 @@ public class ArtigosNovosExcelService {
     public Set<String> collectExistingCodesFromXlsx() {
         Set<String> codes = new HashSet<>();
         try {
-            String eansKey = findLatestMatching("Cabazes/", "ean");
+            String eansKey = findLatestEansKey();
             if (eansKey != null) {
                 extractCodesFromColumn(eansKey, 0, 1, codes);
             }
-            String cabazKey = findLatestMatching("Cabazes/", "cabaz de shopping");
+            String cabazKey = findLatestMatching("Cabazes/", "cabaz");
             if (cabazKey != null) {
                 extractCodesFromColumn(cabazKey, 3, 2, codes);
             }
@@ -70,6 +70,28 @@ public class ArtigosNovosExcelService {
             // Se o MinIO estiver indisponível, o chamador já usa os códigos da BD como base
         }
         return codes;
+    }
+
+    private String findLatestEansKey() throws Exception {
+        String inDedicatedFolder = findLatestMatching("EAN Cabaz Total/", "ean");
+        if (inDedicatedFolder != null) {
+            return inDedicatedFolder;
+        }
+        return findLatestMatching("Cabazes/", "ean");
+    }
+
+    static boolean isPrivateLabelOrRegionalExclusive(String tipoMarca, String ean, String insignia) {
+        String tm = tipoMarca == null ? "" : tipoMarca.trim().toUpperCase(Locale.ROOT);
+        if (tm.contains("PROPRIA") || tm.contains("PRÓPRIA") || tm.equals("MP")) {
+            return true;
+        }
+        String cleanEan = ean == null ? "" : ean.trim();
+        if (cleanEan.startsWith("5601312") || cleanEan.startsWith("5601493")
+                || cleanEan.startsWith("8480000") || cleanEan.startsWith("5604260")) {
+            return true;
+        }
+        String ins = insignia == null ? "" : insignia.trim().toUpperCase(Locale.ROOT);
+        return ins.contains("MADEIRA") && tm.isEmpty();
     }
 
     public String generateUniqueRandomCode(Set<String> usedCodes) {
@@ -98,16 +120,21 @@ public class ArtigosNovosExcelService {
         }
         String ts = TS_FMT.format(Instant.now());
 
-        // 1. EANs_cabaz total
+        // 1. EANs_cabaz total (apenas multimarca / Geral para não contaminar outras insígnias nem Madeira)
         try {
-            String src = findLatestMatching("Cabazes/", "ean");
-            if (src != null) {
-                String outKey = versionedKey(src, ts);
-                byte[] updated = appendToEansWorkbook(storageService.readObjectBytes(src), artigos);
-                storageService.uploadBytes(outKey, updated, XLSX_MIME);
-                generated.add(outKey);
-            } else {
-                warnings.add("Ficheiro de EANs não encontrado em Cabazes/");
+            List<ArtigoAprovadoInput> geralArtigos = artigos.stream()
+                    .filter(a -> !isPrivateLabelOrRegionalExclusive(a.tipoMarca(), a.ean(), a.insignia()))
+                    .toList();
+            if (!geralArtigos.isEmpty()) {
+                String src = findLatestEansKey();
+                if (src != null) {
+                    String outKey = versionedKey(src, ts);
+                    byte[] updated = appendToEansWorkbook(storageService.readObjectBytes(src), geralArtigos);
+                    storageService.uploadBytes(outKey, updated, XLSX_MIME);
+                    generated.add(outKey);
+                } else {
+                    warnings.add("Ficheiro de EANs não encontrado em EAN Cabaz Total/");
+                }
             }
         } catch (Exception e) {
             warnings.add("Erro ao atualizar EANs (.xlsx): " + e.getMessage());
@@ -144,6 +171,116 @@ public class ArtigosNovosExcelService {
         }
 
         return new IntegracaoResult(generated, warnings);
+    }
+
+    /** Artigo novo mapeado para um artigo existente do cabaz semanal. */
+    public record MapeamentoInput(
+            String codigoArtigo,
+            String descricaoArtigoCabaz,
+            String ean,
+            String descricaoConcorrente,
+            String insignia,
+            String tipoMarca,
+            String umv,
+            String conteudoLiquido,
+            double fatorConversao
+    ) {}
+
+    /**
+     * Mapeamento de artigo novo: grava novas versões (data/hora) APENAS do ficheiro de EANs
+     * e do ficheiro de Relações de Insígnias, com o EAN levantado associado ao código do
+     * artigo do cabaz escolhido. O Cabaz de Shopping não é alterado.
+     */
+    public IntegracaoResult gerarVersoesMapeamento(MapeamentoInput m) {
+        List<String> generated = new ArrayList<>();
+        List<String> warnings = new ArrayList<>();
+        if (m == null) {
+            return new IntegracaoResult(generated, warnings);
+        }
+        String ts = TS_FMT.format(Instant.now());
+
+        if (!isPrivateLabelOrRegionalExclusive(m.tipoMarca(), m.ean(), m.insignia())) {
+            try {
+                String src = findLatestEansKey();
+                if (src != null) {
+                    String outKey = versionedKey(src, ts);
+                    byte[] updated = appendRows(storageService.readObjectBytes(src), List.of(eansRow(m)));
+                    storageService.uploadBytes(outKey, updated, XLSX_MIME);
+                    generated.add(outKey);
+                } else {
+                    warnings.add("Ficheiro de EANs não encontrado em EAN Cabaz Total/");
+                }
+            } catch (Exception e) {
+                warnings.add("Erro ao atualizar EANs (.xlsx): " + e.getMessage());
+            }
+        }
+
+        try {
+            String src = findLatestMatching("Relacoes-Insignias/", "rela");
+            if (src != null) {
+                String outKey = versionedKey(src, ts);
+                byte[] updated = appendRows(storageService.readObjectBytes(src), List.of(relacoesRow(m)));
+                storageService.uploadBytes(outKey, updated, XLSX_MIME);
+                generated.add(outKey);
+            } else {
+                warnings.add("Ficheiro Relações_Insígnias não encontrado em Relacoes-Insignias/");
+            }
+        } catch (Exception e) {
+            warnings.add("Erro ao atualizar Relações_Insígnias (.xlsx): " + e.getMessage());
+        }
+        return new IntegracaoResult(generated, warnings);
+    }
+
+    /** Linha do ficheiro de EANs: código | descrição | EAN. */
+    static List<Object> eansRow(MapeamentoInput m) {
+        return List.of(nz(m.codigoArtigo()), nz(m.descricaoArtigoCabaz()), nz(m.ean()));
+    }
+
+    /** Linha do ficheiro de Relações de Insígnias (mesmo layout de appendToRelacoesWorkbook). */
+    static List<Object> relacoesRow(MapeamentoInput m) {
+        String paddedCode = String.format("%18s", nz(m.codigoArtigo())).replace(' ', '0');
+        String umv = m.umv() == null || m.umv().isBlank() ? "UN" : m.umv();
+        return List.of(
+                nz(m.ean()),
+                nz(m.descricaoConcorrente()),
+                "",
+                nz(m.tipoMarca()),
+                "",
+                nz(m.insignia()).toUpperCase(Locale.ROOT),
+                paddedCode,
+                nz(m.descricaoArtigoCabaz()),
+                umv,
+                "@01@",
+                "Aprovado",
+                umv,
+                nz(m.conteudoLiquido()),
+                nz(m.conteudoLiquido()),
+                m.fatorConversao());
+    }
+
+    private static String nz(String s) {
+        return s == null ? "" : s;
+    }
+
+    private byte[] appendRows(byte[] bytes, List<List<Object>> rows) throws Exception {
+        try (Workbook wb = new XSSFWorkbook(new ByteArrayInputStream(bytes));
+             ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+            Sheet sheet = wb.getSheetAt(0);
+            int nextRow = sheet.getLastRowNum() + 1;
+            for (List<Object> values : rows) {
+                Row row = sheet.createRow(nextRow++);
+                for (int c = 0; c < values.size(); c++) {
+                    Object v = values.get(c);
+                    if (v instanceof Number n) {
+                        row.createCell(c).setCellValue(n.doubleValue());
+                    } else {
+                        row.createCell(c).setCellValue(v == null ? "" : v.toString());
+                    }
+                }
+            }
+            wb.write(baos);
+            return baos.toByteArray();
+        }
     }
 
     private String findLatestMatching(String prefix, String needleLower) throws Exception {
