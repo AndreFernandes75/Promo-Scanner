@@ -11,13 +11,14 @@ import {
   ActivityIndicator,
   BackHandler,
   Platform,
+  ScrollView,
 } from "react-native";
 import {
   DrawerActions,
   useNavigation,
   useFocusEffect,
 } from "@react-navigation/native";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { apiFetch } from "@/lib/services/api";
 import {
   getSelectedWeek,
@@ -29,16 +30,29 @@ import {
   saveSelectedCategoryFilter,
 } from "@/lib/storage/selectionService";
 import { cacheProducts, getCachedProducts } from "@/lib/storage/offlineService";
+import {
+  CategoryNodeRule,
+  buildStoredCategoryFilter,
+  countMatchingArticles,
+  extractRulesFromFilter,
+  getCategoryRuleKey,
+  getCategoryRuleLeafLabel,
+  getRuleSelectionState,
+  toggleCategoryRule,
+} from "@/lib/categoryFilterUtils";
 
 const norm = (s: any) => String(s ?? "").trim();
 
 export default function CategoriesPage() {
   const navigation = useNavigation();
+  const params = useLocalSearchParams<{ editMulti?: string }>();
+  const insets = useSafeAreaInsets();
   
   // 4-Level hierarchy: Descricao Area -> Descricao Divisao -> Descricao Familia -> Descricao Categoria
   const [selectedArea, setSelectedArea] = useState<string | null>(null);
   const [selectedDivisao, setSelectedDivisao] = useState<string | null>(null);
   const [selectedFamilia, setSelectedFamilia] = useState<string | null>(null);
+  const [selectedRules, setSelectedRules] = useState<CategoryNodeRule[]>([]);
   const [articles, setArticles] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -90,15 +104,24 @@ export default function CategoriesPage() {
           }
 
           // If no active filter is in storage (e.g. came fresh from scanOptions or changed store/cabaz), reset hierarchy
-          if (!catFilter || (!catFilter.area && !catFilter.divisao && !catFilter.familia)) {
+          const existingRules = extractRulesFromFilter(catFilter);
+          if (!catFilter || existingRules.length === 0) {
             setSelectedArea(null);
             setSelectedDivisao(null);
             setSelectedFamilia(null);
+            setSelectedRules([]);
           } else {
             // Restore hierarchy position if returning from filtered listOfProducts
-            setSelectedArea(catFilter.area ? norm(catFilter.area) : null);
-            setSelectedDivisao(catFilter.divisao ? norm(catFilter.divisao) : null);
-            setSelectedFamilia(catFilter.familia ? norm(catFilter.familia) : null);
+            const cursor = catFilter.cursor || catFilter;
+            setSelectedArea(cursor.area ? norm(cursor.area) : null);
+            setSelectedDivisao(cursor.divisao ? norm(cursor.divisao) : null);
+            setSelectedFamilia(cursor.familia ? norm(cursor.familia) : null);
+
+            if (catFilter.multiSelectActive || existingRules.length > 1 || params.editMulti === "1") {
+              setSelectedRules(existingRules);
+            } else {
+              setSelectedRules([]);
+            }
           }
 
           // 1. Try to load from local cache first with explicit basketId
@@ -147,30 +170,123 @@ export default function CategoriesPage() {
       };
 
       fetchCategories();
-    }, []),
+    }, [params.editMulti]),
   );
+
+  const buildRuleForItem = useCallback(
+    (rawItem: string): CategoryNodeRule => {
+      const trimmedItem = norm(rawItem);
+      if (!selectedArea) {
+        const areaVal = trimmedItem.toUpperCase() === "OUTROS" ? "Outros" : trimmedItem;
+        return { area: areaVal, divisao: null, familia: null, categoria: null };
+      }
+      if (!selectedDivisao) {
+        return { area: selectedArea, divisao: trimmedItem, familia: null, categoria: null };
+      }
+      if (!selectedFamilia) {
+        return { area: selectedArea, divisao: selectedDivisao, familia: trimmedItem, categoria: null };
+      }
+      return {
+        area: selectedArea,
+        divisao: selectedDivisao,
+        familia: selectedFamilia,
+        categoria: trimmedItem,
+      };
+    },
+    [selectedArea, selectedDivisao, selectedFamilia]
+  );
+
+  const handleToggleItemRule = useCallback(
+    (item: string) => {
+      const targetRule = buildRuleForItem(item);
+      setSelectedRules((prev) => toggleCategoryRule(prev, targetRule, articles));
+    },
+    [buildRuleForItem, articles]
+  );
+
+  const handleOpenMultiSelection = async () => {
+    if (selectedRules.length === 0) return;
+    const stored = buildStoredCategoryFilter(
+      selectedRules,
+      {
+        area: selectedArea,
+        divisao: selectedDivisao,
+        familia: selectedFamilia,
+      },
+      true
+    );
+    await saveSelectedCategoryFilter(stored);
+    router.replace("/(drawer)/listOfProducts");
+  };
 
   const handleSelect = async (item: string) => {
     const trimmedItem = norm(item);
     if (!selectedArea) {
       if (trimmedItem.toUpperCase() === "OUTROS") {
+        if (selectedRules.length > 0) {
+          handleToggleItemRule(trimmedItem);
+          return;
+        }
         // Direct jump to listOfProducts for Outros area (created articles)
-        await saveSelectedCategoryFilter({
-          area: "Outros",
-          divisao: null,
-          familia: null,
-          categoria: null,
-        });
+        await saveSelectedCategoryFilter(
+          buildStoredCategoryFilter(
+            [{ area: "Outros", divisao: null, familia: null, categoria: null }],
+            { area: null, divisao: null, familia: null },
+            false
+          )
+        );
         router.replace("/(drawer)/listOfProducts");
         return;
       }
-      // Level 1: Selecionou Área -> Avança para Divisões
+      // Level 1: Selecionou Área -> Verifica se existem Divisões
+      const divisoes = articles
+        .filter((p) => norm(p.descricaoArea).toUpperCase() === trimmedItem.toUpperCase())
+        .map((p) => norm(p.descricaoDivisao))
+        .filter(Boolean);
+      if (divisoes.length === 0) {
+        if (selectedRules.length > 0) {
+          handleToggleItemRule(trimmedItem);
+          return;
+        }
+        await saveSelectedCategoryFilter(
+          buildStoredCategoryFilter(
+            [{ area: trimmedItem, divisao: null, familia: null, categoria: null }],
+            { area: null, divisao: null, familia: null },
+            false
+          )
+        );
+        router.replace("/(drawer)/listOfProducts");
+        return;
+      }
       setSelectedArea(trimmedItem);
     } else if (!selectedDivisao) {
-      // Level 2: Selecionou Divisão -> Avança para Famílias
+      // Level 2: Selecionou Divisão -> Verifica se existem Famílias
+      const familias = articles
+        .filter(
+          (p) =>
+            norm(p.descricaoArea) === norm(selectedArea) &&
+            norm(p.descricaoDivisao) === trimmedItem
+        )
+        .map((p) => norm(p.descricaoFamilia))
+        .filter(Boolean);
+      if (familias.length === 0) {
+        if (selectedRules.length > 0) {
+          handleToggleItemRule(trimmedItem);
+          return;
+        }
+        await saveSelectedCategoryFilter(
+          buildStoredCategoryFilter(
+            [{ area: selectedArea, divisao: trimmedItem, familia: null, categoria: null }],
+            { area: selectedArea, divisao: null, familia: null },
+            false
+          )
+        );
+        router.replace("/(drawer)/listOfProducts");
+        return;
+      }
       setSelectedDivisao(trimmedItem);
     } else if (!selectedFamilia) {
-      // Level 3: Selecionou Família -> Verifica se existem subcategorias distintas
+      // Level 3: Selecionou Família -> Verifica se existem Categorias distintas
       const subCategories = articles
         .filter(
           (p) =>
@@ -183,26 +299,36 @@ export default function CategoriesPage() {
 
       const distinctSubs = Array.from(new Set(subCategories));
       if (distinctSubs.length === 0) {
+        if (selectedRules.length > 0) {
+          handleToggleItemRule(trimmedItem);
+          return;
+        }
         // Sem subcategorias: abre diretamente a lista de produtos da Família
-        await saveSelectedCategoryFilter({
-          area: selectedArea,
-          divisao: selectedDivisao,
-          familia: trimmedItem,
-          categoria: null,
-        });
+        await saveSelectedCategoryFilter(
+          buildStoredCategoryFilter(
+            [{ area: selectedArea, divisao: selectedDivisao, familia: trimmedItem, categoria: null }],
+            { area: selectedArea, divisao: selectedDivisao, familia: null },
+            false
+          )
+        );
         router.replace("/(drawer)/listOfProducts");
       } else {
         // Avança para o Nível 4: Categorias
         setSelectedFamilia(trimmedItem);
       }
     } else {
-      // Level 4: Selecionou Categoria -> Abre Lista de Artigos da Categoria
-      await saveSelectedCategoryFilter({
-        area: selectedArea,
-        divisao: selectedDivisao,
-        familia: selectedFamilia,
-        categoria: trimmedItem,
-      });
+      // Level 4: Selecionou Categoria (folha)
+      if (selectedRules.length > 0) {
+        handleToggleItemRule(trimmedItem);
+        return;
+      }
+      await saveSelectedCategoryFilter(
+        buildStoredCategoryFilter(
+          [{ area: selectedArea, divisao: selectedDivisao, familia: selectedFamilia, categoria: trimmedItem }],
+          { area: selectedArea, divisao: selectedDivisao, familia: selectedFamilia },
+          false
+        )
+      );
       router.replace("/(drawer)/listOfProducts");
     }
   };
@@ -300,6 +426,11 @@ export default function CategoriesPage() {
     };
   }, [articles, selectedArea, selectedDivisao, selectedFamilia]);
 
+  const multiSelectionStats = React.useMemo(
+    () => countMatchingArticles(articles, selectedRules),
+    [articles, selectedRules]
+  );
+
   const getHeaderTitle = () => {
     if (selectedFamilia) {
       return `CATEGORIAS (${selectedFamilia})`;
@@ -376,9 +507,36 @@ export default function CategoriesPage() {
         </View>
       </View>
 
-      <View style={GLOBAL_STYLES.viewTitleListOfProducts}>
-        <Text style={GLOBAL_STYLES.textTitleListOfProducts}>
+      <View
+        style={{
+          backgroundColor: COLORS.darkPrimary,
+          marginTop: 8,
+          marginHorizontal: 14,
+          paddingHorizontal: 14,
+          paddingVertical: 8,
+          borderRadius: 8,
+          alignItems: "center",
+        }}
+      >
+        <Text
+          style={{
+            color: COLORS.white,
+            textAlign: "center",
+            fontSize: 15.5,
+            fontWeight: "700",
+          }}
+          numberOfLines={2}
+        >
           {getHeaderTitle()}
+        </Text>
+        <Text
+          style={{
+            color: "rgba(255,255,255,0.82)",
+            fontSize: 11.5,
+            marginTop: 2,
+          }}
+        >
+          Toque na pasta para abrir ou marque ☐ à direita para juntar várias
         </Text>
       </View>
 
@@ -408,7 +566,11 @@ export default function CategoriesPage() {
           <FlatList
             data={listData}
             keyExtractor={(item, index) => `${item}_${index}`}
-            contentContainerStyle={{ padding: 16 }}
+            contentContainerStyle={{
+              paddingHorizontal: 12,
+              paddingTop: 10,
+              paddingBottom: selectedRules.length > 0 ? 158 : 18,
+            }}
             style={{ flex: 1 }}
             initialNumToRender={15}
             maxToRenderPerBatch={10}
@@ -417,63 +579,80 @@ export default function CategoriesPage() {
             renderItem={({ item }) => {
               if (item === "__MOSTRAR_TODOS__") {
                 let allLabel = "";
-                let onSelectAll = async () => {};
+                let currentScopeRule: CategoryNodeRule | null = null;
 
                 if (selectedFamilia) {
                   allLabel = `Mostrar todos os artigos (${selectedFamilia})`;
-                  onSelectAll = async () => {
-                    await saveSelectedCategoryFilter({
-                      area: selectedArea,
-                      divisao: selectedDivisao,
-                      familia: selectedFamilia,
-                      categoria: null,
-                    });
-                    router.replace("/(drawer)/listOfProducts");
+                  currentScopeRule = {
+                    area: selectedArea,
+                    divisao: selectedDivisao,
+                    familia: selectedFamilia,
+                    categoria: null,
                   };
                 } else if (selectedDivisao) {
                   allLabel = `Mostrar todos os artigos (${selectedDivisao})`;
-                  onSelectAll = async () => {
-                    await saveSelectedCategoryFilter({
-                      area: selectedArea,
-                      divisao: selectedDivisao,
-                      familia: null,
-                      categoria: null,
-                    });
-                    router.replace("/(drawer)/listOfProducts");
+                  currentScopeRule = {
+                    area: selectedArea,
+                    divisao: selectedDivisao,
+                    familia: null,
+                    categoria: null,
                   };
                 } else if (selectedArea) {
                   allLabel = `Mostrar todos os artigos (${selectedArea})`;
-                  onSelectAll = async () => {
-                    await saveSelectedCategoryFilter({
-                      area: selectedArea,
-                      divisao: null,
-                      familia: null,
-                      categoria: null,
-                    });
-                    router.replace("/(drawer)/listOfProducts");
+                  currentScopeRule = {
+                    area: selectedArea,
+                    divisao: null,
+                    familia: null,
+                    categoria: null,
                   };
                 }
+
+                const onSelectAll = async () => {
+                  if (!currentScopeRule) return;
+                  if (selectedRules.length > 0) {
+                    setSelectedRules((prev) => toggleCategoryRule(prev, currentScopeRule!, articles));
+                    return;
+                  }
+                  await saveSelectedCategoryFilter(
+                    buildStoredCategoryFilter(
+                      [currentScopeRule],
+                      {
+                        area: selectedArea,
+                        divisao: selectedDivisao,
+                        familia: selectedFamilia,
+                      },
+                      false
+                    )
+                  );
+                  router.replace("/(drawer)/listOfProducts");
+                };
 
                 const total = levelCounts.allCurrent.total;
                 const collected = levelCounts.allCurrent.collected;
                 const completed = total > 0 && collected === total;
+                const scopeState = currentScopeRule
+                  ? getRuleSelectionState(selectedRules, currentScopeRule)
+                  : "none";
+                const isScopeChecked =
+                  scopeState === "selected" || scopeState === "included_by_parent";
 
                 return (
                   <TouchableOpacity
                     style={[
                       GLOBAL_STYLES.card2,
                       {
+                        width: "100%",
                         flexDirection: "row",
                         justifyContent: "space-between",
                         alignItems: "center",
-                        paddingHorizontal: 20,
+                        paddingHorizontal: 14,
                         height: "auto",
-                        minHeight: 70,
-                        paddingVertical: 12,
-                        marginBottom: 12,
-                        backgroundColor: completed ? "rgba(139, 196, 63, 0.1)" : COLORS.primary,
-                        borderColor: completed ? COLORS.primary : COLORS.primary,
-                        borderWidth: 1,
+                        minHeight: 60,
+                        paddingVertical: 10,
+                        marginBottom: 8,
+                        backgroundColor: completed ? "rgba(139, 196, 63, 0.12)" : COLORS.primary,
+                        borderColor: isScopeChecked ? COLORS.darkPrimary : COLORS.primary,
+                        borderWidth: isScopeChecked ? 2 : 1,
                       },
                     ]}
                     onPress={onSelectAll}
@@ -481,15 +660,15 @@ export default function CategoriesPage() {
                     <View style={{ flex: 1, flexDirection: "row", alignItems: "center" }}>
                       <Ionicons
                         name="list"
-                        size={24}
+                        size={22}
                         color={completed ? COLORS.primary : COLORS.white}
-                        style={{ marginRight: 14 }}
+                        style={{ marginRight: 12 }}
                       />
                       <View style={{ flex: 1 }}>
                         <Text
                           style={{
                             color: completed ? COLORS.primary : COLORS.white,
-                            fontSize: 16,
+                            fontSize: 15,
                             fontWeight: "700",
                           }}
                           numberOfLines={2}
@@ -500,13 +679,36 @@ export default function CategoriesPage() {
                           style={{
                             fontSize: 12,
                             color: completed ? COLORS.primary : COLORS.white,
-                            marginTop: 4,
+                            marginTop: 2,
                             fontWeight: "600",
                           }}
                         >
                           {collected} / {total} Recolhidos
                         </Text>
                       </View>
+                      {currentScopeRule && (
+                        <TouchableOpacity
+                          onPress={() =>
+                            setSelectedRules((prev) =>
+                              toggleCategoryRule(prev, currentScopeRule!, articles)
+                            )
+                          }
+                          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                          style={{
+                            width: 40,
+                            height: 40,
+                            justifyContent: "center",
+                            alignItems: "center",
+                            marginLeft: 6,
+                          }}
+                        >
+                          <Ionicons
+                            name={isScopeChecked ? "checkbox" : "square-outline"}
+                            size={24}
+                            color={completed ? COLORS.primary : COLORS.white}
+                          />
+                        </TouchableOpacity>
+                      )}
                     </View>
                   </TouchableOpacity>
                 );
@@ -525,49 +727,122 @@ export default function CategoriesPage() {
               const collected = stat?.collected || 0;
               const completed = total > 0 && collected === total;
 
+              const itemRule = buildRuleForItem(item);
+              const selectionState = getRuleSelectionState(selectedRules, itemRule);
+              const isChecked =
+                selectionState === "selected" || selectionState === "included_by_parent";
+              const isPartial = selectionState === "partial_children";
+
               return (
                 <TouchableOpacity
                   style={[
                     GLOBAL_STYLES.card2,
                     {
+                      width: "100%",
                       flexDirection: "row",
                       justifyContent: "space-between",
                       alignItems: "center",
-                      paddingHorizontal: 20,
+                      paddingHorizontal: 14,
                       height: "auto",
-                      minHeight: 70,
-                      paddingVertical: 12,
-                      marginBottom: 12,
-                      backgroundColor: completed ? "rgba(139, 196, 63, 0.1)" : COLORS.white,
-                      borderColor: completed ? COLORS.primary : "#EEE",
-                      borderWidth: 1,
+                      minHeight: 58,
+                      paddingVertical: 9,
+                      marginBottom: 8,
+                      backgroundColor: isChecked
+                        ? "#EDF7E1"
+                        : completed
+                        ? "rgba(139, 196, 63, 0.1)"
+                        : COLORS.white,
+                      borderColor:
+                        isChecked || isPartial
+                          ? COLORS.primary
+                          : completed
+                          ? COLORS.primary
+                          : "#DCDCDC",
+                      borderWidth: isChecked || isPartial ? 1.8 : 1,
                     },
                   ]}
                   onPress={() => handleSelect(item)}
+                  onLongPress={() => handleToggleItemRule(item)}
+                  delayLongPress={260}
                 >
                   <View style={{ flex: 1, flexDirection: "row", alignItems: "center" }}>
                     <Ionicons
                       name={completed ? "folder" : "folder-open-outline"}
-                      size={24}
-                      color={completed ? COLORS.primary : COLORS.gray}
-                      style={{ marginRight: 14 }}
+                      size={22}
+                      color={isChecked || completed ? COLORS.primary : COLORS.gray}
+                      style={{ marginRight: 12 }}
                     />
-                    <View style={{ flex: 1 }}>
+                    <View style={{ flex: 1, paddingRight: 8 }}>
                       <Text
                         style={{
-                          color: completed ? COLORS.primary : COLORS.black,
-                          fontSize: FONT_SIZE.large,
-                          fontWeight: "600",
+                          color: isChecked
+                            ? COLORS.darkPrimary
+                            : completed
+                            ? COLORS.primary
+                            : COLORS.black,
+                          fontSize: 16,
+                          fontWeight: isChecked ? "700" : "600",
                         }}
                       >
                         {item}
                       </Text>
+                      {selectionState === "included_by_parent" && (
+                        <Text
+                          style={{
+                            fontSize: 11.5,
+                            color: COLORS.primary,
+                            fontWeight: "600",
+                            marginTop: 1,
+                          }}
+                        >
+                          Incluída na pasta superior
+                        </Text>
+                      )}
+                      {isPartial && (
+                        <Text
+                          style={{
+                            fontSize: 11.5,
+                            color: COLORS.primary,
+                            fontWeight: "600",
+                            marginTop: 1,
+                          }}
+                        >
+                          Contém subpastas selecionadas
+                        </Text>
+                      )}
                     </View>
-                    <View>
-                      <Text style={{ color: COLORS.gray, fontWeight: "600" }}>
-                        {collected}/{total}
-                      </Text>
-                    </View>
+                    <Text
+                      style={{
+                        color: isChecked ? COLORS.darkPrimary : COLORS.gray,
+                        fontWeight: "700",
+                        fontSize: 13.5,
+                        marginRight: 6,
+                      }}
+                    >
+                      {collected}/{total}
+                    </Text>
+                    <TouchableOpacity
+                      onPress={() => handleToggleItemRule(item)}
+                      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                      style={{
+                        width: 42,
+                        height: 42,
+                        justifyContent: "center",
+                        alignItems: "center",
+                      }}
+                    >
+                      <Ionicons
+                        name={
+                          isChecked
+                            ? "checkbox"
+                            : isPartial
+                            ? "remove-circle"
+                            : "square-outline"
+                        }
+                        size={25}
+                        color={isChecked || isPartial ? COLORS.primary : "#9CA3AF"}
+                      />
+                    </TouchableOpacity>
                   </View>
                 </TouchableOpacity>
               );
@@ -575,6 +850,119 @@ export default function CategoriesPage() {
           />
         );
       })()}
+
+      {selectedRules.length > 0 && (
+        <View
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: COLORS.white,
+            borderTopWidth: 1.5,
+            borderTopColor: COLORS.primary,
+            paddingHorizontal: 14,
+            paddingTop: 10,
+            paddingBottom: Math.max(insets.bottom, 10) + 4,
+            shadowColor: "#000",
+            shadowOffset: { width: 0, height: -3 },
+            shadowOpacity: 0.14,
+            shadowRadius: 6,
+            elevation: 10,
+          }}
+        >
+          <View
+            style={{
+              flexDirection: "row",
+              justifyContent: "space-between",
+              alignItems: "center",
+              marginBottom: 6,
+            }}
+          >
+            <Text style={{ fontSize: 13, fontWeight: "700", color: COLORS.darkPrimary }}>
+              {selectedRules.length}{" "}
+              {selectedRules.length === 1 ? "pasta selecionada" : "pastas selecionadas"} •{" "}
+              {multiSelectionStats.collected}/{multiSelectionStats.total} recolhidos
+            </Text>
+            <TouchableOpacity
+              onPress={() => setSelectedRules([])}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              style={{
+                paddingHorizontal: 10,
+                paddingVertical: 3,
+                borderRadius: 12,
+                backgroundColor: "#F3F4F6",
+              }}
+            >
+              <Text style={{ fontSize: 12, fontWeight: "700", color: "#DC2626" }}>Limpar</Text>
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ marginBottom: 8 }}
+            contentContainerStyle={{ alignItems: "center", paddingRight: 8 }}
+          >
+            {selectedRules.map((rule) => {
+              const key = getCategoryRuleKey(rule);
+              const label = getCategoryRuleLeafLabel(rule);
+              return (
+                <TouchableOpacity
+                  key={key}
+                  onPress={() =>
+                    setSelectedRules((prev) => toggleCategoryRule(prev, rule, articles))
+                  }
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    backgroundColor: "#EDF7E1",
+                    borderWidth: 1,
+                    borderColor: COLORS.primary,
+                    borderRadius: 14,
+                    paddingHorizontal: 9,
+                    paddingVertical: 3,
+                    marginRight: 6,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      fontWeight: "700",
+                      color: COLORS.darkPrimary,
+                      marginRight: 4,
+                    }}
+                    numberOfLines={1}
+                  >
+                    {label}
+                  </Text>
+                  <Ionicons name="close-circle" size={15} color={COLORS.darkPrimary} />
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+
+          <TouchableOpacity
+            onPress={handleOpenMultiSelection}
+            disabled={multiSelectionStats.total === 0}
+            activeOpacity={0.85}
+            style={{
+              backgroundColor: COLORS.primary,
+              borderRadius: 10,
+              height: 44,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: multiSelectionStats.total === 0 ? 0.5 : 1,
+            }}
+          >
+            <Ionicons name="layers-outline" size={19} color={COLORS.white} style={{ marginRight: 8 }} />
+            <Text style={{ color: COLORS.white, fontSize: 15, fontWeight: "700" }}>
+              Ver Lista Agregada ({multiSelectionStats.total} artigos)
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
     </SafeAreaView>
   );

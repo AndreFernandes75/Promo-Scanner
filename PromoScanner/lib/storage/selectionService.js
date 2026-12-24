@@ -75,7 +75,16 @@ export const saveSelectedCategoryFilter = async (filter) => {
   if (filter) {
     await AsyncStorage.setItem(CATEGORY_FILTER_KEY, JSON.stringify(filter));
     // Also keep legacy CATEGORY_KEY in sync with the leaf level for backwards compatibility
-    const leaf = filter.categoria || filter.familia || filter.divisao || filter.area || "";
+    const firstRule =
+      Array.isArray(filter.selections) && filter.selections.length > 0
+        ? filter.selections[0]
+        : filter;
+    const leaf =
+      firstRule.categoria ||
+      firstRule.familia ||
+      firstRule.divisao ||
+      firstRule.area ||
+      "";
     if (leaf) {
       await AsyncStorage.setItem(CATEGORY_KEY, leaf);
     } else {

@@ -36,6 +36,8 @@ import {
   getSelectedLoja,
   getSelectedCategory,
   getSelectedCategoryFilter,
+  saveSelectedCategory,
+  saveSelectedCategoryFilter,
   getSelectedCabazType,
   getSelectedBasketId,
   addHiddenSubmittedStore,
@@ -58,6 +60,11 @@ import {
   getCompetitorAlternatives,
   getProductCompetitorEans,
 } from "@/lib/competitorAlternatives";
+import {
+  formatCategoryRulesSummary,
+  hasActiveCategoryFilter,
+  matchesCategoryFilter,
+} from "@/lib/categoryFilterUtils";
 
 const norm = (s: any) => String(s ?? "").trim();
 
@@ -84,6 +91,12 @@ const getDisplayName = (item: any) => {
 
 export default function ListOfProducts() {
   const [products, setProducts] = useState<any[]>([]);
+  const [unfilteredBasketProducts, setUnfilteredBasketProducts] = useState<any[]>([]);
+  const [activeCategorySummary, setActiveCategorySummary] = useState<{
+    count: number;
+    label: string;
+    isMulti: boolean;
+  }>({ count: 0, label: "", isMulti: false });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [isContextUpdating, setIsContextUpdating] = useState(false);
@@ -110,7 +123,7 @@ export default function ListOfProducts() {
         (async () => {
           const category = await getSelectedCategory();
           const catFilter = await getSelectedCategoryFilter();
-          if (catFilter || category) {
+          if (hasActiveCategoryFilter(catFilter, category)) {
             router.replace("/(drawer)/categoriesPage");
           } else {
             router.replace("/(drawer)/scanOptions");
@@ -252,31 +265,23 @@ export default function ListOfProducts() {
                 }
               }
               articles = deduplicateArticles(articles);
-
-              // 3. Filter by category/hierarchy if one is selected
-              if (catFilter && (catFilter.area || catFilter.divisao || catFilter.familia || catFilter.categoria)) {
-                articles = articles.filter((item: any) => {
-                  if (catFilter.area && norm(item.descricaoArea).toUpperCase() !== norm(catFilter.area).toUpperCase()) return false;
-                  if (catFilter.divisao && norm(item.descricaoDivisao) !== norm(catFilter.divisao)) return false;
-                  if (catFilter.familia && norm(item.descricaoFamilia) !== norm(catFilter.familia)) return false;
-                  if (catFilter.categoria && norm(item.descricaoCategoria) !== norm(catFilter.categoria)) return false;
-                  return true;
-                });
-              } else if (category) {
-                articles = articles.filter(
-                  (item: any) =>
-                    norm(item.descricaoArea) === norm(category) ||
-                    norm(item.descricaoDivisao) === norm(category) ||
-                    norm(item.descricaoFamilia) === norm(category) ||
-                    norm(item.descricaoCategoria) === norm(category),
-                );
-              }
-
-              articles = [...articles].sort((a: any, b: any) => {
+              const sortedAllBasket = [...articles].sort((a: any, b: any) => {
                 const descA = getDisplayName(a).toLowerCase();
                 const descB = getDisplayName(b).toLowerCase();
                 return descA < descB ? -1 : descA > descB ? 1 : 0;
               });
+              setUnfilteredBasketProducts(sortedAllBasket);
+
+              // 3. Filter by category/hierarchy (single or multi-selection) if active
+              if (hasActiveCategoryFilter(catFilter, category)) {
+                setActiveCategorySummary(formatCategoryRulesSummary(catFilter, category, 3));
+                articles = sortedAllBasket.filter((item: any) =>
+                  matchesCategoryFilter(item, catFilter, category)
+                );
+              } else {
+                setActiveCategorySummary({ count: 0, label: "", isMulti: false });
+                articles = sortedAllBasket;
+              }
 
               // If all articles in the basket are already collected, automatically switch to "collected" tab
               const pendCount = articles.filter((item: any) => {
@@ -470,29 +475,22 @@ export default function ListOfProducts() {
             articles = articles.filter((item: any) => !item.numeroCabaz || String(item.numeroCabaz).trim() === String(basketId).trim());
           }
           articles = deduplicateArticles(articles);
-
-          if (catFilter && (catFilter.area || catFilter.divisao || catFilter.familia || catFilter.categoria)) {
-            articles = articles.filter((item: any) => {
-              if (catFilter.area && norm(item.descricaoArea).toUpperCase() !== norm(catFilter.area).toUpperCase()) return false;
-              if (catFilter.divisao && norm(item.descricaoDivisao) !== norm(catFilter.divisao)) return false;
-              if (catFilter.familia && norm(item.descricaoFamilia) !== norm(catFilter.familia)) return false;
-              if (catFilter.categoria && norm(item.descricaoCategoria) !== norm(catFilter.categoria)) return false;
-              return true;
-            });
-          } else if (category) {
-            articles = articles.filter(
-              (item: any) =>
-                norm(item.descricaoArea).toUpperCase() === norm(category).toUpperCase() ||
-                norm(item.descricaoDivisao).toUpperCase() === norm(category).toUpperCase() ||
-                norm(item.descricaoFamilia).toUpperCase() === norm(category).toUpperCase() ||
-                norm(item.descricaoCategoria).toUpperCase() === norm(category).toUpperCase(),
-            );
-          }
-          articles = [...articles].sort((a: any, b: any) => {
+          const sortedAllBasket = [...articles].sort((a: any, b: any) => {
             const descA = getDisplayName(a).toLowerCase();
             const descB = getDisplayName(b).toLowerCase();
             return descA < descB ? -1 : descA > descB ? 1 : 0;
           });
+          setUnfilteredBasketProducts(sortedAllBasket);
+
+          if (hasActiveCategoryFilter(catFilter, category)) {
+            setActiveCategorySummary(formatCategoryRulesSummary(catFilter, category, 3));
+            articles = sortedAllBasket.filter((item: any) =>
+              matchesCategoryFilter(item, catFilter, category)
+            );
+          } else {
+            setActiveCategorySummary({ count: 0, label: "", isMulti: false });
+            articles = sortedAllBasket;
+          }
           setProducts(articles);
           Alert.alert(
             "Sucesso",
@@ -681,7 +679,7 @@ export default function ListOfProducts() {
               } else {
                 const category = await getSelectedCategory();
                 const catFilter = await getSelectedCategoryFilter();
-                if (catFilter || category) {
+                if (hasActiveCategoryFilter(catFilter, category)) {
                   router.replace("/(drawer)/categoriesPage");
                 } else {
                   router.replace("/(drawer)/scanOptions");
@@ -798,6 +796,86 @@ export default function ListOfProducts() {
           />
         </View>
       </View>
+
+      {/* Barra Compacta de Filtro Mercadológico Ativo (Simples ou Multi-Seleção) */}
+      {cabazType !== "livre" && activeCategorySummary.count > 0 && (
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            marginHorizontal: 10,
+            marginTop: 4,
+            paddingHorizontal: 9,
+            paddingVertical: 4,
+            borderRadius: 6,
+            backgroundColor: "#EDF7E1",
+            borderWidth: 1,
+            borderColor: COLORS.primary,
+          }}
+        >
+          <TouchableOpacity
+            onPress={() =>
+              router.replace({ pathname: "/(drawer)/categoriesPage", params: { editMulti: "1" } })
+            }
+            activeOpacity={0.75}
+            style={{ flex: 1, flexDirection: "row", alignItems: "center", marginRight: 6 }}
+          >
+            <Ionicons
+              name={activeCategorySummary.count > 1 ? "layers" : "folder-open"}
+              size={14}
+              color={COLORS.darkPrimary}
+              style={{ marginRight: 5 }}
+            />
+            <Text
+              style={{
+                flex: 1,
+                fontSize: 12,
+                fontWeight: "700",
+                color: COLORS.darkPrimary,
+              }}
+              numberOfLines={1}
+            >
+              {activeCategorySummary.count > 1
+                ? `${activeCategorySummary.count} pastas: ${activeCategorySummary.label}`
+                : activeCategorySummary.label}
+            </Text>
+          </TouchableOpacity>
+
+          <View style={{ flexDirection: "row", alignItems: "center" }}>
+            <TouchableOpacity
+              onPress={() =>
+                router.replace({ pathname: "/(drawer)/categoriesPage", params: { editMulti: "1" } })
+              }
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              style={{
+                paddingHorizontal: 7,
+                paddingVertical: 2,
+                borderRadius: 4,
+                backgroundColor: COLORS.primary,
+                marginRight: 6,
+              }}
+            >
+              <Text style={{ fontSize: 11, fontWeight: "700", color: COLORS.white }}>
+                Editar
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={async () => {
+                await saveSelectedCategoryFilter(null);
+                await saveSelectedCategory(null);
+                setActiveCategorySummary({ count: 0, label: "", isMulti: false });
+                setProducts(unfilteredBasketProducts);
+              }}
+              hitSlop={{ top: 8, bottom: 8, left: 6, right: 8 }}
+              style={{ paddingHorizontal: 2 }}
+            >
+              <Ionicons name="close-circle" size={18} color="#DC2626" />
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
 
       {/* Filter: Marca Própria e Botão Atualizar */}
       {cabazType !== "livre" && (
