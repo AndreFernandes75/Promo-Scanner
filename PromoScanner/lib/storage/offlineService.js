@@ -1455,9 +1455,9 @@ export const findProductInBasket = async (barcode, semana, insignia, loja, baske
       };
 
       const uncollected = cachedFast.find((p) => matchesProductFast(p) && !p.recolhido && !p.naoEncontrado);
-      if (uncollected) return { status: "FOUND", product: uncollected };
+      if (uncollected) return { status: "FOUND", product: uncollected, dictEntry: dictEntry || null };
       const anyMatch = cachedFast.find(matchesProductFast);
-      if (anyMatch) return { status: "FOUND", product: anyMatch };
+      if (anyMatch) return { status: "FOUND", product: anyMatch, dictEntry: dictEntry || null };
 
       const activeIsPara = isParafarmaciaBasket(basketId);
       if (activeIsPara) {
@@ -1571,9 +1571,9 @@ export const findProductInBasket = async (barcode, semana, insignia, loja, baske
 
       // Prefer uncollected items first
       const uncollected = cached.find((p) => matchesProduct(p) && !p.recolhido && !p.naoEncontrado);
-      if (uncollected) return { status: "FOUND", product: uncollected };
+      if (uncollected) return { status: "FOUND", product: uncollected, dictEntry: dictEntry || null };
       const anyMatch = cached.find(matchesProduct);
-      if (anyMatch) return { status: "FOUND", product: anyMatch };
+      if (anyMatch) return { status: "FOUND", product: anyMatch, dictEntry: dictEntry || null };
 
       // Scanned product is NOT in active basket, and the basket is fully cached locally!
       // NEVER make blocking network calls (apiFetch) which cause PDA scanner latency and dropped scans.

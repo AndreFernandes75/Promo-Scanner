@@ -321,7 +321,16 @@ export default function FormScan() {
             )
             .catch(() => {});
         }
-        populateLoadedProductState(instant.product, ean ? String(ean) : "", instant.dictEntry);
+        const handoffProd = { ...instant.product };
+        if (instant.dictEntry) {
+          if (!handoffProd.descricaoArtigoConcorrente && instant.dictEntry.nome) {
+            handoffProd.descricaoArtigoConcorrente = instant.dictEntry.nome;
+          }
+          if (!handoffProd.quantidadeLiquida && instant.dictEntry.conteudo) {
+            handoffProd.quantidadeLiquida = instant.dictEntry.conteudo;
+          }
+        }
+        populateLoadedProductState(handoffProd, ean ? String(ean) : "", instant.dictEntry);
         setLoading(false);
         return;
       }

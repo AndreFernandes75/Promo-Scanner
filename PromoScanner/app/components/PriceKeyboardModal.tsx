@@ -245,6 +245,7 @@ export default function PriceKeyboardModal({
                   disabled={!!scanWarning}
                   onPress={() => {
                     onKeyPress(item.key);
+                    focusScannerInput();
                   }}
                   style={[
                     styles.key,
@@ -272,6 +273,7 @@ export default function PriceKeyboardModal({
             disabled={!!scanWarning}
             onPress={() => {
               onKeyPress("enter");
+              focusScannerInput();
             }}
             style={styles.enterKey}
             activeOpacity={0.75}
