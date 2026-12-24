@@ -96,6 +96,16 @@ export default function PriceKeyboardModal({
     return val;
   };
 
+  const isCurrencyTitle = React.useMemo(() => {
+    const upper = (title || "").toUpperCase();
+    return (
+      Boolean(upper) &&
+      !upper.includes("EAN") &&
+      !upper.includes("PESO") &&
+      !upper.includes("CONTE")
+    );
+  }, [title]);
+
   const displayValue = formatDisplayValue(value);
 
   const handleScanSubmit = (text: string) => {
@@ -218,7 +228,10 @@ export default function PriceKeyboardModal({
           {title ? (
             <View style={styles.header}>
               <Text style={styles.headerTitle}>{title}</Text>
-              <Text style={styles.headerValue}>{displayValue}</Text>
+              <Text style={styles.headerValue}>
+                {displayValue}
+                {isCurrencyTitle ? " €" : ""}
+              </Text>
             </View>
           ) : null}
 
@@ -227,16 +240,17 @@ export default function PriceKeyboardModal({
               {row.map((item) => (
                 <TouchableOpacity
                   key={item.key}
+                  focusable={false}
+                  delayPressIn={0}
                   disabled={!!scanWarning}
                   onPress={() => {
                     onKeyPress(item.key);
-                    focusScannerInput();
                   }}
                   style={[
                     styles.key,
                     item.key === "LIMPAR" && styles.clearKey,
                   ]}
-                  activeOpacity={0.7}
+                  activeOpacity={0.72}
                 >
                   <Text
                     style={[
@@ -253,13 +267,14 @@ export default function PriceKeyboardModal({
 
           {/* Full-width ENTER button */}
           <TouchableOpacity
+            focusable={false}
+            delayPressIn={0}
             disabled={!!scanWarning}
             onPress={() => {
               onKeyPress("enter");
-              focusScannerInput();
             }}
             style={styles.enterKey}
-            activeOpacity={0.7}
+            activeOpacity={0.75}
           >
             <Text style={styles.enterKeyText}>ENTER</Text>
           </TouchableOpacity>
@@ -356,13 +371,15 @@ const styles = StyleSheet.create({
     width: "100%",
     maxWidth: 480,
     alignSelf: "center",
-    backgroundColor: "#F7FAF2", // Premium cream-green background matching the screenshot
+    backgroundColor: "#F7FAF2",
     padding: 16,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    shadowColor: "#000",
+    borderTopWidth: 1,
+    borderColor: "#DCE6D0",
+    shadowColor: "#1F2937",
     shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0.12,
     shadowRadius: 10,
     elevation: 10,
   },

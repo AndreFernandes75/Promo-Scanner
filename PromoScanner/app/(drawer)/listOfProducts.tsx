@@ -1,7 +1,7 @@
 import { COLORS, FONT_SIZE, GLOBAL_STYLES } from "@/styles/styles";
 import { Ionicons } from "@expo/vector-icons";
-import React, { useCallback, useState } from "react";
-import { useSafeAreaInsets, SafeAreaView } from "react-native-safe-area-context";
+import React, { useCallback, useRef, useState } from "react";
+import { SafeAreaView } from "react-native-safe-area-context";
 import {
   TouchableOpacity,
   View,
@@ -65,8 +65,14 @@ import {
   hasActiveCategoryFilter,
   matchesCategoryFilter,
 } from "@/lib/categoryFilterUtils";
+import { setInstantProductHandoff, InstantStoreContext } from "@/lib/instantHandoff";
 
 const norm = (s: any) => String(s ?? "").trim();
+
+const normalizeSearchStr = (str: string): string => {
+  if (!str) return "";
+  return str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+};
 
 export const isMarcaPropria = (tipoMarca: string | null | undefined): boolean => {
   if (!tipoMarca) return false;
@@ -89,6 +95,255 @@ const getDisplayName = (item: any) => {
   return "Artigo sem descrição";
 };
 
+const prepareProductForList = (item: any) => {
+  if (!item) return item;
+  const displayName = getDisplayName(item);
+  const compEans = getProductCompetitorEans(item);
+  const compAlts = getCompetitorAlternatives(item).filter(
+    (alt) => alt.descricao && alt.descricao !== item.descricaoArtigo
+  );
+  const mp = isMarcaPropria(item.tipoMarca);
+  const isCreated = Boolean(
+    item.isCreatedArticle ||
+      norm(item.descricaoArea).toUpperCase() === "OUTROS" ||
+      item.descricaoSubCategoria === "Artigos Criados" ||
+      item.descricaoSubCategoria === "CRIADO_APP" ||
+      (item.id !== undefined && Number(item.id) < 0)
+  );
+  const altTexts = compAlts.map((a) => `${a.descricao} ${a.ean}`).join(" ");
+  const searchIndex = normalizeSearchStr(
+    [
+      displayName,
+      item.descricaoArtigo,
+      item.descricaoArtigoConcorrente,
+      altTexts,
+      item.codigoArtigo,
+      item.ean,
+      item.eansConcorrente,
+    ].join(" ")
+  );
+
+  return {
+    ...item,
+    _displayName: displayName,
+    _compEans: compEans,
+    _compAlts: compAlts,
+    _isMarcaPropria: mp,
+    _isCreated: isCreated,
+    _searchIndex: searchIndex,
+  };
+};
+
+interface ProductListCardProps {
+  item: any;
+  cabazType: string;
+  disabled: boolean;
+  onSelect: (item: any) => void;
+}
+
+const ProductListCard = React.memo(function ProductListCard({
+  item,
+  cabazType,
+  disabled,
+  onSelect,
+}: ProductListCardProps) {
+  const displayName = item._displayName || getDisplayName(item);
+  const compEans: string[] = item._compEans || getProductCompetitorEans(item);
+  const primaryEan = compEans[0] || item.ean || "";
+  const extraEanCount = compEans.length > 1 ? compEans.length - 1 : 0;
+  const compAlts: any[] =
+    item._compAlts ||
+    getCompetitorAlternatives(item).filter(
+      (alt) => alt.descricao && alt.descricao !== item.descricaoArtigo
+    );
+  const isCollected = !!item.recolhido;
+  const isMp = item._isMarcaPropria !== undefined ? item._isMarcaPropria : isMarcaPropria(item.tipoMarca);
+
+  return (
+    <TouchableOpacity
+      delayPressIn={0}
+      activeOpacity={0.72}
+      style={{
+        width: "100%",
+        marginBottom: 5,
+        flexDirection: "row",
+        justifyContent: "space-between",
+        alignItems: "center",
+        paddingHorizontal: 11,
+        paddingVertical: 7,
+        backgroundColor: isCollected ? "#FAFAFA" : COLORS.white,
+        borderRadius: 10,
+        borderWidth: 1,
+        borderColor: isCollected ? "#E5E7EB" : "#E1E7DC",
+        borderLeftWidth: 3,
+        borderLeftColor: isCollected ? "#CBD5E1" : COLORS.secondary,
+        shadowColor: "#1F2937",
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: isCollected ? 0.02 : 0.04,
+        shadowRadius: 2,
+        elevation: 1,
+      }}
+      disabled={disabled}
+      onPress={() => onSelect(item)}
+    >
+      <View
+        style={{
+          flex: 1,
+          justifyContent: "center",
+          marginRight: 8,
+        }}
+      >
+        <Text
+          style={{
+            color: isCollected ? "#6B7280" : "#111827",
+            fontSize: 18.5,
+            lineHeight: 22,
+            fontWeight: "700",
+          }}
+        >
+          {displayName}
+        </Text>
+
+        {(!!item.codigoArtigo || !!primaryEan || !!item.tipoMarca) && (
+          <Text
+            style={{
+              fontSize: 12.5,
+              lineHeight: 15.5,
+              color: isCollected ? "#9CA3AF" : "#64748B",
+              marginTop: 1.5,
+            }}
+          >
+            {item.codigoArtigo ? `Cód: ${item.codigoArtigo}` : ""}
+            {item.codigoArtigo && primaryEan ? "  •  " : ""}
+            {primaryEan
+              ? `EAN: ${primaryEan}${extraEanCount > 0 ? ` (+${extraEanCount})` : ""}`
+              : ""}
+            {(item.codigoArtigo || primaryEan) && item.tipoMarca ? "  •  " : ""}
+            {item.tipoMarca ? (
+              <Text
+                style={{
+                  color: isCollected ? "#9CA3AF" : isMp ? "#4D7C0F" : "#64748B",
+                  fontWeight: isMp ? "700" : "500",
+                }}
+              >
+                {item.tipoMarca}
+              </Text>
+            ) : null}
+          </Text>
+        )}
+
+        {compAlts.length === 1 && (
+          <View style={{ flexDirection: "row", alignItems: "center", marginTop: 2.5 }}>
+            <Ionicons
+              name="storefront-outline"
+              size={12.5}
+              color={isCollected ? "#9CA3AF" : "#4E7B24"}
+              style={{ marginRight: 4 }}
+            />
+            <Text
+              style={{
+                flex: 1,
+                color: isCollected ? "#9CA3AF" : "#4E7B24",
+                fontSize: 13.5,
+                lineHeight: 17,
+                fontWeight: "600",
+              }}
+              numberOfLines={2}
+            >
+              {compAlts[0].descricao}
+            </Text>
+          </View>
+        )}
+
+        {compAlts.length > 1 && (
+          <View style={{ marginTop: 2.5 }}>
+            {compAlts.map((alt, altIdx) => (
+              <View
+                key={`${alt.ean || altIdx}-${alt.descricao}`}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  marginTop: altIdx === 0 ? 0 : 1.5,
+                }}
+              >
+                <Ionicons
+                  name="storefront-outline"
+                  size={12}
+                  color={isCollected ? "#9CA3AF" : "#4E7B24"}
+                  style={{ marginRight: 4 }}
+                />
+                <Text
+                  style={{
+                    flex: 1,
+                    color: isCollected ? "#9CA3AF" : "#4E7B24",
+                    fontSize: 13.5,
+                    lineHeight: 16.5,
+                    fontWeight: "600",
+                  }}
+                  numberOfLines={1}
+                >
+                  {alt.descricao}
+                </Text>
+              </View>
+            ))}
+          </View>
+        )}
+
+        {cabazType === "livre" && item.precoRegular && (
+          <Text
+            style={{
+              color: COLORS.primary,
+              fontSize: 13.5,
+              lineHeight: 17,
+              fontWeight: "700",
+              marginTop: 2.5,
+            }}
+          >
+            Preço: {Number(item.precoRegular).toFixed(2)}€{" "}
+            {item.temPromocao ? `| Promo: ${Number(item.precoPromocao).toFixed(2)}€` : ""}
+          </Text>
+        )}
+
+        {cabazType !== "livre" && isCollected && (
+          <Text
+            style={{
+              color: item.naoEncontrado ? "#DC2626" : "#4D7C0F",
+              fontSize: 13.5,
+              lineHeight: 17,
+              fontWeight: "700",
+              marginTop: 2.5,
+            }}
+          >
+            {item.naoEncontrado
+              ? "Marcação: NÃO ENCONTRADO"
+              : item.semEtiqueta
+              ? "Marcação: SEM ETIQUETA"
+              : `Preço: ${Number(item.precoRegular || 0).toFixed(2)}€${
+                  item.temPromocao ? `  •  Promo: ${Number(item.precoPromocao || 0).toFixed(2)}€` : ""
+                }`}
+          </Text>
+        )}
+      </View>
+
+      {cabazType === "livre" || isCollected ? (
+        <Ionicons
+          name="checkmark-circle"
+          size={22}
+          color={COLORS.secondary}
+          style={{ alignSelf: "center" }}
+        />
+      ) : (
+        <Ionicons
+          name="chevron-forward"
+          size={16}
+          color="#CBD5E1"
+          style={{ alignSelf: "center" }}
+        />
+      )}
+    </TouchableOpacity>
+  );
+});
+
 export default function ListOfProducts() {
   const [products, setProducts] = useState<any[]>([]);
   const [unfilteredBasketProducts, setUnfilteredBasketProducts] = useState<any[]>([]);
@@ -105,6 +360,7 @@ export default function ListOfProducts() {
   const [searchText, setSearchText] = useState("");
   const [activeTab, setActiveTab] = useState<"pending" | "collected">("pending");
   const [filterMarcaPropria, setFilterMarcaPropria] = useState(false);
+  const storeMetaRef = useRef<InstantStoreContext | null>(null);
 
   const toggleFilterMarcaPropria = async () => {
     const nextVal = !filterMarcaPropria;
@@ -183,6 +439,13 @@ export default function ListOfProducts() {
           ]);
           setCabazType(type || "semanal");
           setFilterMarcaPropria(!!savedMpFilter);
+          storeMetaRef.current = {
+            cabazType: type || "semanal",
+            week: week || null,
+            insignia: insignia || null,
+            loja: loja || null,
+            basketId: basketId || null,
+          };
 
           if (!week || !insignia || !loja) {
             setLoading(false);
@@ -264,10 +527,10 @@ export default function ListOfProducts() {
                   articles = basketArticles;
                 }
               }
-              articles = deduplicateArticles(articles);
+              articles = deduplicateArticles(articles).map(prepareProductForList);
               const sortedAllBasket = [...articles].sort((a: any, b: any) => {
-                const descA = getDisplayName(a).toLowerCase();
-                const descB = getDisplayName(b).toLowerCase();
+                const descA = (a._displayName || "").toLowerCase();
+                const descB = (b._displayName || "").toLowerCase();
                 return descA < descB ? -1 : descA > descB ? 1 : 0;
               });
               setUnfilteredBasketProducts(sortedAllBasket);
@@ -284,16 +547,7 @@ export default function ListOfProducts() {
               }
 
               // If all articles in the basket are already collected, automatically switch to "collected" tab
-              const pendCount = articles.filter((item: any) => {
-                const isCreated = Boolean(
-                  item?.isCreatedArticle ||
-                  norm(item?.descricaoArea).toUpperCase() === "OUTROS" ||
-                  item?.descricaoSubCategoria === "Artigos Criados" ||
-                  item?.descricaoSubCategoria === "CRIADO_APP" ||
-                  (item?.id !== undefined && Number(item?.id) < 0)
-                );
-                return !item.recolhido && !isCreated;
-              }).length;
+              const pendCount = articles.filter((item: any) => !item.recolhido && !item._isCreated).length;
               const collCount = articles.filter((item: any) => item.recolhido).length;
               if (pendCount === 0 && collCount > 0) {
                 setActiveTab("collected");
@@ -319,29 +573,40 @@ export default function ListOfProducts() {
     }, []),
   );
 
-  const handleProductSelect = (product: any) => {
-    if (cabazType === "livre") {
-      // In Shopping Livre, tapping a product in the session list can view/edit it
-      router.replace(`/newProduct?id=${product.id}&ean=${product.ean}`);
-    } else {
-      const isCreated = Boolean(
-        product.isCreatedArticle ||
-        norm(product.descricaoArea).toUpperCase() === "OUTROS" ||
-        (product.id !== undefined && Number(product.id) < 0) ||
-        product.descricaoSubCategoria === "Artigos Criados"
-      );
-      if (isCreated) {
+  const handleProductSelect = useCallback(
+    (product: any) => {
+      if (cabazType === "livre") {
+        // In Shopping Livre, tapping a product in the session list can view/edit it
+        router.replace(`/newProduct?id=${product.id}&ean=${product.ean}`);
+      } else {
+        const isCreated =
+          product._isCreated !== undefined
+            ? product._isCreated
+            : Boolean(
+                product.isCreatedArticle ||
+                  norm(product.descricaoArea).toUpperCase() === "OUTROS" ||
+                  (product.id !== undefined && Number(product.id) < 0) ||
+                  product.descricaoSubCategoria === "Artigos Criados"
+              );
+        if (isCreated) {
+          router.replace(
+            `/newProduct?id=${product.id}&ean=${product.ean || product.codigoArtigo}&returnTo=listOfProducts`
+          );
+          return;
+        }
+        setInstantProductHandoff({
+          id: product.id !== undefined && product.id !== null ? String(product.id) : undefined,
+          product,
+          storeContext: storeMetaRef.current,
+        });
+        const displayName = product._displayName || getDisplayName(product);
         router.replace(
-          `/newProduct?id=${product.id}&ean=${product.ean || product.codigoArtigo}&returnTo=listOfProducts`,
+          `/formScan?id=${product.id}&name=${encodeURIComponent(displayName)}&returnTo=listOfProducts`
         );
-        return;
       }
-      const displayName = getDisplayName(product);
-      router.replace(
-        `/formScan?id=${product.id}&name=${encodeURIComponent(displayName)}&returnTo=listOfProducts`,
-      );
-    }
-  };
+    },
+    [cabazType]
+  );
 
   const handleCompleteLivre = async () => {
     const count = products.length;
@@ -474,10 +739,10 @@ export default function ListOfProducts() {
           if (basketId && basketId !== "230") {
             articles = articles.filter((item: any) => !item.numeroCabaz || String(item.numeroCabaz).trim() === String(basketId).trim());
           }
-          articles = deduplicateArticles(articles);
+          articles = deduplicateArticles(articles).map(prepareProductForList);
           const sortedAllBasket = [...articles].sort((a: any, b: any) => {
-            const descA = getDisplayName(a).toLowerCase();
-            const descB = getDisplayName(b).toLowerCase();
+            const descA = (a._displayName || "").toLowerCase();
+            const descB = (b._displayName || "").toLowerCase();
             return descA < descB ? -1 : descA > descB ? 1 : 0;
           });
           setUnfilteredBasketProducts(sortedAllBasket);
@@ -599,70 +864,100 @@ export default function ListOfProducts() {
   // Filter products by Marca Propria when active
   const baseProducts = React.useMemo(() => {
     if (!filterMarcaPropria) return products;
-    return products.filter((item: any) => isMarcaPropria(item?.tipoMarca));
+    return products.filter((item: any) =>
+      item._isMarcaPropria !== undefined ? item._isMarcaPropria : isMarcaPropria(item?.tipoMarca)
+    );
   }, [products, filterMarcaPropria]);
 
   // Total Marca Propria items in current store products
   const marcaPropriaCount = React.useMemo(() => {
-    return products.filter((item: any) => isMarcaPropria(item?.tipoMarca)).length;
+    let count = 0;
+    for (const item of products) {
+      if (item?._isMarcaPropria !== undefined ? item._isMarcaPropria : isMarcaPropria(item?.tipoMarca)) {
+        count++;
+      }
+    }
+    return count;
   }, [products]);
 
   // Stats for Cabaz Semanal
-  const totalItems = baseProducts.length;
-  const collectedItems = baseProducts.filter((item: any) => item.recolhido).length;
-  const itemsLeft = totalItems - collectedItems;
+  const { totalItems, collectedItems, itemsLeft } = React.useMemo(() => {
+    const total = baseProducts.length;
+    let collected = 0;
+    for (const item of baseProducts) {
+      if (item?.recolhido) collected++;
+    }
+    return { totalItems: total, collectedItems: collected, itemsLeft: total - collected };
+  }, [baseProducts]);
 
   const filteredDisplayProducts = React.useMemo(() => {
     const displayProducts =
       cabazType === "livre"
         ? baseProducts
         : baseProducts.filter((item: any) => {
-            const isCreated = Boolean(
-              item?.isCreatedArticle ||
-              norm(item?.descricaoArea).toUpperCase() === "OUTROS" ||
-              item?.descricaoSubCategoria === "Artigos Criados" ||
-              item?.descricaoSubCategoria === "CRIADO_APP" ||
-              (item?.id !== undefined && Number(item?.id) < 0)
-            );
+            const isCreated =
+              item?._isCreated !== undefined
+                ? item._isCreated
+                : Boolean(
+                    item?.isCreatedArticle ||
+                      norm(item?.descricaoArea).toUpperCase() === "OUTROS" ||
+                      item?.descricaoSubCategoria === "Artigos Criados" ||
+                      item?.descricaoSubCategoria === "CRIADO_APP" ||
+                      (item?.id !== undefined && Number(item?.id) < 0)
+                  );
             if (activeTab === "pending") {
               if (isCreated) return false;
               return !item.recolhido;
             } else {
-              return item.recolhido;
+              return !!item.recolhido;
             }
           });
-    const normalizeString = (str: string) => {
-      if (!str) return "";
-      return str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-    };
 
-    const searchWords = normalizeString(searchText).split(/\s+/).filter(Boolean);
+    const trimmedSearch = searchText.trim();
+    if (!trimmedSearch) {
+      return displayProducts;
+    }
 
+    const searchWords = normalizeSearchStr(trimmedSearch).split(/\s+/).filter(Boolean);
     if (searchWords.length === 0) {
       return displayProducts;
     }
 
     return displayProducts.filter((item: any) => {
-      const altTexts = getCompetitorAlternatives(item)
-        .map((a) => `${a.descricao} ${a.ean}`)
-        .join(" ");
-      const targetStr = normalizeString(
-        [
-          getDisplayName(item),
-          item.descricaoArtigo,
-          item.descricaoArtigoConcorrente,
-          altTexts,
-          item.codigoArtigo,
-          item.ean,
-          item.eansConcorrente,
-        ].join(" ")
-      );
-      return searchWords.every((word) => targetStr.includes(word));
+      const targetStr: string =
+        item._searchIndex !== undefined
+          ? item._searchIndex
+          : normalizeSearchStr(
+              [
+                getDisplayName(item),
+                item.descricaoArtigo,
+                item.descricaoArtigoConcorrente,
+                item.codigoArtigo,
+                item.ean,
+                item.eansConcorrente,
+              ].join(" ")
+            );
+      for (let i = 0; i < searchWords.length; i++) {
+        if (!targetStr.includes(searchWords[i])) return false;
+      }
+      return true;
     });
   }, [baseProducts, cabazType, searchText, activeTab]);
 
+  const renderProductCard = useCallback(
+    ({ item }: { item: any }) => (
+      <ProductListCard
+        item={item}
+        cabazType={cabazType}
+        disabled={isContextUpdating}
+        onSelect={handleProductSelect}
+      />
+    ),
+    [cabazType, isContextUpdating, handleProductSelect]
+  );
+
   return (
-    <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: COLORS.white }}>
+    <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: "#F6F8F5" }}>
       <View
         style={{
           backgroundColor: COLORS.primary,
@@ -741,61 +1036,84 @@ export default function ListOfProducts() {
 
       <View
         style={{
-          backgroundColor: COLORS.darkPrimary,
-          marginTop: 5,
-          alignSelf: "center",
-          paddingHorizontal: 12,
-          paddingVertical: 3,
-          borderRadius: 4,
-        }}
-      >
-        <Text
-          style={{
-            color: COLORS.white,
-            textAlign: "center",
-            fontSize: 13.5,
-            fontWeight: "600",
-            letterSpacing: 0.3,
-          }}
-        >
-          {cabazType === "livre" ? "RECOLHA LIVRE" : "LISTA DE PRODUTOS"}
-        </Text>
-      </View>
-      <View
-        style={{
-          paddingHorizontal: 10,
-          marginTop: 5,
-          alignItems: "center",
+          backgroundColor: COLORS.white,
+          paddingBottom: 5,
+          borderBottomWidth: 1,
+          borderBottomColor: "#E8EDE4",
         }}
       >
         <View
-          style={[
-            GLOBAL_STYLES.backgroundFormTextInput,
-            {
-              width: "100%",
-              height: 38,
-              borderColor: COLORS.primary,
-              paddingHorizontal: 10,
-            },
-          ]}
+          style={{
+            backgroundColor: "#EEF5E6",
+            borderColor: "#D3E4BD",
+            borderWidth: 1,
+            marginTop: 5,
+            alignSelf: "center",
+            paddingHorizontal: 14,
+            paddingVertical: 2.5,
+            borderRadius: 12,
+          }}
         >
-          <Ionicons
-            name="search"
-            size={18}
-            color={COLORS.primary}
-            style={{ marginRight: 6 }}
-          />
-
-          <TextInput
-            placeholder="Procure o produto"
-            placeholderTextColor={COLORS.gray}
-            style={[GLOBAL_STYLES.textInputForm, { fontSize: 15 }]}
-            value={searchText}
-            onChangeText={setSearchText}
-            autoCapitalize="none"
-          />
+          <Text
+            style={{
+              color: COLORS.darkPrimary,
+              textAlign: "center",
+              fontSize: 12.5,
+              fontWeight: "700",
+              letterSpacing: 0.5,
+            }}
+          >
+            {cabazType === "livre" ? "RECOLHA LIVRE" : "LISTA DE PRODUTOS"}
+          </Text>
         </View>
-      </View>
+        <View
+          style={{
+            paddingHorizontal: 10,
+            marginTop: 5,
+            alignItems: "center",
+          }}
+        >
+          <View
+            style={[
+              GLOBAL_STYLES.backgroundFormTextInput,
+              {
+                width: "100%",
+                height: 38,
+                backgroundColor: "#F8FAF6",
+                borderColor: "#D4DFC9",
+                borderRadius: 10,
+                paddingHorizontal: 10,
+              },
+            ]}
+          >
+            <Ionicons
+              name="search"
+              size={17}
+              color={COLORS.primary}
+              style={{ marginRight: 6 }}
+            />
+
+            <TextInput
+              placeholder="Procure o produto, código ou EAN"
+              placeholderTextColor="#94A3B8"
+              style={[GLOBAL_STYLES.textInputForm, { fontSize: 14.5, color: "#111827" }]}
+              value={searchText}
+              onChangeText={setSearchText}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+
+            {searchText.length > 0 && (
+              <TouchableOpacity
+                onPress={() => setSearchText("")}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                style={{ paddingLeft: 4 }}
+              >
+                <Ionicons name="close-circle" size={17} color="#94A3B8" />
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
 
       {/* Barra Compacta de Filtro Mercadológico Ativo (Simples ou Multi-Seleção) */}
       {cabazType !== "livre" && activeCategorySummary.count > 0 && (
@@ -1115,6 +1433,7 @@ export default function ListOfProducts() {
           </View>
         </>
       )}
+      </View>
 
       {loading ? (
         <View
@@ -1128,16 +1447,17 @@ export default function ListOfProducts() {
             data={filteredDisplayProducts}
             keyExtractor={(item, index) => item?.id ? `prod-${item.id}` : `art-${item?.codigoArtigo || item?.ean || index}`}
             contentContainerStyle={{
-              paddingHorizontal: 6,
-              paddingTop: 2,
-              paddingBottom: (cabazType !== "livre" && collectedItems > 0) || (cabazType === "livre" && products.length > 0) ? 82 : 14,
+              paddingHorizontal: 8,
+              paddingTop: 5,
+              paddingBottom: (cabazType !== "livre" && collectedItems > 0) || (cabazType === "livre" && products.length > 0) ? 84 : 16,
             }}
             style={{ flex: 1 }}
             refreshing={refreshing}
             onRefresh={handleRefresh}
-            initialNumToRender={16}
-            maxToRenderPerBatch={14}
-            windowSize={7}
+            initialNumToRender={12}
+            maxToRenderPerBatch={12}
+            updateCellsBatchingPeriod={30}
+            windowSize={5}
             removeClippedSubviews={Platform.OS === "android"}
             ListEmptyComponent={
               <View style={{ padding: 40, alignItems: "center", justifyContent: "center" }}>
@@ -1177,173 +1497,7 @@ export default function ListOfProducts() {
                 )}
               </View>
             }
-            renderItem={({ item }) => {
-              const compEans = getProductCompetitorEans(item);
-              const primaryEan = compEans[0] || item.ean || "";
-              const extraEanCount = compEans.length > 1 ? compEans.length - 1 : 0;
-              const compAlts = getCompetitorAlternatives(item).filter(
-                (alt) => alt.descricao && alt.descricao !== item.descricaoArtigo
-              );
-
-              return (
-              <TouchableOpacity
-                style={{
-                  width: "100%",
-                  minHeight: 0,
-                  height: "auto",
-                  marginTop: 0,
-                  marginBottom: 4,
-                  flexDirection: "row",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  paddingHorizontal: 10,
-                  paddingVertical: 6,
-                  backgroundColor: COLORS.white,
-                  borderRadius: 9,
-                  borderWidth: 1.2,
-                  borderColor: item.recolhido ? "#D0D0D0" : COLORS.darkPrimary,
-                  shadowColor: "#000",
-                  shadowOffset: { width: 0, height: 1 },
-                  shadowOpacity: 0.08,
-                  shadowRadius: 2,
-                  elevation: 2,
-                }}
-                disabled={isContextUpdating}
-                onPress={() => handleProductSelect(item)}
-              >
-                <View style={{ flex: 1, marginRight: cabazType === "livre" || item.recolhido ? 8 : 0 }}>
-                  <Text
-                    style={{
-                      color: item.recolhido ? COLORS.gray : COLORS.black,
-                      fontSize: 19,
-                      lineHeight: 22,
-                      fontWeight: "700",
-                    }}
-                  >
-                    {getDisplayName(item)}
-                  </Text>
-                  {(!!item.codigoArtigo || !!primaryEan || !!item.tipoMarca) && (
-                    <Text
-                      style={{
-                        fontSize: 12.5,
-                        lineHeight: 15,
-                        color: item.recolhido ? "#999" : "#5A5A5A",
-                        marginTop: 1,
-                      }}
-                    >
-                      {item.codigoArtigo ? `Cód: ${item.codigoArtigo}` : ""}
-                      {item.codigoArtigo && primaryEan ? " | " : ""}
-                      {primaryEan ? `EAN: ${primaryEan}${extraEanCount > 0 ? ` (+${extraEanCount})` : ""}` : ""}
-                      {(item.codigoArtigo || primaryEan) && item.tipoMarca ? " • " : ""}
-                      {item.tipoMarca ? `${item.tipoMarca}` : ""}
-                    </Text>
-                  )}
-                  {/* Competitor Description(s) Below Item Description */}
-                  {compAlts.length === 1 && (
-                    <View style={{ flexDirection: "row", alignItems: "center", marginTop: 2 }}>
-                      <Ionicons
-                        name="storefront-outline"
-                        size={13}
-                        color={item.recolhido ? "#999999" : COLORS.primary}
-                        style={{ marginRight: 4 }}
-                      />
-                      <Text
-                        style={{
-                          flex: 1,
-                          color: item.recolhido ? "#999999" : COLORS.primary,
-                          fontSize: 14,
-                          lineHeight: 17,
-                          fontWeight: "600",
-                        }}
-                        numberOfLines={2}
-                      >
-                        {compAlts[0].descricao}
-                      </Text>
-                    </View>
-                  )}
-                  {compAlts.length > 1 && (
-                    <View style={{ marginTop: 2 }}>
-                      {compAlts.map((alt, altIdx) => (
-                        <View
-                          key={`${alt.ean || altIdx}-${alt.descricao}`}
-                          style={{
-                            flexDirection: "row",
-                            alignItems: "center",
-                            marginTop: altIdx === 0 ? 0 : 1,
-                          }}
-                        >
-                          <Ionicons
-                            name="storefront-outline"
-                            size={12}
-                            color={item.recolhido ? "#999999" : COLORS.primary}
-                            style={{ marginRight: 4 }}
-                          />
-                          <Text
-                            style={{
-                              flex: 1,
-                              color: item.recolhido ? "#999999" : COLORS.primary,
-                              fontSize: 13.5,
-                              lineHeight: 16.5,
-                              fontWeight: "600",
-                            }}
-                            numberOfLines={1}
-                          >
-                            {alt.descricao}
-                          </Text>
-                        </View>
-                      ))}
-                    </View>
-                  )}
-                  {cabazType === "livre" && item.precoRegular && (
-                    <Text
-                      style={{
-                        color: COLORS.primary,
-                        fontSize: 14,
-                        lineHeight: 17,
-                        fontWeight: "bold",
-                        marginTop: 2,
-                      }}
-                    >
-                      Preço: {Number(item.precoRegular).toFixed(2)}€{" "}
-                      {item.temPromocao
-                        ? `| Promo: ${Number(item.precoPromocao).toFixed(2)}€`
-                        : ""}
-                    </Text>
-                  )}
-                  {cabazType !== "livre" && item.recolhido && (
-                    <Text
-                      style={{
-                        color: COLORS.secondary,
-                        fontSize: 14,
-                        lineHeight: 17,
-                        fontWeight: "bold",
-                        marginTop: 2,
-                      }}
-                    >
-                      {item.naoEncontrado 
-                        ? "Marcação: NÃO ENCONTRADO"
-                        : `Preço: ${Number(item.precoRegular || 0).toFixed(2)}€${item.temPromocao ? ` | Promo: ${Number(item.precoPromocao || 0).toFixed(2)}€` : ""}`}
-                    </Text>
-                  )}
-                </View>
-                {cabazType === "livre" ? (
-                  <Ionicons
-                    name="checkmark-circle"
-                    size={24}
-                    color={COLORS.secondary}
-                    style={{ alignSelf: "center" }}
-                  />
-                ) : item.recolhido ? (
-                  <Ionicons
-                    name="checkmark-circle"
-                    size={24}
-                    color={COLORS.secondary}
-                    style={{ alignSelf: "center" }}
-                  />
-                ) : null}
-              </TouchableOpacity>
-              );
-            }}
+            renderItem={renderProductCard}
           />
 
           {cabazType === "livre" && products.length > 0 && (

@@ -36,6 +36,7 @@ import {
 } from "@/lib/storage/selectionService";
 import { cleanAndValidateBarcode, ALLOWED_1D_BARCODE_TYPES, isQrOr2DCode } from "@/lib/barcodeValidation";
 import { findProductInBasket, getCachedProducts, preloadOfflineDictionary } from "@/lib/storage/offlineService";
+import { setInstantProductHandoff } from "@/lib/instantHandoff";
 import * as Haptics from "expo-haptics";
 
 const { width } = Dimensions.get("window");
@@ -362,6 +363,13 @@ export default function ScanProduct() {
           });
           return;
         }
+        setInstantProductHandoff({
+          id: scanResult.product.id ? String(scanResult.product.id) : undefined,
+          ean: validBarcode,
+          product: scanResult.product,
+          dictEntry: (scanResult as any).dictEntry || null,
+          storeContext: ctx,
+        });
         router.replace({
           pathname: "/formScan",
           params: {
