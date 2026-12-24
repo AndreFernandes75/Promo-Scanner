@@ -131,51 +131,718 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
-### 2026-12-17 (Keycloak DEV: Contas Admin Levelsource/Cliente, Logout HTTPS e Recuperação de Password via SMTP)
-- **1. Contas `admin` Reais Criadas no Keycloak em DEV (`159.173.143.87`, `promoscanner_keycloak`, realm `promoscanner`)**:
-  - Criados 6 utilizadores com roles `admin`, `operator`, `viewer` (e `realm-admin` em `realm-management`) e `requiredActions: ["UPDATE_PASSWORD"]` (alteração obrigatória de password no 1.º login; **zero passwords versionadas em Git**):
-    - `andre.fernandes@levelsource.pt` (`andre.fernandes`)
-    - `dev@levelsource.pt` (`dev`)
-    - `rosa.mendes@jeronimo-martins.com` (`rosa.mendes`)
-    - `florbela.monteiro.baptista@jeronimo-martins.com` (`florbela.monteiro.baptista`)
-    - `gabriella.carpinteira@jeronimo-martins.com` (`gabriella.carpinteira`)
-    - `joao.antunes@jeronimo-martins.com` (`joao.antunes`)
-- **2. Correção de Logout OIDC HTTPS (`invalid_redirect_uri`)**:
-  - Atualizado o cliente `promoscanner-backoffice` em direto via `kcadm.sh` (e sincronizado em `Promo-Scanner-Backoffice/keycloak/realm-export.json`, commit `5b73b78` em `feat/relatorio-powerbi-ui`) para autorizar `https://backoffice.levelsourcelda.com` e `https://relatorios.levelsourcelda.com` (com e sem `/*`) em `redirectUris`, `webOrigins` e `attributes["post.logout.redirect.uris"]`.
-- **3. SMTP e Recuperação de Password ("Esqueceu-se da palavra-passe?")**:
-  - Configurado `smtpServer` no realm `promoscanner` (`smtp.gmail.com:587`, `STARTTLS`, remetente `"Promo-Scanner Backoffice" <promoscannersupport@gmail.com>`), validado com envio real de email de redefinição.
-  - Isolamento garantido: as contas do Keycloak vivem na BD H2 persistente do volume `promo-scanner-backoffice_keycloak_data` (100% independentes da tabela `users` da app móvel no PostgreSQL). **Regra crítica**: nunca apagar o volume `promo-scanner-backoffice_keycloak_data` (`docker compose down -v`) em DEV.
+### 2026-12-23 (Portal Backoffice — Remoção da Coluna Concorrente em `cabaz_semanal` e Correção da Descrição PD Trocada em `cabaz_recolha` / Modal `Corrigir` — Deploy em DEV)
+- **1. Remoção de `descricaoArtigoConcorrente` de `Cabaz Semanal` (`cabaz_semanal`)**:
+  - Como `cabaz_semanal` representa exclusivamente a lista oficial de artigos Pingo Doce, foi removida a coluna e o campo de formulário `"Descrição Artigo Concorrente"` de `cabaz-semanal.component.ts` e o join agregado `ac_agg` de `GET/POST/PUT /api/backoffice/cabaz-semanal` em `BackofficeTabelasController`.
+- **2. Correção de Descrição Artigo Pingo Doce trocada em `recolhas` e no botão `Corrigir` da Compilação (ex.: `#81758`, art. `852769`)**:
+  - **Causa raiz**: `cabaz_recolha` sincronizada de PROD trazia `cabaz_semanal_id` da sequência de PROD (desfasada dos `id` de DEV em `2.968` recolhas na `202652`, ex.: `r.id=81758` com `r.codigo_artigo='852769'` apontava para `cabaz_semanal_id=34413` que em DEV pertencia ao artigo `895443` `PALITOS DE CHAMPANHE PINGO DOCE 400G`). Enquanto o motor de compilação juntava por `(semana, codigo_artigo)` e mostrava `BOLACHA COOKIES&CREAM PINGO DOCE 5X44G`, `BackofficeTabelasController.listRecolhas` fazia `LEFT JOIN cabaz_semanal cs ON cs.id = r.cabaz_semanal_id` sem validar `cs.codigo_artigo = r.codigo_artigo`.
+  - **Correção**:
+    - `BackofficeTabelasController.listRecolhas` e `BackofficeCompilacaoController.fetchDbHistorico4Semanas` passam a exigir `AND TRIM(COALESCE(cs.codigo_artigo, '')) = TRIM(COALESCE(r.codigo_artigo, ''))` com resolução direta por `(r.semana, r.codigo_artigo)` (`cs_sem` / `cs_hist`), fallback `cs_latest` por `r.codigo_artigo` e fallback `aca_latest` (`artigos_criados_app`) para recolhas de artigos criados na App.
+    - `CabazRecolhaComponent.openEditFromAlert` garante também sobreposição direta de `alerta.descricaoArtigo` e `alerta.descricaoArtigoConcorrente` ao abrir o modal `Corrigir`.
+- **3. Auditoria Integral de Consistência e Blindagem CRUD nas 6 Tabelas do Backoffice**:
+  - Elevado o limite de `GET /api/backoffice/artigos-concorrencia` de `7.000` para `25.000` (expondo a totalidade dos `7.533` mapeamentos, sem ocultar os 533 registos acima de 7.000) e de `cabaz-semanal` para `20.000`.
+  - Adicionado endpoint `POST /api/backoffice/cabaz-recolha` (`createRecolha`) com enriquecimento automático de descrições PD/Concorrente e auditoria `CRIAR`, proteção contra duplicados (upsert seguro + `409 Conflict` JSON em vez de `403` genérico) e tratamento de erros por toast em todas as tabelas (`cabaz_semanal`, `cabaz_recolha`, `artigos_concorrencia`, `artigos_ean`, `recolha_manual`, `lojas_insignias`).
+  - **Validação em DEV (`159.173.143.87`)**: `mvn clean verify` **`63/63` PASS**, `ng build --configuration production` **PASS**, sequências PostgreSQL 100% alinhadas e **14/14 verificações E2E de leitura + cruzamento Compilação/Recolhas + CRUD completo nas 6 tabelas PASS**.
+- **4. Melhorias no Painel `Controlo de Compilação` (Botão `Eliminar` Direto + Aceitação Automática de Preços Recorrentes no Histórico de 4 Semanas)**:
+  - **Botão `Eliminar` direto no modo Compilação (`cabaz-recolha.component.ts` + `BackofficeTabelasController.deleteRecolha`)**: adicionado botão vermelho `Eliminar` ao lado de `Corrigir` em cada linha de alerta da Compilação (com diálogo de confirmação, permissão `canWrite` para `admin` e `operator`, registo `ELIMINAR` em `cabaz_recolha_audit` e re-análise automática imediata sem sair do painel).
+  - **Aceitação automática de preços recorrentes (`BackofficeCompilacaoController.matchesAnyRecentHistoricalPrice`)**: quando o preço convertido diverge `>= 35%` da semana imediatamente anterior (`W-1`, ex.: saída de campanha promocional `2,99 € → 5,99 €` nos Nuggets `837010` `Intermarché — Alfena`), se coincidir com o preço já praticado noutras semanas recentes do histórico das últimas 4 semanas (ex.: `W48 = 5,99 €` e `W50 = 5,99 €`), é aceite automaticamente como preço recorrente válido e deixa de gerar falso alerta `DESVIO_35_PCT`.
+- **5. Fidelidade Estrita do Histórico aos Relatórios Oficiais (Caso `985000` `W49: 21,20 €`) + Fluxo `Corrigir / Eliminar / Validar` e Separador `Validados (xx)`**:
+  - **Causa raiz e correção de `W49: 21,20 €` em `985000` (`Intermarché`)**: no `RELATORIO` oficial, `985000` `Intermarché` tinha `[W48: vazio, W49: vazio, W50: 2,82 €, W51: 2,82 €]` porque na `W49` a recolha bruta na BD (`id=55156`, `2,65 € × fator 8 = 21,20 €`) tinha sido excluída pela cliente do relatório oficial da `W49`; `resolveHistorySeries` preenchia semanas vazias a partir da BD bruta (`dbHist`). Agora, sempre que existe histórico oficial (`hasOfficialHistory`), `dbHist` não preenche semanas vazias com recolhas brutas excluídas, exibindo apenas `W50: 2,82 € · W51: 2,82 €`.
+  - **Botão `Validar` e Separador `Validados (xx)` (`POST /api/backoffice/compilar/validar/{recolhaId}` + `cabaz-recolha.component.ts`)**: adicionados os 3 botões empilhados `Corrigir` (amarelo), `Eliminar` (vermelho) e `Validar` (verde) em cada linha da Compilação e o filtro `Validados (xx)`, persistindo `VALIDAR` / `DESVALIDAR` em `cabaz_recolha_audit`, retirando imediatamente os desvios validados das listas pendentes e da folha `CONTROLO ERROS` do XLSX.
+- **6. Histórico de 7 Semanas (Parafarmácia), Validação por `PVP c/ Promo`, Limpeza de Estado em `Relatório Web`, Auto-Reconciliação de `Artigos Novos` (`W51`), Detalhe de Relações Existentes e Suporte a Múltiplas Relações Simultâneas (`Sim / Não`) — Deploy em DEV**:
+  - **Histórico de 7 semanas na Compilação (`compilar_portal.py` + `BackofficeCompilacaoController`)**: `HIST_WEEKS` alargado de `4` para `7` semanas (`W-7..W-1`), lendo os 7 relatórios semanais `RELATORIO_semanaXX` anteriores em `extract-ref` para cobrir os sub-cabazes rotativos de Parafarmácia (`181..186`, rotação de 6 em 6 semanas, elevando a cobertura histórica de `3.690` para `5.320` entradas na `202652`).
+  - **Validação/Compilação baseada no preço efetivo `PVP c/ Promo`**: `DESVIO_35_PCT`, `matchesAnyRecentHistoricalPrice`, `OUTLIER_INDICE_PD` e `FATOR_CONVERSAO_ERRADO` passam a avaliar o preço efetivo com promoção (`pConvPromo`, ex.: `676355` `PARGO MULATO F03` em `Continente — Ovar` com `Prat: 8,99 € / Promo: 5,99 €` vs. `W51: 5,99 €` deixa de gerar falso alerta), exibindo `Prat. / Promo → Conv.` na tabela.
+  - **Correção de tabela retida em `Relatório Web` (`relatorio-web.component.ts`)**: `openSemana()` e o `catch` de `load()` limpam imediatamente `artigos` e `levantamentos` ao trocar de semana ou expirar sessão, evitando que os dados da `202651` (`5,99 €`) permanecessem visíveis sob o cabeçalho `Semana 202649` / `202650` (onde o preço oficial de `676355` era efetivamente `6,99 €` c/ promo).
+  - **Auto-reconciliação de `Artigos Novos` (`BackofficeArtigosNovosController.reconcileAlreadyMappedArtigosNovos` + filtros `Pendentes / Aprovados / Todos`)**: reconcilia automaticamente `artigos_criados_app` cujo `(ean, insignia)` ou `(insignia, descricao)` já consta em `artigos_ean` / `artigos_concorrencia` (respeitando isolamento `Continente Madeira`), passando os `45/45` artigos da `202651` (ex.: `5601312618850` `CREME CORPO MONOI 300ML MYLABEL` → `875094`) para `Aprovado`.
+  - **Detalhe das relações existentes + suporte a múltiplas relações simultâneas por artigo PD/insígnia (`Sim / Não`)**: removida a constraint 1-para-1 `(insignia, codigo_artigo)` em `artigos_concorrencia` em favor de índice composto multi-relação (`uq_artigos_conc_multi`), adaptado o backend DEV (`ArtigoConcorrenciaRepository`, `CabazSemanalRepository`, `ExcelExportService`, `BackofficeTabelasController`, `BackofficePublicacaoSemanaController`) para agregar múltiplas descrições concorrentes com `" / "`, exibida a informação completa das relações existentes (`Descrição`, `EAN`, `Qtd.`, `Fator`) e adicionada a escolha explícita **`"Deseja manter as relações anteriores? Sim / Não"`** tanto em `Artigos Novos` como em `+ Novo Mapeamento` de `Concorrência`.
+  - **Validação em DEV (`159.173.143.87`)**: `mvn -B clean verify` **`67/67` PASS**, `ng build --configuration production` **PASS**, deploy isolado concluído e **`7/7` verificações E2E (`verify_7_improvements_dev.py`) PASS**.
 
-### 2026-12-08 (Backoffice DEV 100% Real + Publicação Power BI + Artigos Novos + Sync Diário 21h PROD → DEV)
-- **1. Backend (`AndreFernandes75/Promo-Scanner`, branch `feat/relatorio-powerbi-api`)**:
-  - `RelatorioPowerBiController` + `PowerBiService`: feed `GET /powerbi/dados.xlsx` (HTTP Basic Auth, fail-closed se sem password), `POST /api/relatorio/publicar`, `GET /api/relatorio/estado`, `GET /api/relatorio/versoes`, `POST /api/relatorio/repor`.
-  - `BackofficeArtigosNovosController`: `GET /api/backoffice/artigos-novos?semana=...` (semana em curso, próxima semana, semanas disponíveis) e `POST /api/backoffice/artigos-novos/aprovar` (marca `validado = true` e insere em `cabaz_semanal` para a semana seguinte com `ON CONFLICT DO NOTHING`).
-  - `BackofficeTabelasController`: CRUD real sobre a BD de DEV (`/api/backoffice/summary`, `/lojas-insignias`, `/cabaz-semanal`, `/cabaz-recolha`, `/artigos-concorrencia`, com filtros por semana).
-  - `KeycloakJwtFilter` estendido para `/api/relatorio` e `/api/backoffice`; `@CrossOrigin(origins = "*")` nos novos controllers. **26/26 testes unitários PASS** (`JwtServiceTest` 30 dias intacto; nenhum endpoint da app móvel alterado).
-  - Deploy validado em DEV (`159.173.143.87`, `spring_pingodoce`, backup `app-backend:backup_pre_powerbi`, `/home/ubuntu/Promo-Scanner` local intacto).
-- **2. Frontend (`AndreFernandes75/Promo-Scanner-Backoffice`, branch `feat/relatorio-powerbi-ui`)**:
-  - Painel **Power BI — Relatório Publicado** no Drive (publicar `.xlsx`, estado do refresh, histórico com botão **Repor**).
-  - Nova página **Artigos Novos** (`/operations/artigos-novos`) com semana em curso, filtro por semana e modal de aprovação para o cabaz oficial da semana seguinte.
-  - Todas as tabelas ligadas a 100% dados reais de DEV (`useMockData = false`, removidos fallbacks mock), filtros por semana, scroll vertical com cabeçalho fixo (`sticky`) e 50 registos/página.
-  - Refactor UI/UX orientado à cliente (botão `Iniciar Sessão`, removidas referências técnicas a Keycloak, MinIO, S3, Angular e nomes de tabelas SQL).
-- **3. Dados & Automação em DEV (`159.173.143.87`)**:
-  - Carregados para o MinIO DEV: `RELATORIO_W48_3abas.xlsx` (com `LISTA HISTORICO` W41–W47) e os 4 ficheiros oficiais de `Dados Novos/`.
-  - Sincronizadas em modo só leitura de PROD → DEV **7 997 recolhas** (`202650`: 1 613, `202649`: 6 384) e artigos novos `202650`.
-  - Cron diário configurado em DEV (`CRON_TZ=Europe/Lisbon`, `0 21 * * * /usr/bin/python3 /home/ubuntu/sync_prod_to_dev.py`) com chave SSH dedicada (`id_ed25519_prod_sync`), testado e idempotente.
+### 2026-12-22 (Portal Backoffice — Descrições PD/Concorrente nas Tabelas e Formulários, Guia de Paridade do Fator de Conversão e Auto-Correção de Fatores Errados na Compilação — Deploy em DEV)
+- **1. Descrições de Artigo Pingo Doce e Artigo Concorrente nas Tabelas e Formulários de Edição**:
+  - **Backend (`BackofficeTabelasController`, `BackofficeArtigosNovosController`, `BackofficeCompilacaoController`)**:
+    - `GET /api/backoffice/cabaz-semanal` (e respostas de `POST`/`PUT`): acrescentado `"descricaoArtigoConcorrente"` agregado a partir de `artigos_concorrencia` por insígnia (agrupando `Continente`/`Cnt Bom Dia`/`Cnt Modelo` sem repetição e mantendo `Continente Madeira` estritamente isolado).
+    - `GET /api/backoffice/cabaz-recolha`: corrigida a ausência de `"descricaoArtigoConcorrente"` (via `LEFT JOIN LATERAL` a `artigos_concorrencia` com prioridade à insígnia exata e isolamento de `Continente Madeira`) e adicionado fallback de `"descricaoArtigo"` ao último `cabaz_semanal` quando `cabaz_semanal_id` é nulo.
+    - `GET /api/backoffice/artigos-concorrencia` (e respostas de `POST`/`PUT`): acrescentados `"descricaoArtigo"` (Descrição Artigo Pingo Doce), `"umvPd"` e fallback de `"quantidadeLiquidaPd"` a partir do `cabaz_semanal` mais recente.
+    - `GET /api/backoffice/artigos-novos/cabaz-atual`: acrescentado `"quantidade_liquida"` do artigo Pingo Doce.
+    - `POST /api/backoffice/compilar/analisar` e `compilar_portal.py`: incluída `"descricaoArtigoConcorrente"` em todos os alertas de compilação e na folha `CONTROLO ERROS`.
+  - **Frontend Angular (`cabaz-semanal`, `cabaz-recolha`, `artigos-concorrencia`, `artigos-novos`, `record-form-modal`, `pt.json`/`en.json`)**:
+    - Tabela `cabaz_semanal` e modal de edição/criação passam a exibir **Descrição Artigo PD** e **Descrição Artigo Concorrente** (pesquisável por coluna).
+    - Modal de edição/criação de `recolhas` (e botão `Corrigir` do painel `Compilar`) e tabela de alertas de compilação exibem simultaneamente **Descrição Artigo Pingo Doce** e **Descrição Artigo Concorrente**.
+    - Tabela `artigos_concorrencia` e modal de relação/edição passam a exibir **Descrição Artigo PD** (preenchida automaticamente ao introduzir o `Cód. Artigo`) ao lado de **Descrição Artigo Concorrente**.
+- **2. Guia e Exemplos Práticos de Paridade do Fator de Conversão (sempre em relação ao Pingo Doce)**:
+  - Adicionado guia visual de paridade (`Fator = Quantidade Pingo Doce ÷ Quantidade Concorrente` · `PVP Convertido = PVP Concorrente × Fator`) com exemplos concretos (`1:1` 500 g vs 500 g → `1,0000`; concorrente metade do PD 1 kg vs 500 g → `2,0000`; concorrente dobro do PD 500 g vs 1 kg → `0,5000`) tanto em **`artigos_concorrencia`** (banner + modal de criação/edição com botão de cálculo automático `Qtd. PD ÷ Qtd. Conc.`) como no modal de relação/aprovação de **`artigos-novos`** (com simulação em tempo real do `PVP Convertido`).
+- **3. Nova Regra de Análise e Auto-Correção de Fator Errado na Compilação (`BackofficeCompilacaoController`)**:
+  - Ao compilar (`/analisar` e `/gerar-xlsx`), compara o preço recolhido (`preco_regular`) com os preços das semanas anteriores (`RELATORIO` `W-1` + histórico de 4 semanas na BD): quando o preço recolhido é igual ao das semanas anteriores e o fator de conversão produz uma má conversão (respeitando edições manuais `acao = 'EDITAR'` e guardas de sanidade de Peso Variável e Índice PD):
+    1. Sinaliza o alerta dedicado **`FATOR_CONVERSAO_ERRADO`** (`Fator Errado · Auto-Corrigido`) mostrando o fator errado e o preço antes/depois para o utilizador identificar a relação a corrigir.
+    2. Corrige **automaticamente** o preço convertido tanto no **compilado** (`Dados Shopping.xlsx` e `RELATORIO_semanaXX_YYYY_mudança.xlsx`) como na **recolha na BD** (`UPDATE cabaz_recolha` + registo `AUTO_CONVERSAO` em `cabaz_recolha_audit`), evitando más conversões nos relatórios.
+- **4. Testes e Deploy Isolado em DEV (`159.173.143.87`)**:
+  - Python: `test_compilar_portal.py` e `test_gerar_relatorio_semanal.py` **PASS**.
+  - Backend: `mvn clean verify` (Java 17) **51/51 testes OK — BUILD SUCCESS** (`BackofficeCompilacaoControllerTest` + novo `BackofficeTabelasControllerTest`).
+  - Frontend: `ng build --configuration production` **PASS** (`0` erros).
+  - Deploy isolado em DEV (`spring_pingodoce` e `promoscanner_backoffice_web`, sem tocar em Keycloak/MinIO/PROD; backups em `/home/ubuntu/backup_pre_desc_autofator_20261222.tar.gz`, imagem `app-backend:backup_pre_desc_autofator_20261222` e contentor `spring_pingodoce_old_20261222`) e validação E2E autenticada **8/8 PASS**. Commit e push aguardam autorização explícita.
+- **5. Novas Tabelas `EANs` (`artigos_ean`) e `Recolha Manual` (`recolha_manual`), Blindagem `Continente Madeira` e Painel `Publicar Semana` (100% em DEV — PROD e Rotas da App Intocados)**:
+  - **Blindagem de Isolamento `Continente Madeira` no Backend DEV**:
+    - `EanMappingService.findEanForArtigoAndInsignia`: removido o fallback global sem insígnia (`findEanForArtigo`) que podia devolver EANs de outra insígnia/Madeira; agora propaga apenas dentro do grupo continental (`Continente`, `Cnt Bom Dia`, `Cnt Modelo`) e faz fallback exclusivamente a `'Geral'`, mantendo `Continente Madeira` 100% isolado.
+    - `ArtigosNovosExcelService`: corrigida a localização da pasta de EANs para `"EAN Cabaz Total/"` (com fallback a `"Cabazes/"`) e impedida a gravação de EANs de Marca Própria ou exclusivos regionais (`Continente Madeira`) no ficheiro `EANs_cabaz total.xlsx` (`Geral`).
+    - `BackofficeTabelasController` (`artigos-concorrencia`): adicionada opção `propagarContinente` para sincronizar automaticamente `Continente`, `Cnt Bom Dia` e `Cnt Modelo` sem tocar em `Continente Madeira`.
+  - **Nova Tabela `EANs` (`BackofficeEansController` `/api/backoffice/artigos-ean` + UI `/operations/artigos-ean`)**:
+    - Listagem enriquecida com `descricaoArtigo` (PD), `descricaoArtigoConcorrente` e `noCabazAtual`, filtros rápidos por insígnia (com destaque isolado para `Continente Madeira`), validação de conflitos (`409 Conflict`), propagação continental opcional isolada da Madeira, `reloadCache()` automático e importação/exportação direta com a pasta MinIO `EAN Cabaz Total/`.
+  - **Nova Tabela Matricial `Recolha Manual` (`BackofficeRecolhaManualController` `/api/backoffice/recolha-manual` + UI `/operations/recolha-manual`)**:
+    - Nova tabela `recolha_manual` com seed automático inicial a partir de `Recolha Manual/` no MinIO (`153` artigos), toggle interativo com 1 clique (`PATCH /{id}/toggle`), coluna **`CNT Madeira` (`cnt_madeira`)** estritamente isolada de **`CNT` (`cnt`)** e importação/exportação `.xlsx` direta com `Recolha Manual/`.
+  - **Clonagem `W → W+1` e Painel `Publicar Semana` (`BackofficePublicacaoSemanaController` `/api/backoffice/publicar-semana/*` + UI em `Cabaz Semanal`)**:
+    - Visibilidade dos botões na UI (`AuthService.canManageWeekRollout`) e autorização de todos os endpoints no Backend (`isRolloutAuthorizedUser`) **restritas exclusivamente às contas `dev` (`dev@levelsource.pt`), `admin` (`admin@promoscanner.local`) e `andre.fernandes` / `andre` (`andre.fernandes@levelsource.pt`)** — invisível e bloqueado (`403 Forbidden`) para todas as restantes contas (incluindo contas cliente `@jeronimo-martins.com`), e sem menções técnicas a `DEV` na interface.
+    - `POST /clonar-cabaz`: copia os 7 cabazes (`230` e `181..186`) da semana atual para `W+1`.
+    - `GET /preview`, `POST /executar` e `POST /rollback/{auditId}`: pré-validação completa, backups SQL automáticos (`*_bkp_<tag>`), aplicação de `mapeamentos_manuais` + `recolha_manual` + paridade continental sem tocar em `Continente Madeira`, `reloadCache()` sem downtime e restauro em 1 clique.
+  - **Validação Completa em DEV (`159.173.143.87`)**:
+    - Backend: `mvn clean verify` (Java 17) **`61/61` testes OK — BUILD SUCCESS** (`EanMappingServiceMadeiraIsolationTest` + `BackofficeEansAndManualControllerTest`).
+    - Frontend: `ng build --configuration production` **PASS** (`0` erros).
+    - Deploy isolado em DEV (backups `/home/ubuntu/backup_pre_eans_manual_20261222.tar.gz`, imagem `app-backend:backup_pre_eans_manual_20261222` e contentor `spring_pingodoce_old_eans_20261222`; Keycloak, MinIO e PROD 100% intocados) e **16/16 verificações E2E PASS** (`verify_eans_manual_dev.py` + `verify_e2e_dev.py`).
 
-### 2026-12-07 (Integração MinIO Drive no Backend Spring Boot + Backoffice Angular com Keycloak)
-- **1. Integração MinIO no Backend Spring Boot (`feat/minio-drive`)**:
-  - Adicionada dependência `io.minio:minio:8.5.14` (e `spring-boot-starter-test` em escopo `test`) ao `PromoScanner/backend/pom.xml`, com `<java.version>17</java.version>` alinhado ao `Dockerfile`.
-  - Criado `MinioStorageService.java`: inicialização lazy (nunca bloqueia o arranque caso o MinIO não esteja ativo), auto-criação do bucket (`promoscanner-drive`) e pastas iniciais (`Cabazes`, `Relatorios-Oficiais`, `Relacoes-Insignias`, `Uploads-Cliente`), sanitização anti path-traversal, listagem por prefixo/pastas, criação de pastas, upload multipart, download streaming, eliminação recursiva e helper `readObjectBytes(key)` para futuros serviços de processamento no backend.
-  - Criado `DriveController.java` (`/api/drive/health`, `/list`, `/folder`, `/upload`, `/download`, `/object`) com DTOs `DriveEntryDTO` e `DriveListResponseDTO`.
-  - Criado `KeycloakJwtFilter.java`: valida tokens JWT RS256 emitidos pelo Keycloak via JWKS **exclusivamente** em `/api/drive/**`, mantendo o `JwtFilter` e o `JwtService` (token JWT de 30 dias da app mobile — Feature Protegida #2) 100% intactos.
-  - `SecurityConfig.java`: ativado `.cors(Customizer.withDefaults())`, `/api/drive/health` em `permitAll()`, e filtro `KeycloakJwtFilter` registado após `JwtFilter`.
-  - Configurações parametrizáveis por variáveis de ambiente em `application.properties` (`MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_BUCKET`, `KEYCLOAK_ISSUER_URI`, `KEYCLOAK_JWKS_URI`).
-- **2. Validações e Testes**:
-  - `mvn clean verify`: **BUILD SUCCESS**, **13/13 testes unitários aprovados** (`DriveControllerTest`: 6/6, `MinioStorageServiceTest`: 6/6, `JwtServiceTest` regressão JWT 30 dias: 1/1) e JAR executável gerado sem erros.
-  - Zero impacto em `main` e Produção (`165.227.173.57`). Push ainda pendente de autorização explícita do utilizador.
-- **3. Projeto Externo de Backoffice (`D:\Projetos\Promo-Scanner-Backoffice`)**:
-  - Criado fora do repositório `Promo-Scanner`: frontend Angular 22 (arquitetura `core/shared/pages`), Keycloak 26 com tema personalizado `promoscanner` em Português e favicon próprio, e MinIO local em `D:\tools\promoscanner-runtime` (0 espaço gasto no disco `C:`).
+### 2026-12-21 (Geoportal GPS `geoportal.levelsourcelda.com` — Olho de Visibilidade da Password + Fluxo Completo de Forgot/Reset Password + Filtro Direto por Semana — Deploy Isolado)
+- **1. Frontend (`PromoScanner/geoportal/static/index.html`)**:
+  - Adicionado botão de visibilidade da palavra-passe (`fa-eye` / `fa-eye-slash`, `data-pw-toggle`) no campo de login (`#loginPass`) e nos campos de nova palavra-passe e confirmação (`#resetNewPass`, `#resetConfirmPass`), com reposição automática ao submeter ou alternar ecrãs.
+  - Adicionado fluxo completo **`Esqueceu-se da palavra-passe?`** integrado no ecrã de login (Passo 1: envio de código de 6 dígitos por utilizador ou email com bloqueio de duplo clique `forgotSending`; Passo 2: validação do código + botão direto de reenvio + definição e confirmação da nova palavra-passe com retorno automático ao login).
+- **2. Backend Isolado (`PromoScanner/geoportal/app.py` + `PromoScanner/geoportal/tests/test_app.py`)**:
+  - Novos endpoints `POST /api/forgot-password` e `POST /api/reset-password` com rate-limiting por IP (`forgot_rate_limiter` e `rate_limiter`), resolução de utilizador/email restrita a contas `role = 'Admin'`, máscara de email (`mask_email`), envio por relay HTTPS autenticado por HMAC-SHA256 (`promoscanner_mail_relay` em `https://159-173-143-87.sslip.io/internal-mail/send`, contornando o bloqueio outbound da porta SMTP `587` no Droplet DigitalOcean) e atualização de password via função PostgreSQL `SECURITY DEFINER` `public.geoportal_update_admin_password` restrita a contas `Admin` (mantendo `geoportal_ro` sem privilégios diretos de escrita em tabelas).
+  - **Deduplicação e reutilização do código OTP (`ResetCodeStore`)**: cooldown de 25 s contra duplo envio (`should_send=False`), reutilização do **mesmo código de 6 dígitos** durante toda a janela ativa de 10 minutos (evitando que um reenvio invalide o código anterior) e persistência do digest HMAC-SHA256 em PostgreSQL via funções `SECURITY DEFINER` `public.geoportal_save_admin_reset_code` e `public.geoportal_verify_admin_reset_code` (sobrevivendo a reinícios do contentor).
+  - Testes unitários: **`15/15 pytest PASS`** e validação E2E real via Cloudflare (`https://geoportal.levelsourcelda.com`).
+  - Deploy isolado em `geoportal_gps` (`docker compose up -d --no-deps geoportal`, backup em `/home/app/geoportal_backup_20261221` e `app-geoportal:backup_20261221`), **`spring_pingodoce` e `postgres_pingodoce` intocados**.
+  - Contas `Admin` atualizadas com backup prévio (`users_backup_20261221_geoportal`): `andre` associado a `andre.fernandes@levelsource.pt` e `goncalo` (`id=30`) associado a `dev@levelsource.pt` com `role = 'Admin'`.
+- **3. Filtro Direto por Semana (`?semana=YYYYWW`) + Rastreio de Semanas Anteriores + Intervalo `Data Início → Data Fim`**:
+  - **Causa raiz**: `/api/summary` filtrava sempre `WHERE r.semana = (SELECT MAX(semana) FROM cabaz_semanal)` (`202652`) e `/api/logs` só aceitava datas/dias, sem filtro direto `?semana=YYYYWW` nem painel dedicado de seleção de semana na barra lateral.
+  - **Backend (`PromoScanner/geoportal/app.py`)**: adicionado `GET /api/weeks` (`UNION` de `cabaz_semanal` e `cabaz_recolha` com cálculo ISO `iso_week_date_bounds` e `resolve_week_bounds`), suporte direto a `?semana=YYYYWW` em `GET /api/logs` e `GET /api/summary` (sem exigir parâmetros de data, permitindo opcionalmente refinar dias dentro da semana com `&start=YYYY-MM-DD&end=YYYY-MM-DD`) e cabeçalho `Cache-Control: no-store` em `GET /`.
+  - **Frontend (`PromoScanner/geoportal/static/index.html`)**: adicionado cartão **`Filtrar por Semana`** no topo da barra lateral (`#sidebarWeekBox` com dropdown `#sidebarWeekSelect` com contagem de artigos por semana e atalhos rápidos `#weekQuickChips`: `Por Data`, `S52`, `S51`, `S50`, `S49`, `S48`), etiqueta explícita `Semana:` no seletor da topbar (`#weekSelect`) e filtro duplo de **Data Início → Data Fim** (`#rangeStart` → `#rangeEnd`) com modo `Histórico`.
+
+### 2026-12-21 (Publicação Direta para o Portal Cliente via cPanel SSO + Alinhamento das 8 Folhas Históricas no Compilado Final e na Semana 51 — Deploy em DEV)
+- **1. Novo workflow de publicação (`Publicar BO` vs. `Publicar` globo cPanel SSO — fim da publicação via Power BI)**:
+  - **Backend (`RelatorioWebController` + `RelatorioWebConversaoTest`)**:
+    - `POST /api/backoffice/relatorio-web/publicar` (`Publicar BO`): valida as folhas obrigatórias do `.xlsx` e publica **apenas internamente** em `Relatorios-Oficiais/web/SEMANA_XX.xlsx` para validação da equipa no Backoffice (invisível no link externo da cliente).
+    - `POST /api/backoffice/relatorio-web/publicar-cliente` (`Publicar`, ícone globo): valida o `.xlsx` e publica **exclusivamente** para o Portal Cliente externo em `Relatorios-Oficiais/cliente/SEMANA_XX.xlsx` (servido em `https://relatorios.levelsourcelda.com/ver?semana=...&token=...` com validação JWT `HS256` via `REPORT_SSO_SECRET`), sem chamar o Power BI nem gerar ficheiros `*_3abas.xlsx` em `historico/`.
+    - Isolamento estrito em `GET /semanas` e `GET /dados`: pedidos autenticados com token SSO do cPanel (`ROLE_REPORT_VIEWER`) ou `escopo=cliente` acedem **apenas** a `Relatorios-Oficiais/cliente/` (`403 Forbidden` para `web/`, `historico/` e endpoints de publicação).
+  - **Frontend Angular (`drive-layout`, `relatorio-web`, `auth.interceptor`, `app.config`, `pt.json`/`en.json`)**:
+    - Botão `Publicar` (ícone globo) ligado a `POST /api/backoffice/relatorio-web/publicar-cliente` com modal e mensagens dedicadas ao Portal Cliente (`relatorios.levelsourcelda.com`), removendo a chamada ao Power BI.
+    - Rota standalone `/ver` envia `escopo=cliente`, prioriza `report_sso_token` no `authInterceptor` e ignora `authService.ensureInitialized()` no arranque para abertura imediata a partir do cPanel.
+- **2. Alinhamento exato das 8 folhas históricas no compilado final (`RELATORIO_semanaXX_YYYY_mudança.xlsx`) e regeneração da Semana 51**:
+  - `PromoScanner/scripts/compilar_portal.py` + `PromoScanner/scripts/tests/test_compilar_portal.py`: removidas as 3 folhas auxiliares (`PVP Estrutura`, `Preços Maps`, `Estrutura Map`) do `build-relatorio-final`, mantendo exatamente as **8 folhas clássicas** dos relatórios históricos (`W34..W49`) na mesma ordem:
+    1. `SHOPPING`
+    2. `SHOPPING AREA`
+    3. `SHOPPING DIRECTOR`
+    4. `SHOPPING GEST CAT`
+    5. `PVP POR ARTIGO PROMO="_"`
+    6. `Peso`
+    7. `Preços Nacional`
+    8. `LISTA DETALHADA LEVANTAMENTOS`
+  - Arquivados em `/home/ubuntu/w51_golden_backup/` os 3 artefactos antigos de 3 abas (`202651_20261221_*.xlsx`) que o botão Power BI anterior tinha criado em `Relatorios-Oficiais/historico/`.
+  - **Semana 51 (`202651`) regenerada e publicada em BO (`web/SEMANA_51.xlsx`) e Portal Cliente (`cliente/SEMANA_47..51.xlsx`)**:
+    - `Relatorios-Oficiais/historico/RELATORIO_semana51_2026_mudança.xlsx` validado com as **8 folhas exatas**, **`1.998` artigos**, **`12.650` recolhas** e paridade 100% (`HIGHS: 2248 | EQUALS: 3125 | LOWS: 2620`).
+- **3. Testes e Validação E2E em DEV**:
+  - Python: `test_compilar_portal.py` e `test_gerar_relatorio_semanal.py` **PASS**.
+  - Backend: `mvn clean verify` (Java 17) **48/48 testes OK — BUILD SUCCESS**.
+  - Frontend: `ng build --configuration production` **PASS** (`0` erros).
+  - Validação E2E com token JWT `HS256` gerado pelo algoritmo exato de `gerarUrlRelatorioWeb(...)` do cPanel PHP: `200 OK` em `https://relatorios.levelsourcelda.com/ver?semana=51&token=...` e `/dados` (`Semana 202651`), e `403 Forbidden` confirmado ao tentar aceder a `web/` ou `historico/`. Commit e push aguardam autorização explícita.
+
+### 2026-12-21 (Portal Backoffice — Correção de 4 Bugs de UI/UX, Filtros de Tabelas, Publicação no Drive e Tradução/Persistência de Autenticação no Refresh — Deploy em DEV)
+- **1. Filtros ativos em todas as colunas de todas as tabelas (incluindo `Peso Variável` em `recolhas`)**:
+  - `table.component.html` / `table.component.ts`: ativada a lupa de filtro por omissão em todas as colunas (`column.searchable !== false`) e adicionada normalização sem acentos e com vírgula decimal (`nao` → `Não`, `1,99` → `1.99`).
+  - `cabaz-recolha.component.ts`: `searchable: true` em todas as 16 colunas (`Peso Variável`, `Sem Etiq.`, `PVP Normal`, `PVP Promo`, `PVP Conv.`, etc., com chave `operations.recolha.columns.pesoVariavel` traduzida em PT/EN).
+  - `cabaz-semanal.component.ts` e `artigos-concorrencia.component.ts`: `searchable: true` em todas as colunas (`Qtd. Líq.`, `Qtd. Conc.`, `Qtd. PD`, `Fator Conv.`, `Peso Var.`).
+  - `artigos-novos.component.ts`: adicionados filtros individuais por coluna em todas as 7 colunas de dados (`Semana`, `EAN / Código`, `Descrição`, `Insígnia / Loja`, `PVP Reg.`, `PVP Promo`, `Estado`).
+- **2. Botões `Publicar BO` e `Publicar` exclusivos para ficheiros de relatórios**:
+  - `drive-layout.component.ts` / `drive-layout.component.html`: substituído `isXlsxFile(file.name)` por `isReportFile(file)`, ocultando ambos os botões em `Cabazes/`, `EAN Cabaz Total/`, `Recolha Manual/`, `Recolhas Preço Pingo Doce/`, `Relacoes-Insignias/`, `Uploads-Cliente/` e em ficheiros intermédios `Dados Shopping` (`Relatorios-Oficiais/compilados/`).
+- **3. Filtro `Conversão / Peso Var. & Unid.` no painel `Compilar` (texto/fundo branco ao selecionar/hover)**:
+  - **Causa raiz**: `tailwind.config.js` definia `theme.colors` sem `teal`, `indigo` nem `purple`, pelo que `bg-teal-600` não gerava fundo enquanto `text-white` punha o texto a branco sobre branco.
+  - Adicionados `teal`, `indigo` e `purple` a `tailwind.config.js` e definidos estados explícitos de selecionado/hover/borda em todos os filtros rápidos de compilação (`cabaz-recolha.component.ts`).
+- **4. Persistência da sessão no Refresh (`F5`) e tradução garantida de todos os erros de acesso/login em snackbars**:
+  - **Causa raiz**: no refresh (`F5`), os guards corriam antes de `TranslateService` carregar `pt.json` (mostrando a chave crua `snackbar.unauthorization.error.title`) e antes de `AuthService.getUser()` ler a sessão OIDC do `localStorage` (perdendo a sessão indevidamente).
+  - `app.config.ts` + `auth.service.ts` + guards: `provideAppInitializer` pré-carrega o ficheiro de idioma (`pt.json` / `en.json`) e aguarda `authService.ensureInitialized()` (incluindo `signinSilent` com timeout de segurança caso o token tenha expirado) antes de executar qualquer guard.
+  - `snackbar.service.ts` + `auth.interceptor.ts` + `auth-callback.component.ts` + `pt.json` / `en.json`: dicionário completo PT/EN com fallback imediato em `SnackbarService.localize(...)` e interceção global de erros HTTP `401`/`403`/OIDC, impedindo qualquer chave i18n crua ou mensagem técnica em inglês nos snackbars.
+- **Validação e Deploy em DEV (`/home/ubuntu/Promo-Scanner-Backoffice`)**: `ng build --configuration production` **PASS** (`0` erros/avisos), contentor `promoscanner_backoffice_web` atualizado (`HTTPS 200 OK` em `https://159-173-143-87.sslip.io/`).
+
+### 2026-12-21 (Desafio de Compilação Semanal da Semana 51 via Portal — Paridade 100% + Correção da Indicação Automática da Semana no Relatório Web — Deploy em DEV)
+- **1. Correção da indicação automática da semana no Relatório Web (`Semana 202651` em vez de `Semana 202650`)**:
+  - **Causa raiz**: no ficheiro Excel manual da W51 (`RELATORIO_semana51_2026_mudança.xlsx` / `SEMANA_51.xlsx`), a coluna `Semana` (`LE`) da folha `PVP POR ARTIGO PROMO="_"` mantinha o valor `"202650"` do template da semana anterior, que `RelatorioWebController.parseStreaming` devolvia diretamente e o frontend Angular usava também para calcular os cabeçalhos das 7 semanas históricas (`S44..S50`).
+  - **Correção Backend + Frontend**:
+    - `RelatorioWebController.resolveEffectiveSemana`: reconcilia o código `YYYYWW` com o número da semana e ano explícitos do ficheiro publicado (`SEMANA_51.xlsx`, `RELATORIO_semana51_2026_mudança.xlsx`) e da `LISTA DETALHADA LEVANTAMENTOS`, incluindo transição de ano (`SEMANA_01` sobre template `W52`), garantindo `"semana": "202651"` mesmo em ficheiros manuais com célula `LE` desatualizada (coberto em `RelatorioWebConversaoTest`).
+    - `relatorio-web.component.ts`: guarda `selectedSemanaItem` ao abrir uma semana, atualiza de imediato o badge `Semana 202651` sem flash do relatório anterior e reconcilia a resposta de `/backoffice/relatorio-web/dados` com `semanaNum`.
+- **2. Alinhamento cirúrgico do Compilador Oficial (`PromoScanner/scripts/compilar_portal.py` + `BackofficeCompilacaoController`)**:
+  - Artigos presentes na BD mas retirados pela cliente da folha `PVP POR ARTIGO` (ex.: `762934` na W51, colocado na folha `Eliminar` no relatório manual) passam a gerar alerta `FORA_FICHEIRO_CLIENTE` na análise e são excluídos automaticamente da `LISTA DETALHADA LEVANTAMENTOS` do relatório final.
+  - Preços PD placeholder SAP (`<= 0,02 €`, ex.: `0,01 €` em `761664` e `765664` no `PVP POR ARTIGO`, e `254508` na `LISTA` da equipa externa) preservam as respetivas recolhas na `LISTA DETALHADA LEVANTAMENTOS` (`12.650` linhas), sendo filtrados apenas na folha `PVP POR ARTIGO PROMO="_"` (`1.998` artigos) para nunca distorcer os índices `SHOPPING`.
+- **3. Testes, Deploy em DEV e Prova de Paridade 100% na Semana 51 exclusivamente pelas APIs do Portal**:
+  - Python: `test_compilar_portal.py` e `test_gerar_relatorio_semanal.py` **PASS**.
+  - Backend: `mvn clean verify` (Java 17) **45/45 testes OK — BUILD SUCCESS**.
+  - Frontend: `ng build --configuration production` (`docker compose -f docker-compose.dev.yml up -d --build backoffice-frontend`) **PASS**.
+  - **Execução E2E da Semana 51 (`202651`) via APIs do Portal** (`GET /ficheiros-cliente` → `POST /analisar` → `693` edições auditadas via `PUT /api/backoffice/cabaz-recolha/{id}` → `POST /gerar-xlsx?tipo=relatorio_final` → `POST /relatorio-web/publicar`):
+    - **Relatório Web (`/api/backoffice/relatorio-web/dados?key=Relatorios-Oficiais/web/SEMANA_51.xlsx`)**:
+      - Badge corrigido: **`Semana 202651`** · **`1.998` artigos** · **`12.650` recolhas** (`11.777` App + `873` equipa externa).
+      - Posicionamento Global **100% idêntico**: **`HIGHS: 2248 (28.1%)` | `EQUALS: 3125 (39.1%)` | `LOWS: 2620 (32.8%)`** (`7.993` pares).
+      - Índices (Total / MDD / MDF / Perecíveis) e HEL por insígnia **100% idênticos até 4 casas decimais**: `CNT` (`102 / 102 / 102 / 101`, HEL `339/856/616`), `LIDL` (`101 / 96 / 104 / 103`, HEL `515/428/195`), `MCD` (`104 / 101 / 100 / 106`, HEL `290/73/531`), `AUCHAN` (`103 / 104 / 104 / 102`, HEL `340/756/623`), `ITM` (`100 / 100 / 104 / 99`, HEL `386/711/414`), `ALDI` (`104 / 98 / 106 / 107`, HEL `378/301/241`).
+      - Matriz `PVP POR ARTIGO` (`1.998` artigos × `6` insígnias): **`0`** diferenças de preço, **`0`** diferenças na flag `convertido` e **`0`** diferenças na flag `promoção`.
+    - **Excel Oficial de 11 folhas (`RELATORIO_semana51_2026_mudança.xlsx`)**:
+      - `SHOPPING`: **`103/103`** células **100% idênticas** (`0` diferenças).
+      - `SHOPPING AREA`: **`137/137`** células numéricas **100% idênticas** (`0` diferenças).
+      - `SHOPPING GEST CAT`: **`293/293`** células numéricas **100% idênticas** (`0` diferenças).
+      - `SHOPPING DIRECTOR`: **`144/145`** células idênticas (a única célula divergente no ficheiro manual, `PEDRO DE CARVALHO` · `ALDI` · `Índice MDD`, mantinha o valor arrastado `100.36%` do template da W50 em vez do valor real `107.03%`).
+  - Backups de segurança em DEV: `/home/ubuntu/w51_golden_backup/` (`SEMANA_51.xlsx`, `RELATORIO_semana51_2026_mudança.xlsx`, `W51 2026 Dados Shopping.xlsx`, JSON Web), tabela `cabaz_recolha_backup_w51_test_20261221` e imagem `app-backend:backup_pre_w51_20261221`. Commit e push aguardam autorização explícita.
+
+### 2026-12-20 (Compilação Semanal: Auditoria de Peso Variável, Unidades, Fator da Tabela vs. Aplicado e Histórico Multi-Semana `Cod+UMV+Marca` — Deploy em DEV)
+- **1. Motor Python (`PromoScanner/scripts/compilar_portal.py` + testes `PromoScanner/scripts/tests/test_compilar_portal.py`)**:
+  - `extract-ref`: extrai, além dos preços por loja/insígnia da semana anterior (guardando o mínimo convertido por insígnia), a série histórica das **últimas 4 semanas (`W-4..W-1`)** da folha `PVP POR ARTIGO PROMO="_"` indexada pela chave canónica `Cod. Artigo + UMV + Tipo de Marca + Insígnia` (`histByKey` + fallback `histByCodIns` caso `UMV`/`Marca` tenha mudado), mantendo `Continente Madeira` estritamente isolado do grupo `Continente`/`Cnt Bom Dia`/`Cnt Modelo`.
+  - `build-dados-shopping` (`W{XX} {YYYY} Dados Shopping.xlsx`): mantém as 36 colunas originais da `LISTA DETALHADA LEVANTAMENTOS` intactas e acrescenta as colunas 37..50 (`Peso Variável (Shopper)`, `PV Permitido (Tabela)`, `Unid./Conteúdo Shopper`, `Pack Shopper`, `Qtd. Conc. (Tabela)`, `Qtd. PD (Tabela)`, `Fator Tabela (AC)`, `Rácio Qtd (PD/Conc)`, `Origem Conversão`, `Hist. W-4..W-1`, `Mediana Histórica`), enriquece `CONTROLO ERROS` e `REANÁLISE DE ÍNDICES`, e adiciona a 5.ª folha dedicada **`AUDITORIA CONVERSÕES & PV`**.
+- **2. Backend (`BackofficeCompilacaoController` + `BackofficeTabelasController`) em DEV (`ubuntu@159.173.143.87`)**:
+  - Query SQL enriquecida com `cabaz_recolha.peso_variavel`, `cabaz_recolha.conteudo_liquido`, `cabaz_semanal.quantidade_liquida`, `artigos_concorrencia.fator_conversao`, `quantidade_liquida`, `quantidade_liquida_pd` e `peso_variavel_permitido`, complementada por histórico de 4 semanas direto da BD (`cabaz_recolha`) para cobrir `Continente Madeira` e semanas sem `RELATORIO`.
+  - Novo tipo de alerta **`REVISAO_CONVERSAO_PV`** (peso variável sem unidades, peso variável sem relação na tabela `artigos_concorrencia`, divergência entre `fatorAplicado` e `fatorTabela`, fator sem unidades líquidas completas) e diagnóstico automático de causa raiz nos desvios/outliers distinguindo **má conversão / fator de tabela** vs. **má recolha / digitação da shopper** face ao histórico de `Cod + UMV + Marca`.
+  - `PUT /api/backoffice/cabaz-recolha/{id}` passa também a persistir e auditar `pesoVariavel` e `conteudoLiquido`.
+- **3. Portal Backoffice Angular (`cabaz-recolha.service.ts` + `cabaz-recolha.component.ts`) em DEV**:
+  - Painel de Controlo de Compilação com indicadores de `Peso Variável (shopper / tabela)` e `Histórico (Cod+UMV+Marca)`, filtro rápido `Conversão / Peso Var. & Unid.`, colunas `Unidades & Peso Var.`, `Fator (Tab. → Aplic.)` e `Histórico (Cod+UMV+Marca)` (`W-4..W-1` + mediana), e edição direta de `Peso Variável` e `Conteúdo Líquido` no modal `Corrigir`.
+- **4. Testes, Validação E2E e Prova de Paridade 100% na Semana 50 pelo Workflow do Portal (DEV)**:
+  - Python: `test_compilar_portal.py` e `test_gerar_relatorio_semanal.py` **PASS**.
+  - Backend: `mvn clean verify` (Java 17) **43/43 testes OK — BUILD SUCCESS**.
+  - Frontend: `ng build --configuration production` (`docker compose build backoffice-frontend`) **PASS**.
+  - Melhorias cirúrgicas detetadas e validadas durante a replicação do workflow da W50:
+    1. Exclusão automática de EANs de *Artigos Novos* fora do `cabaz_semanal` (`INNER JOIN cs` em `BackofficeCompilacaoController.fetchRecolhasSemana`).
+    2. Respeito integral por overrides `1:1` de `precoConvertido` editados no Portal (sem voltar a multiplicar pelo `fator_conversao` da tabela), edição de `precoPromoConvertido` e `temPromocao` no modal do Portal, e aumento do limite da listagem de recolhas para `25.000` linhas/semana.
+    3. Alinhamento do universo de `PVP POR ARTIGO PROMO="_"` aos artigos com recolha efetiva na `LISTA DETALHADA LEVANTAMENTOS` (`1.993` artigos na W50) mantendo o universo completo (`2.024`) nas abas auxiliares (`PVP Estrutura`, `Peso`, `Preços Nacional`, `Maps`).
+  - **Replicação completa da Semana 50 exclusivamente pelas APIs do Portal** (`GET /ficheiros-cliente` → `POST /analisar` → `259` edições auditadas via `PUT /api/backoffice/cabaz-recolha/{id}` → `POST /gerar-xlsx?tipo=relatorio_final` → `POST /relatorio-web/publicar`):
+    - Universo final idêntico ao registo: **`7.578`** recolhas App + **`901`** equipa externa = **`8.479`** levantamentos e **`1.993`** artigos no `PVP POR ARTIGO PROMO="_"` e no `Relatório Web`.
+    - **`SHOPPING`**: **`102/102`** células de Índices (Total, MDD, MDF, Perecíveis) e `#/% HEL` **100% idênticas** às do relatório publicado da W50 (ao inteiro exato em todas as contagens HEL e até 4–13 casas decimais nos índices!).
+    - **`SHOPPING AREA`**: **`305/305`** células **100% idênticas** (`0` diferenças).
+    - **`SHOPPING GEST CAT`**: **`402/402`** pares `(Gestor, Insígnia)` com índices numéricos **100% idênticos**.
+    - **`SHOPPING DIRECTOR`**: **`368/369`** células idênticas (a única célula divergente no ficheiro manual, `PEDRO DE CARVALHO` · `ALDI` · `Índice MDD`, tinha uma fórmula Excel arrastada da linha `INTERMARCHÉ` `100.36%` em vez do valor real `ALDI` `112.19%`).
+  - Backups de segurança em DEV: `/home/ubuntu/w50_golden_backup/WEB_SEMANA_50.xlsx`, tabelas `cabaz_recolha_backup_w50_test_20261220` / `artigos_concorrencia_backup_w50_test_20261220`, e imagem `app-backend:backup_pre_pv_hist_20261220`. Commit e push aguardam autorização explícita.
+
+### 2026-12-19 (Compilação Semanal no Portal de Backoffice + Arredondamentos ROUND_HALF_UP + Gerador Oficial de 11 Folhas `_mudança.xlsx` — Deploy em DEV)
+- **1. Compilador local e W51**:
+  - `PromoScanner/scripts/compilacao_semanal_oficial.py`: corrigido arredondamento comercial `ROUND_HALF_UP` a 2 casas decimais (`round_half_up_2`) em todos os preços convertidos (incluindo `preco_convertido` da BD) e calibrado `fator = 1.0` nos 5 artigos identificados no confronto W50 (`923707`, `945231`, `984806`, `1007115`, `614673`). Regenerado `Dados Novos/Relatorios Oficiais/W51 2026 Dados Shopping.xlsx` (0 preços com >2 casas decimais).
+  - `PromoScanner/scripts/gerar_relatorio_semanal.py`: leitura streaming com paragem após 50 linhas vazias consecutivas e suporte tanto para a folha `PVP POR ARTIGO` como `PVP POR ARTIGO COM PROMO` a partir da linha 2 (13/13 testes unitários OK).
+  - `PromoScanner/scripts/compilar_portal.py`: motor streaming (`openpyxl read_only=True` / `write_only=True`) para extração de referência, parsing do ficheiro da cliente, geração de `Dados Shopping.xlsx` (4 abas) e geração completa das **11 folhas oficiais** de `RELATORIO_semana{XX}_{YYYY}_mudança.xlsx`.
+- **2. Backend e Portal Backoffice em DEV (`ubuntu@159.173.143.87`)**:
+  - Corrigida a query SQL de `BackofficeCompilacaoController` (`cabaz_semanal.descricao_categoria` + hierarquia completa) e substituída a leitura POI de ficheiros de 23 MB por streaming Python (`/app/compilar_portal.py` + `/app/gerar_relatorio_semanal.py` no contentor `spring_pingodoce`).
+  - Integrado o workflow completo da pasta `Recolhas Preço Pingo Doce/` no Drive (`GET /api/backoffice/compilar/ficheiros-cliente`, `POST /analisar`, `POST /gerar-xlsx`, `GET /download`, `GET /audit-logs`):
+    - **Modo fecho semanal (sem ficheiro PD)**: compara recolhas da App com o relatório da semana anterior (`desvios >= 35%`, `sem preço`, arredondamentos `ROUND_HALF_UP` 2 c.d.) e gera `Relatorios-Oficiais/compilados/W{XX} {YYYY} Dados Shopping.xlsx` (4 abas).
+    - **Modo com ficheiro da cliente (`W{XX}...envio_V.xlsx` em `Recolhas Preço Pingo Doce/`)**:
+      - Mapeia `Nome Director`, `Nome Category Manager`, `Área`, `Divisão`, `Categoria`, `Sub-Categoria`, `Tipo Marca`, `UMV`, `PONDERADOR` e `Preços PD` (`PVP POR ARTIGO`).
+      - Audita outliers de Índice PD (`<= 60%` ou `>= 200%`) e preços PD placeholder `<= 0,02 €` (`PRECO_PD_INVALIDO`, ex.: `0,01 €` de SAP em `761664`, `254508`, `765664` na W50 — recuperando automaticamente o último preço válido das 7 semanas anteriores ou excluindo o artigo para nunca distorcer os índices `SHOPPING`).
+      - Acrescenta as recolhas da outra equipa (`LISTA DETALHADA LEVANTAMENTOS`, ex.: +901 linhas na W50) e gera em ~10–25 s o relatório oficial completo com as **11 folhas na ordem exata de referência** em `Relatorios-Oficiais/historico/RELATORIO_semana{XX}_{YYYY}_mudança.xlsx` (com backup automático prévio em `Relatorios-Oficiais/backups/`):
+        1. `SHOPPING` (Índices Total/MDD/MDF/Perecíveis + tabelas `#` e `% HEL` Total, por Diretor e por Gestor de Categoria; validado a `1e-6` em 1.661/1.662 células da W50)
+        2. `SHOPPING AREA` (`1001..1014` × 6 insígnias, índices e somas ponderadas `P..U`)
+        3. `SHOPPING DIRECTOR` (15 Diretores × 6 insígnias)
+        4. `SHOPPING GEST CAT` (70 Gestores de Categoria × 6 insígnias)
+        5. `PVP POR ARTIGO PROMO="_"` (317 colunas `A..LE` com janela móvel das 7 semanas anteriores)
+        6. `PVP Estrutura`
+        7. `Peso`
+        8. `Preços Nacional`
+        9. `LISTA DETALHADA LEVANTAMENTOS` (60 colunas `A..BH`, incluindo `Indice Promo`, `Indice Prateleria`, `Promo` e `Dif`)
+        10. `Preços Maps`
+        11. `Estrutura Map`
+  - Edições de recolhas abertas a todos os utilizadores autenticados com auditoria automática na tabela `cabaz_recolha_audit` (`quem`, `quando`, `antes`, `depois`).
+  - Testes: `mvn clean verify` **BUILD SUCCESS** (`BackofficeCompilacaoControllerTest` com cobertura de `PRECO_PD_INVALIDO`), `ng build --configuration production` **PASS**, e validação E2E ao vivo em DEV confirmando as 11 folhas geradas, as 60 colunas da `LISTA`, compatibilidade com `/api/backoffice/relatorio-web/dados` (`200 OK`) e restauro intacto da referência oficial `RELATORIO_semana50_2026_mudança.xlsx`. Commit/push aguardam autorização explícita.
+
+### 2026-12-18 (Backoffice: tabelas Cabaz Semanal e Artigos Concorrência sem paginação — repo `Promo-Scanner-Backoffice`)
+- Trabalho feito no repo `C:\Users\gonca\Desktop\site\Promo-Scanner-Backoffice` (fora deste repo), branch `feat/NOTICKET-tabelas-sem-paginacao`, commits `c104190` + docs. Detalhe completo e próximos passos na secção **11. Estado atual** do `AGENTS.md` desse repo.
+- Neste repo (backend) nada foi alterado. Os endpoints `/backoffice/cabaz-semanal` e `/backoffice/artigos-concorrencia` já devolvem a lista completa.
+- Pendente: `npm run build:production` (Node local < 22.22.3), teste manual, deploy DEV do frontend e push (aguarda autorização).
+
+### 2026-12-15 (Relatório Web do Backoffice: conversão/promoção pela recolha do preço mínimo — `feat/relatorio-powerbi-api`, commit `3b17e8dd`, push para `andre`)
+- `RelatorioWebController.enriquecerComLista`: antes marcava a insígnia como convertida/promo se **qualquer** recolha da LISTA o estivesse (893466 W50 Lidl surgia como convertido a 1,51 €). Agora conversão, promoção e descrição vêm da recolha com o preço mínimo (min de PVP Convertido c/ Promo e PVP Convertido); em empate, informação complementar. Conversão de uma recolha = PVP ≠ PVP Convertido (promo ou prateleira). Promo PD inalterada.
+- Teste `RelatorioWebConversaoTest` (4 casos); `mvn clean verify` no DEV (contentor Maven): 30/30 testes OK.
+- **Deploy DEV feito (2026-12-15 20:20 UTC)**: SSH `ubuntu@159.173.143.87`, código em `~/Promo-Scanner-powerbi-build` (branch `feat/relatorio-powerbi-api`, NÃO `~/Promo-Scanner`, que está em `develop` com alterações locais por comitar). Imagem `app-backend:latest` reconstruída; `spring_pingodoce` recriado com o mesmo env, porta 8080, redes `app_default` + `promo-scanner-backoffice_default`. Rollback: contentor parado `spring_pingodoce_old_20261215_2019` e imagem `app-backend:backup_pre_conv_20261215_2019`. PROD não tem o Relatório Web.
+
+### 2026-12-15 (Gerador do RELATORIO: indicação de conversão alinhada com o preço mínimo — branch `feat/gerador-relatorio`, commit `01d7e4ec`)
+- **Problema** (artigo `893466` W50, Lidl): o preço do RELATORIO é o mínimo de todas as recolhas (1,51 € LIDL Rio de Mouro, não convertido), mas `Preço LIDL convertido?` vinha da primeira ocorrência na LISTA (Lidl Alverca, convertido). Resultado: Power BI e portal mostravam 1,51 € como convertido.
+- **Correção**: em `gerar_relatorio_semanal.py`, a conversão (`AG`, `BJ`, `CM`), a descrição do concorrente (`AH`, `BK`, `CN`) e a promoção (espaço à frente do preço, todas as insígnias) vêm da recolha com o preço mínimo. **Em empate, a informação é complementar**: basta uma das recolhas empatadas estar convertida ou em promoção (descrição = primeira não vazia, preferindo a convertida). Sem preço numérico, mantém-se o VLOOKUP antigo. Difere de propósito do RELATORIO manual (que usava a 1.ª ocorrência e exigia promoção em todas as recolhas), por isso a validação W48 deixa de dar 100% nestas colunas.
+- **Testes**: 13/13 OK. A conversão de cada recolha é calculada na LISTA DETALHADA: 1 se `PVP Conc. c/ Promo` ≠ `PVP Conc. Convertido c/ Promo` ou `PVP Conc. Prateleira` ≠ `PVP Conc. Convertido` (tolerância 0,005 €); a coluna `convertido?` (Z) só é usada se não houver preços (commit `2d1fbc1f`). Falta regenerar a W50 com os ficheiros reais (não encontrados no workspace) e confirmar o 893466. Merge e push aguardam autorização.
+
+### 2026-12-07 (Gerador Python do RELATORIO semanal para o Power BI — branch `feat/gerador-relatorio`)
+- **Contexto**: o backoffice vai permitir à equipa de controlo e à cliente corrigir recolhas e republicar o relatório Power BI (o link "Publicar na Web" mantém-se; o dataset passa a ser atualizado pela API). Para isso, o `RELATORIO_semanaXX_2026_mudança.xlsx`, hoje montado à mão em Excel, tem de ser gerado automaticamente.
+- **Calendário acordado**: sexta às 20h compilado em PROD e cópia segura para DEV; sábado e domingo correções pela equipa de controlo; segunda upload do ficheiro da cliente (recolhas próprias + `PVP POR ARTIGO COM PROMO` com universo de artigos, PONDERADOR e preços PD), correções e publicação.
+- **Novos ficheiros** (sem acesso a BD):
+  - `PromoScanner/scripts/gerar_relatorio_semanal.py`: reproduz as fórmulas da folha `PVP POR ARTIGO PROMO="_"` (preço mínimo PD/concorrente, espaço à frente = promoção, `CNT BOM DIA`/`CNT MODELO` contam como CONTINENTE, VAR, HEL das 8 semanas, índices ponderados) a partir da LISTA, do ficheiro da cliente e de 7 RELATORIO anteriores (X9 = semana mais antiga, X15 = semana anterior). Escreve só valores.
+  - `PromoScanner/scripts/validar_relatorio_gerado.py`: compara célula a célula com o RELATORIO manual.
+  - `PromoScanner/scripts/tests/test_gerar_relatorio_semanal.py`: 6 testes unitários (correm sem pytest).
+- **Validação W48**: **100% de coincidência** nas 104 278 células das colunas usadas pelo Power BI (1 980 artigos). Há 4 artigos a mais no gerado (`1007115`, `984806`, `945231 R01`, `923707`), que têm recolhas mas não estão no RELATORIO manual. A confirmar com o utilizador.
+- **Notas**: a Folha1 do RELATORIO é um controlo pessoal e não é fonte. As colunas auxiliares sem cabeçalho (rácios `AD`, `BG`, …) têm valores em cache inconsistentes no Excel; o gerador calcula-as pela fórmula.
+- **Pendente**: SHOPPING*/LISTA na saída, integração com a BD DEV e o backoffice, App Registration para a API do Power BI. Merge para `main` e push aguardam autorização.
+- **Atualização (23:45)**: a saída passa a ter 3 separadores: `LISTA DETALHADA LEVANTAMENTOS` (56 colunas; 99,999% igual à W48), `LISTA HISTORICO` (as 7 LISTAs anteriores num único separador, com a coluna `SEMANA_REL` de -1 a -7 para a janela avançar sozinha de semana para semana) e `PVP POR ARTIGO PROMO="_"`. Os erros Excel são sempre escritos como vazio. `--excluir` permite retirar artigos por controlo (na W48: `1007115`, `984806`, `945231 R01`, `923707`).
+- **Repositórios (decisão do utilizador)**: o frontend fica no repositório `Promo-Scanner-Backoffice`; o backend (endpoints `/api/relatorio/*` e `/powerbi/dados.xlsx`) e o gerador ficam neste repositório, no branch isolado `feat/gerador-relatorio` (a integrar depois com `develop`).
+
+### 2026-12-06 (Rollout Oficial da Semana 50 — `202650`: Importação Integral em DEV e PROD + Validação de API)
+- **1. Contexto e Ficheiros**:
+  - Importação dos 3 ficheiros oficiais da Semana 50 (`202650`) em `Dados Novos/` (sem ficheiro de recolha manual):
+    - `Cabaz de Shopping_central_parafarmacia 20261204.xlsx`
+    - `20261204_EANs_cabaz total.xlsx`
+    - `20261204_Relações_Insígnias.xlsx`
+  - Script criado: `PromoScanner/scripts/importar_semana_50.py` (com substituição integral de `artigos_ean` `'Geral'` e concorrentes, limpeza integral de `artigos_concorrencia` filtrados estritamente aos artigos do cabaz atual `202650`, preservação de fatores calibrados e `peso_variavel_permitido`, isolamento de `Continente Madeira` vs grupo continental `Continente`/`Cnt Bom Dia`/`Cnt Modelo`, e atualização de `precos_historicos_base` a partir da semana `202649`).
+- **2. Salvaguardas e Backups Pré-Importação**:
+  - Tabelas de backup criadas em DEV (`159.173.143.87`) e PROD (`165.227.173.57`):
+    - `cabaz_semanal_backup_w50_prep`
+    - `artigos_concorrencia_backup_w50_prep`
+    - `artigos_ean_backup_w50_prep`
+- **3. Validação na Base de Dados (Paridade DEV = PROD)**:
+  - `cabaz_semanal` (`semana = '202650'`): **2.021 registos** (**2.020 artigos únicos**) nos 7 cabazes:
+    - Cabaz 181 (`PARAFARMÁCIA 1600 1`): **42** | Cabaz 182 (`PARAFARMÁCIA 1600 2`): **37** | Cabaz 183 (`PARAFARMÁCIA 1600 3`): **36** | Cabaz 184 (`PARAFARMÁCIA 1600 4`): **35** | Cabaz 185 (`PARAFARMÁCIA 1600 5`): **39** | Cabaz 186 (`PARAFARMÁCIA 1600 6`): **37** | Cabaz 230 (`CENTRAL TOTAL`): **1.795**.
+  - `artigos_ean`: **16.330** registos (**9.492** `'Geral'` + **6.838** concorrentes), **0** EANs fora do cabaz `202650`, cobertura de **1.992 / 2.020** artigos (98.6%).
+  - `artigos_concorrencia`: **6.368** relações (**0** fora do cabaz `202650`), **2.249** fatores calibrados protegidos em PROD (**2.250** em DEV). Paridade estrita no grupo continental (`Continente`/`Cnt Bom Dia`/`Cnt Modelo`: 846 relações e 917 EANs cada) e `Continente Madeira` isolado (204 relações, 252 EANs).
+  - `precos_historicos_base`: **6.068** recolhas da Semana 49 (`202649`) integradas em PROD (total 16.267 registos).
+- **4. Validação na API (PROD e DEV)**:
+  - Reiniciado `spring_pingodoce` em PROD para atualizar a cache em memória (`EanMappingService` e `acCache`), validando que EANs novos da W50 (ex.: `4056489831464` → `994721`) resolvem corretamente e EANs removidos (ex.: `3596710530045`) devolvem `404`.
+  - `GET /api/cabaz/semanas` (`200`): inclui `202650`.
+  - `GET /api/cabaz/cabazes-unicos?semana=202650` (`200`): devolve os **7** cabazes corretos (`181`–`186` e `230`).
+  - `GET /api/cabaz/offline-dictionary` (`200`): **14.381** entradas/EANs únicos (**1.992** artigos únicos, 0 sem insígnias, 0 sem nome, `Continente Madeira` isolado) em DEV e PROD.
+  - `GET /api/cabaz/search?semana=202650` (`200`): **2.021** artigos totais e soma exata dos 7 cabazes (`42+37+36+35+39+37+1795 = 2021`) em DEV e PROD.
+  - Nota: DEV tem `EanMappingService` em cache de arranque (sem acesso SSH para reiniciar), mas `/api/cabaz/offline-dictionary` e `/api/cabaz/search` leem diretamente da BD e já refletem 100% da W50.
+
+### 2026-12-02 (Relações de Insígnias: Limpeza Integral em DEV e PROD a partir de `20261127_Relações_Insígnias.xlsx`)
+- **1. Causa raiz**: `PromoScanner/scripts/importar_semana_49.py` (`import_relacoes_insignias`) fazia apenas `INSERT ... ON CONFLICT DO UPDATE/NOTHING` sem eliminar as relações anteriormente estabelecidas. Em consequência, `artigos_concorrencia` tinha acumulado 20.912 registos antigos (incluindo `(Lidl, 904974 — DETERGENTE PÓ FRESCURA AZUL 130D)` já removido no ficheiro de 27/11) e `artigos_ean` retinha EANs concorrentes obsoletos.
+- **2. Correção no script** (`PromoScanner/scripts/importar_semana_49.py`):
+  - Regra obrigatória aplicada em `import_relacoes_insignias`: `DELETE FROM artigos_concorrencia;` e `DELETE FROM artigos_ean WHERE UPPER(TRIM(COALESCE(insignia, ''))) <> 'GERAL';` dentro da mesma transação atómica antes de inserir o novo ficheiro (preservando os 9.496 EANs Pingo Doce `'Geral'`, fatores calibrados e `peso_variavel_permitido` apenas para pares que permaneçam no ficheiro oficial).
+- **3. Aplicação e validação em DEV (`159.173.143.87`) e PROD (`165.227.173.57`)**:
+  - Backups criados em ambos os ambientes: `artigos_concorrencia_backup_20261202_relacoes` e `artigos_ean_backup_20261202_relacoes`.
+  - Resultado idêntico em DEV e PROD: **6.365** relações em `artigos_concorrencia`, **6.805** EANs concorrentes e **9.496** EANs `'Geral'` em `artigos_ean`.
+  - Validado na BD e na API `/api/cabaz/offline-dictionary` (14.360 entradas): artigo `904974` (`DETERGENTE PÓ ACTIVE ULTRA 40D`) sem relação em `Lidl` nem `Continente Madeira`; EAN `5604260344611` mapeia exclusivamente para `Intermarché`.
+
+### 2026-12-01 (Geoportal GPS: Isolamento da App + HTTPS em `https://geoportal.levelsourcelda.com`)
+- **1. Contexto**: pedido do utilizador para isolar o Geoportal do backend da app móvel (`spring_pingodoce:8080`) e servi-lo em HTTPS válido para apresentação ao cliente.
+- **2. Serviço isolado** (`PromoScanner/geoportal/`, branch `feat/geoportal-redesign`):
+  - `app.py` (Python FastAPI, `Dockerfile` não-root, `mem_limit: 192m`): endpoints `GET /`, `GET /health`, `POST /api/login`, `POST /api/logout`, `GET /api/me`, `GET /api/logs`, `GET /api/summary`.
+  - Autenticação própria contra `users` (BCrypt), restrita a role `Admin`, sessão assinada em cookie `HttpOnly` + `Secure` + `SameSite=Strict` (12 h), rate-limiting de login por IP (`CF-Connecting-IP`/`X-Real-IP`, 5 tentativas/min) e cabeçalhos de segurança (`HSTS`, `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`).
+  - `static/index.html`: frontend do geoportal adaptado para sessão por cookie (`/api/*`), sem tokens em `sessionStorage`.
+  - Testes: `tests/test_app.py` — **8/8 `pytest` PASS** (helpers, health, proteção sem sessão, login admin + cookie HttpOnly, shopper 403, rate-limit 429, cookie adulterado 401, revogação imediata de role Admin).
+- **3. Base de dados (só leitura)**:
+  - Utilizador PostgreSQL `geoportal_ro` criado em `postgres_pingodoce` com `SELECT` apenas em `shoppers_gps_logs`, `cabaz_recolha`, `cabaz_semanal`, `lojas_insignias` e `users(id, username, email, password, role)`; `INSERT` verificado como bloqueado (`permission denied`). Ligação configurada adicionalmente em modo `default_transaction_read_only=on`.
+  - Segredos (`DB_PASSWORD` de `geoportal_ro` e `SESSION_SECRET`) guardados apenas no servidor em `/home/app/.env.geoportal` (`chmod 600`).
+- **4. Infraestrutura e HTTPS**:
+  - Contentor `geoportal_gps` adicionado a `/home/app/docker-compose.yml` (backup em `docker-compose.yml.bak_pre_geoportal`), ligado apenas a `127.0.0.1:8095` (confirmado inacessível externamente). **`spring_pingodoce` não foi tocado nem reiniciado.**
+  - Firewall externa da DigitalOcean bloqueia portas `80`, `443` e `8443` (pelo que `pvp-postgres` na 443 não está exposto à Internet). Optou-se por **Cloudflare Tunnel** (`cloudflared` 2026.11.2 como serviço systemd, 4 ligações QUIC, Public Hostname `geoportal.levelsourcelda.com` → `http://127.0.0.1:8095`), dando HTTPS válido sem abrir portas inbound.
+- **5. Validação**: acesso em browser confirmado pelo utilizador em `https://geoportal.levelsourcelda.com` (logs do `geoportal_gps`: `GET /` 200, `GET /api/me` 401 sem sessão, `POST /api/login` 200, `GET /api/logs` 200, `GET /api/summary` 200). `spring_pingodoce` intacto (`Up 3 hours`).
+- **6. Limpeza do portal antigo e merge (2026-12-02 00:03 UTC)**:
+  - Removidos de `PromoScanner/backend/`: `GeoportalController.java`, `GeoportalControllerTest.java`, `static/geoportal.html` e `/auth/gps-logs-json`.
+  - `/auth/geoportal` e `/auth/gps-dashboard` redirecionam (`302 Found`) para `https://geoportal.levelsourcelda.com` (testado por `AuthControllerGeoportalRedirectTest` em `mvn clean verify`).
+  - `POST /auth/gps-logs`, `/auth/login`, `SecurityConfig`, `JwtFilter` e `JwtService` **não alterados**.
+  - Deploy PROD com backup em `/home/app/backend_backup_pre_cleanup_*`; regressão confirmada: `POST /auth/gps-logs` (`200`), `/api/cabaz/offline-dictionary` com JWT de shopper (`200`, 14.452 EANs), `geoportal_gps` intacto.
+  - Branch `feat/geoportal-redesign` integrada em `main`. Push aguarda indicação do remote (`origin` ou `andre`).
+
+### 2026-12-01 (Geoportal GPS: Redesign UI/UX + Login de Administrador — Deploy em PROD)
+- **1. Contexto**: portal `http://165.227.173.57:8080/auth/geoportal` melhorado para apresentação ao cliente. O portal e `/auth/gps-logs-json` estavam **públicos** (localizações das shoppers expostas sem autenticação).
+- **2. Backend** (branch `feat/geoportal-redesign`, commit `a5a67999`):
+  - Novo `GeoportalController` em `/api/geoportal/{me,logs,summary}` — só leitura, protegido pelo `JwtFilter` existente + verificação de role `Admin` (403 para shoppers / sem token).
+  - `summary`: recolhas por shopper/loja/dia da semana mais recente (`cabaz_recolha`), usado para "artigos submetidos" e "lojas do dia". `lojas_insignias` **não tem coordenadas**, por isso não há "loja mais próxima" geográfica; a loja é associada pelas recolhas submetidas nesse dia.
+  - `/auth/gps-logs-json` passa a exigir Bearer de Admin (401 caso contrário). Único consumidor era o próprio geoportal (verificado: app, scripts e daemon Telegram não o usam).
+  - **Não alterados**: `SecurityConfig`, `JwtFilter`, `JwtService` (30 dias), `POST /auth/gps-logs`, `/auth/login`. Features protegidas 1–4 intactas.
+  - `pom.xml`: `spring-boot-starter-test` (scope test) + `GeoportalControllerTest` (4 testes, 100% PASS).
+- **3. Frontend** (`backend/src/main/resources/static/geoportal.html`): login de administrador (usa `/auth/login`, token em `sessionStorage`), paleta Pingo Doce (verdes `#5FA52E`/`#95C556`, tema escuro por defeito + claro), KPIs, equipa com estado (Ativa < 30 min, Parada < 3 h, Offline), trajeto e linha temporal agrupada por shopper, recolhas submetidas por loja, marcadores SVG + clustering, modo apresentação (nomes "Shopper A/B/…", coordenadas e links ocultos, zoom limitado), export CSV, layout responsivo. Mapas sem chave de API (Esri Dark Gray / OSM / Esri Satélite) — **CARTO passou a exigir API key**.
+- **4. Validação**: `mvn clean verify` (BUILD SUCCESS, 4/4 testes); staging isolado em `127.0.0.1:8091` no host PROD; teste E2E Playwright (login falhado, sessão admin, detalhe, registos, modo apresentação, tema claro, mobile, token de shopper rejeitado); regressão PROD: `/api/cabaz/offline-dictionary` OK com token de shopper (14.452 EANs).
+- **5. Deploy PROD** (21:21 UTC, sem atividade de shoppers nas 24 h anteriores): backup do código em `/home/app/backend_backup_pre_geoportal_20261201_2121` e imagem `app-backend:pre_geoportal_20261201_2121` (rollback: repor pasta e `docker compose build backend && docker compose up -d backend`).
+- **6. Pendentes / observações**:
+  - Acesso DEV (`159.173.143.87`) por SSH não disponível nesta máquina (sem chave) — DEV **não** foi atualizado.
+  - `/auth/user-info` devolve 403 para qualquer token (pré-existente: o `JwtFilter` ignora `/auth/**`). Não alterado.
+  - `JwtFilter` imprime tokens completos nos logs (pré-existente) — recomendado remover numa próxima alteração.
+  - Push e merge para `main` aguardam autorização do utilizador.
+
+### 2026-11-30 (Compilado Semanal Oficial W48: Calibração de Fatores de Pack com Base em W47 e Índice PD)
+- **1. Contexto e Requisito**:
+  - Reanálise dos outliers detetados no compilado semanal W48 (`W48 2026 Dados Shopping.xlsx`) confrontando-os diretamente com a folha de referência oficial `W47.xlsx` e utilizando o Índice de Preço Pingo Doce ($\text{Preço PD} / \text{Preço Convertido}$) como prova matemática da correta paridade.
+  - Salvaguarda crítica: **preservação total da base de dados de produção** sem escritas/bloqueios enquanto as shoppers se encontram em recolha ativa no terreno para a Semana 49 (`202649`).
+- **2. Diagnóstico e Resolução via `compilacao_semanal_oficial.py`**:
+  - Integrado o dicionário de calibração oficial `CALIBRACOES_W47` no script de compilação oficial, operando em modo de leitura estrita (`SELECT`) na BD de Produção.
+  - **Grupo 1 (Falsos Outliers Baixos Resolvidos — 16 Artigos, 94 Recolhas)**:
+    - Artigos onde o concorrente foi recolhido em linear já como pack completo (Cerveja Cergal 25cl e 33cl, Sidra PD 33cl, Águas com Gás 25cl, Iced Tea 20cl, Sumos 20cl, Milho Doce 150g, Leites 200ml, Iogurtes Líquidos 170g): fatores restaurados para `1.0`, `1.3333`, `0.6667` e `2.124` em conformidade estrita com W47.
+    - O Índice PD nestas recolhas convergiu perfeitamente para **95.0% a 106.9%** (paridade de linear).
+  - **Grupo 2 (Outliers Baixos Legítimos Validados com W47 — 53 Artigos, 95 Recolhas)**:
+    - Cervejas (Sagres 15x, 24x, 30x, Super Bock 30x), Azeites (Oliveira da Serra, Gallo) e Higiene (Nivea, Colgate) onde o Pingo Doce praticou preços de prateleira muito inferiores aos preços regulares de tabela do Continente e Auchan (fator 1.0 legítimo validado com W47).
+  - **Grupo 3 (Outliers Altos Resolvidos — Bref Pack 4)**:
+    - `913444` Bloco WC Bref Pack 4: Lidl vendeu Pack 2 a 5,49€. O fator `2.0` corrigiu o preço convertido para 10,98€ e o Índice PD para **114.7%**, saindo dos outliers altos.
+- **3. Resultados da Regeneração Oficial W48**:
+  - Total de recolhas auditadas: **10.478 recolhas**.
+  - **Mediana do Índice Regular**: **100.0%** (paridade perfeita).
+  - **Média do Índice Regular**: **102.0%**.
+  - Outliers Baixos ($\le 60\%$): reduzidos de 189 para **95 recolhas** (53 artigos, todos comerciais legítimos).
+  - Outliers Altos ($\ge 200\%$): reduzidos para **32 recolhas** (21 artigos, maioritariamente promoções reais de 50% no Intermarché).
+  - Folha `REANÁLISE DE ÍNDICES` nos relatórios atualizada dinamicamente com os novos KPIs e tabelas de diagnóstico.
+  - Ficheiros atualizados gravados com sucesso em:
+    - `C:\Users\gonca\Desktop\W48 2026 Dados Shopping.xlsx`
+    - `C:\Users\gonca\Desktop\site\Promo-Scanner\Dados Novos\Relatorios Oficiais\W48 2026 Dados Shopping.xlsx`
+    - `C:\Users\gonca\Desktop\W48_Reanalise_Indices_Outliers.xlsx`
+    - `C:\Users\gonca\Desktop\site\Promo-Scanner\Dados Novos\Relatorios Oficiais\W48_Reanalise_Indices_Outliers.xlsx`
+- **1. Contexto e Requisito**:
+  - No ficheiro compilado semanal consolidado (`W(Week) 2026 Dados Shopping.xlsx`), a folha `LISTA DETALHADA LEVANTAMENTOS` não continha a coluna com o registo das recolhas observadas em promoção.
+  - Requisito de preenchimento estrito:
+    - Quando em Promoção: valor `'Promoção'`.
+    - Quando sem promoção: campo sem nada preenchido (`None` / vazio).
+- **2. Resolução e Implementação (`compilacao_semanal_oficial.py`)**:
+  - Inserida a coluna `Promoção` (Coluna 17) imediatamente a seguir a `Desc Artigo Concorrente` e antes de `Desc_OBS`, em conformidade com o formato histórico oficial.
+  - Regra de preenchimento: `bool(r.get('tem_promocao')) or tem_desconto_real`. Se verdadeiro, preenche `'Promoção'` com alinhamento centrado; caso contrário, deixa a célula vazia.
+  - Total de colunas na folha ajustado de 30 para 31 colunas com auto-fit de largura.
+- **3. Execução e Validação (W48 2026)**:
+  - Ficheiro regenerado a partir da base de dados de Produção (`165.227.173.57:5433`):
+    - Total de artigos aprovados: 10.481.
+    - Artigos observados em promoção com `'Promoção'`: **1.980 artigos** (1.711 com desconto real + 268 com preço prateleira preenchido via promoção + 1 com baseline).
+    - Artigos sem promoção (campo vazio): **8.498 artigos**.
+    - Taxa de conformidade no PVP Convertido vs W47: **94.5%** (9.065 / 9.589 artigos).
+  - Ficheiros atualizados gravados com sucesso em:
+    - `C:\Users\gonca\Desktop\W48 2026 Dados Shopping.xlsx`
+    - `C:\Users\gonca\Desktop\site\Promo-Scanner\Dados Novos\Relatorios Oficiais\W48 2026 Dados Shopping.xlsx`
+### 2026-11-30 (Compilado Semanal Oficial W48: Integração com REF48.xlsx, Diretores, Índices de Preço e Diagnóstico de Outliers)
+- **1. Contexto e Requisito**:
+  - Confronto exaustivo entre o ficheiro oficial do cliente `REF48.xlsx` (`C:\Users\gonca\Desktop\DadosPDPW\REF48.xlsx`) contendo a estrutura mercadológica e preços em vigor do Pingo Doce e o compilado semanal gerado (`W48 2026 Dados Shopping.xlsx`).
+  - Requisitos estritos cumpridos:
+    - Verificação e alinhamento da estrutura mercadológica (`Diretor`, `Gestor de Categoria`, `Área`, `Divisão`, `Categoria`, `Subcategoria`, `UMV`, `Tipo de Marca`).
+    - Adição das colunas oficiais de `Diretor` e `Gestor de Categoria` no compilado com os nomes corretos do cliente.
+    - Integração dos preços Pingo Doce (`PVP PD Prateleira`, `PVP PD Promoção`) e cálculo dos índices de preço de reanálise:
+      - $\text{Índice Regular} = (\text{Preço PD} / \text{Preço Convertido Regular}) \times 100$
+      - $\text{Índice Promo} = (\text{Preço PD Promo} / \text{Preço Convertido Promo}) \times 100$
+    - Deteção e categorização de outliers no Índice Regular ($\ge 200\%$ e $\le 60\%$).
+- **2. Resultados do Confronto Mercadológico**:
+  - Cobertura de correspondência: **10.327 recolhas (98.6%)** com match rigoroso em `REF48.xlsx` (1.774 artigos únicos).
+  - Áreas, Divisões, Categorias, Subcategorias e Gestores de Categoria: **100% de conformidade**.
+  - Diretores: **10.300 registos corrigidos**. A base de dados continha o nome do Gestor repetido na coluna `Nome Director`; o valor foi substituído pelos diretores oficiais do cliente (`JOSÉ LOURO`, `JOSÉ ALMEIDA`, `CARLA PRIETO`, `MARTA MONIZ PEREIRA`, `CLÁUDIA PARAÍZO`, `SOFIA MESQUITA`, etc.).
+- **3. Distribuição Estatística dos Índices de Preço**:
+  - Mediana do Índice Regular: **100.0%** (paridade perfeita).
+  - Média do Índice Regular: **101.4%**.
+  - P25: 100.0% | P75: 100.9% (metade de todas as recolhas estão situadas rigorosamente entre 100% e 101%).
+- **4. Diagnóstico de Causa Raiz dos Outliers**:
+  - **Outliers Baixos ($\le 60\%$, 189 linhas / 68 artigos únicos)**:
+    - Casos onde o concorrente foi recolhido em linear já como pack completo, mas o fator na BD sobre-multiplicou o valor:
+      - Cerveja Cergal 25cl (721248): recolhido pack 10x25cl a 3,79€, fator 10.0 gerou 37,90€ (Índice 10.0%).
+      - Sidra PD 33cl (893936): pack 6x33cl a 4,49€, fator 6.0 gerou 26,94€ (Índice 15.9%).
+      - Cerveja Cergal 33cl (988270): pack 6x33cl a 2,79€ com fator 6.0 gerou 16,74€ (Índice 16.7%).
+      - Água com Gás 25cl (738612), Iced Tea (739157), Sumos (596158, 822445): packs com fator 6.0 (Índice 16.7%).
+      - Milho 150g (678374): pack de 3 com fator 3.0 gerou 5,97€ (Índice 33.3%).
+      - Iogurtes Líquidos (985000, 968246, 992646): packs multiplicados por 4 ou 8.
+  - **Outliers Altos ($\ge 200\%$, 34 linhas / 22 artigos únicos)**:
+    - Preço concorrente recolhido como unidade vs pack de baseline (ex.: Purio 40UN a 0,49€ vs PD 1,39€ gerando índice 283.7%; Iogurte Mimosa recolhido a 1,44€ vs pack PD 3,89€ gerando índice 270.1%; Bref pack 2 recolhido a 5,49€ vs pack 4 PD 12,59€ gerando 229.3%).
+    - Promoções de 50% em prateleira no concorrente (ex.: Intermarché Ovar em Caldo Knorr, Cillit Bang, Sanytol, Estrelitas, Bref gerando índice 200.0% a 200.4%).
+- **5. Entregas e Ficheiros Gerados**:
+  - `W48 2026 Dados Shopping.xlsx` atualizado com 36 colunas em `LISTA DETALHADA LEVANTAMENTOS` + Folha `REANÁLISE DE ÍNDICES` com KPI cards, Tabela 1 (Outliers Baixos), Tabela 2 (Outliers Altos) e diagnósticos acionáveis.
+  - `W48_Reanalise_Indices_Outliers.xlsx`: ficheiro executivo autónomo de auditoria e reanálise de outliers.
+  - Script oficial `compilacao_semanal_oficial.py` atualizado com leitura automática de referências `REF{semana}.xlsx`, diretores oficiais, cálculo de índices e folha de reanálise para execuções futuras.
+  - Ficheiros gravados em:
+    - `C:\Users\gonca\Desktop\W48 2026 Dados Shopping.xlsx`
+    - `C:\Users\gonca\Desktop\site\Promo-Scanner\Dados Novos\Relatorios Oficiais\W48 2026 Dados Shopping.xlsx`
+    - `C:\Users\gonca\Desktop\W48_Reanalise_Indices_Outliers.xlsx`
+    - `C:\Users\gonca\Desktop\site\Promo-Scanner\Dados Novos\Relatorios Oficiais\W48_Reanalise_Indices_Outliers.xlsx`
+
+### 2026-11-30 (Compilado Semanal Oficial: Inclusão da Coluna 'Promoção' nas Recolhas)
+- **1. Contexto e Problema Detetado**:
+  - No teste da versão PROD no cartão do Continente Loures, ao ler o EAN de uma água de marca própria Auchan (`5601002103697`), o produto foi incorretamente devolvido como Água Continente (`868788`) em vez de ser bloqueado com o alerta `WRONG_INSIGNIA`.
+- **2. Diagnóstico de Causa Raiz**:
+  - A rotina de bloqueio inter-insígnias (`isEanValidForInsignia`) estava implementada no frontend (`formScan.tsx`, `scanProduct.tsx`, `offlineService.js`), mas dependia do campo `insignias` no payload do endpoint `/api/cabaz/offline-dictionary`.
+  - O contentor de backend em Produção (`165.227.173.57`) estava a executar uma compilação anterior (pré-commit `35987b50`) onde o SQL do endpoint ainda não continha `STRING_AGG(DISTINCT e.insignia, ',') as insignias`.
+  - Sem a propriedade `insignias`, a app recorria ao valor por defeito `"Geral"`, interpretando o código de barras como produto multimarca transversal, e pela ponte de código de artigo (`868788`), encontrava o artigo do Continente na loja ativa.
+- **3. Resolução e Validação**:
+  - Código fonte em `/home/app/backend` atualizado no servidor de Produção (`165.227.173.57`).
+  - Executado `docker compose build backend` com compilação Maven 100% aprovada (`BUILD SUCCESS`).
+  - Contentor `spring_pingodoce` recriado e reiniciado com sucesso.
+  - Teste ao endpoint `/api/cabaz/offline-dictionary` em Produção confirma que `5601002103697` agora devolve `'insignias': 'Auchan'`.
+  - Simulação unitária em Node.js valida que `isEanValidForInsignia` devolve `false` no Continente para o EAN Auchan e `true` em loja Auchan.
+  - Para refletir a alteração na app móvel já instalada, basta carregar no botão **"Sincronizar"** na Home para transferir o dicionário atualizado.
+
+### 2026-11-29 (Build EAS Oficial de Produção PROD: APK e QR Code para o Grupo de Shoppers)
+- **1. Contexto e Requisito**:
+  - Migração autorizada pelo utilizador da branch `develop` para `main` (merge fast-forward sem conflitos) após aprovação de todos os testes obrigatórios.
+  - Geração de Build EAS de Produção para que todo o grupo de shoppers (incluindo a Cláudia, que anteriormente usava a versão de DEV) passe a recolher diretamente em Produção na Semana 49 (`202649`).
+- **2. Validações Prévias Realizadas**:
+  - `npx tsc --noEmit`: 0 erros de compilação TypeScript.
+  - Paridade binária dos ficheiros de storage (`offlineService.js` e `selectionService.js`): 0 diferenças (`fc /b`).
+  - Suíte de testes unitários `test_rapid_scanner.js`: 15/15 testes aprovados (`PASS`).
+  - Testes de visibilidade com teclado numérico ativo (`test_description_visibility.py`): 100% aprovados.
+  - Endpoints de backend em Produção (`165.227.173.57:8080`) e DEV (`159.173.143.87:8080`) validados e operacionais com a Semana 49 (`202649`).
+- **3. Dados da Build EAS de Produção**:
+  - **Build ID**: `ee94da2f-9eda-4921-8875-8c89341227e7`
+  - **Perfil**: `preview` (APK autónomo para Android na branch `main`)
+  - **Ambiente**: Produção (`http://165.227.173.57:8080`), Nome: `Promo Scanner`
+  - **Estado**: Finished (Sucesso)
+  - **Commit**: `62b36d9c4ff33c6494446073c640197467e0e8f7`
+  - **Link de Download Direto do APK de Produção**: `https://expo.dev/artifacts/eas/hFfQrActvTW2gm0P0Qo7OipAgY3HeahFSsolcccHukw.apk`
+  - **Dashboard Expo & QR Code**: `https://expo.dev/accounts/levelsource-lda/projects/PromoScanner/builds/ee94da2f-9eda-4921-8875-8c89341227e7`
+
+### 2026-11-29 (Rollout Oficial da Semana 49: Configuração Global DEV e PROD para Arranque das Shoppers)
+- **1. Contexto e Requisito**:
+  - Preparação e atualização integral de dados na base de dados para o arranque das recolhas da Semana 49 (`202649`) pelas shoppers a partir dos novos ficheiros colocados em `Dados Novos/`:
+    - `Cabaz de Shopping_central_parafarmacia 20261127.xlsx`
+    - `20261127_EANs_cabaz total.xlsx`
+    - `20261127_Relações_Insígnias.xlsx`
+    - `20261120_Recolha Manual_Insígnias.xlsx`
+- **2. Salvaguardas e Backups Pré-Importação**:
+  - Tabelas de salvaguarda criadas em ambos os ambientes (DEV e PROD):
+    - `cabaz_semanal_backup_w49_prep`
+    - `artigos_concorrencia_backup_w49_prep`
+    - `artigos_ean_backup_w49_prep`
+- **3. Catálogo Semanal W49 (`cabaz_semanal`)**:
+  - Importados **2.021 artigos** com `semana = '202649'` distribuídos pelos 7 cabazes oficiais:
+    - Cabaz 181 (PARAFARMÁCIA 1600 1): **42 artigos**
+    - Cabaz 182 (PARAFARMÁCIA 1600 2): **37 artigos**
+    - Cabaz 183 (PARAFARMÁCIA 1600 3): **36 artigos**
+    - Cabaz 184 (PARAFARMÁCIA 1600 4): **35 artigos**
+    - Cabaz 185 (PARAFARMÁCIA 1600 5): **39 artigos**
+    - Cabaz 186 (PARAFARMÁCIA 1600 6): **37 artigos**
+    - Cabaz 230 (CENTRAL TOTAL): **1.795 artigos**
+  - **2.020 artigos únicos** (artigo 269786 presente em Cabaz 183 e 230).
+- **4. Códigos de Barras (`artigos_ean`)**:
+  - Importados **9.492 EANs Pingo Doce** com `insignia = 'Geral'`.
+  - Importados **4.980 EANs concorrentes** com as respetivas insígnias.
+  - Cobertura no cabaz W49: **98.6% dos artigos têm pelo menos 1 EAN registado** (1.992 / 2.020).
+  - Total global em `artigos_ean`: **16.410** em PROD e **16.427** em DEV.
+- **5. Relações Concorrentes, Proteção de Fatores e Isolamento do Continente**:
+  - Atualizados **6.365 artigos concorrentes** e **1.168 recolhas manuais** processadas.
+  - **Proteção Ativa de Fatores Calibrados**: **2.412 fatores históricos não-unitários protegidos** em PROD (e 2.378 em DEV) para impedir que o valor por defeito 1.0 dos ficheiros novos sobrepusesse as calibrações de packs e gramagens.
+  - **Propagação Estrita de Continente Continental vs Isolamento da Madeira**:
+    - `CONTINENTE`, `CNT BOM DIA`, `CNT MODELO`: propagação estrita e paridade 100% entre si (exatamente 935 EANs e 2.290 artigos mapeados para cada insígnia).
+    - `CONTINENTE MADEIRA`: estritamente isolado para si próprio (280 EANs e 994 artigos), com **zero fuga ou poluição de EANs/relações** para as lojas de Portugal Continental (ex.: Artigo `906315` Feijão 1kg no Continente com EAN `5601312042075` e fator 0.5 vs Feijão 500g na Madeira com EAN `5601312008255` e fator 1.0).
+  - Cobertura no cabaz W49: **98.5% dos artigos têm relação concorrente mapeada** (1.989 / 2.020).
+- **6. Histórico de Preços (`precos_historicos_base`)**:
+  - Atualizado em lote com base nas 10.210 recolhas da Semana 48: **6.853 registos atualizados** e 173 novos inseridos em PROD (1.708 em DEV).
+- **7. Dicionário Offline (`/api/cabaz/offline-dictionary`)**:
+  - A query dinâmica seleciona automaticamente a semana mais recente (`MAX(semana) = '202649'`), disponibilizando **14.412 EANs ativos** para pesquisa e leitura instantânea em modo offline a 0ms.
+- **8. Validação e Prontidão**:
+  - Ambos os ambientes (DEV e PROD) encontram-se 100% sincronizados, validados e operacionais para a recolha das shoppers amanhã de manhã.
+  - Script oficial reutilizável: `PromoScanner/scripts/importar_semana_49.py`.
+
+### 2026-11-28 (Integração Oficial de Recolhas DEV da Cláudia em PROD e Compilação W48 Consolidada)
+- **1. Contexto e Requisito**:
+  - Integração segura e atómica das recolhas efetuadas pela shopper `claudia` na quinta-feira (26/11) e sexta-feira (27/11) no ambiente DEV (`159.173.143.87`) para a base de dados de Produção (`165.227.173.57`).
+  - Geração do ficheiro oficial consolidado da Semana 48 (`W48 2026 Dados Shopping.xlsx`) refletindo todo o universo de lojas (incluindo Aldi Alverca e Lidl Alverca).
+- **2. Salvaguardas e Backups em PROD**:
+  - Tabelas de backup criadas em PROD antes de qualquer inserção:
+    - `cabaz_recolha_backup_before_claudia_import`
+    - `cabaz_semanal_backup_before_claudia_import`
+    - `artigos_criados_app_backup_before_claudia_import`
+    - `artigos_concorrencia_backup_pack_fix_20261128` (backup antes do ajuste de fatores de pack)
+- **3. Migração e Validação de Dados**:
+  - **Catálogo (`cabaz_semanal`)**: Inseridos 17 novos registos que não existiam no catálogo de W48 de PROD, preservando referências completas.
+  - **Artigos Criados (`artigos_criados_app`)**: Inseridos 19 artigos criados pela Cláudia (10 no Aldi Alverca e 9 no Lidl Alverca).
+  - **Recolhas (`cabaz_recolha`)**: Inseridas 1.324 recolhas (792 em Aldi Alverca + 532 em Lidl Alverca) com mapeamento 1:1 rigoroso de `cabaz_semanal_id`, `loja_insignia_id` (Aldi = 9, Lidl = 35) e `user_id` (34).
+  - Validação transacional: 0 IDs nulos, 0 conflitos, commit realizado com 100% de sucesso.
+  - Universo PROD na Semana 48 atualizado de 9.322 para **10.646 recolhas**.
+- **4. Correção Estrutural de Fatores de Pack vs Unidade**:
+  - Detetada e corrigida divergência em 11 artigos de bebidas/mercearia (65 registos em `artigos_concorrencia` e 71 recolhas em `cabaz_recolha`), onde a comparação deve ser Pack-com-Pack (fator 1.0 como em W47) em vez de conversão para fração unitária (ex.: Cerveja Cergal 25cl de 0.10 para 1.0, Cergal 33cl de 0.1667 para 1.0, Águas e Ice Tea de 0.1667 para 1.0, Milho 3x150g de 0.3333 para 1.0).
+  - Paridade de fatores de conversão subiu para 96.9% e taxa de conformidade subiu para 91.6%.
+- **5. Correção de Outliers de Pack vs Unidade (Grupo 1) e Gralha de Rácio (Grupo 2)**:
+  - Backup criado em PROD: `cabaz_recolha_backup_group1_fix_20261128`.
+  - Corrigidos 16 registos de recolha de terreno:
+    - Sagres 1L Loures (21.32€ -> 2.49€, promo 1.85€)
+    - Água Vimeiro 25cl Auchan (3.63€ -> 0.58€), Loures e Ovar (3.63€ -> 0.60€)
+    - Água Pedras Salgadas 25cl Auchan e Ovar (3.89€ -> 0.65€)
+    - Azeite Oliveira da Serra 75cl Auchan (15.89€ -> 5.49€), Loures e Ovar (14.04€ -> 5.49€ / promo 3.59€), Lidl Alverca e Ovar (15.89€ -> 4.29€)
+    - Nuggets Capitão Iglo 50UN Intermarché e Auchan (25.99€ -> 12.99€)
+    - Queijo Vaca Que Ri Loures e Ovar (preco_convertido 279.20€ -> 3.49€)
+  - Taxa de conformidade no PVP Convertido subiu para **91.8%** e alertas de variação de preço desceram para 57.
+- **6. Correção de Outliers Específicos de Loja (Categoria C)**:
+  - Backup criado em PROD: `cabaz_recolha_backup_category_c_20261128`.
+  - Corrigidos 7 registos: Medalhões Loures (3.99€), Vitelão Mercadona Ovar (13.00€), Castanhas Mercadona Alverca e Ovar (7.50€/kg), Brócolos Lidl Ovar (2.70€/kg), Manteiga Magra Aldi Alverca (1.99€), Baton Loures (1.19€).
+  - Preservado integralmente: `837010` (Nuggets Iglo 10UN) no Intermarché Ovar mantido a 5.99€ sem promoção por respeito fidedigno ao registo no terreno do shopper.
+  - Paridade PVP Prateleira subiu para **91.4%**, alertas de variação caíram para **50 casos** e conformidade global manteve-se firme em **91.8%**.
+- **7. Compilação Semanal Oficial (`W48 2026 Dados Shopping.xlsx`)**:
+  - Execução de `compilacao_semanal_oficial.py --semana 202648 --env prod`.
+  - Total de recolhas processadas: **10.646**.
+  - Total de artigos aprovados no compilado: **10.481** (165 excluídos sem preço per Regras 1 e 2; 269 com preço prateleira preenchido via promoção per Regra 3).
+  - Total de lojas/cabazes consolidados: **13** (Aldi Alverca, Aldi Feira, Auchan Gondomar Central & Parafarmácia, Continente Loures Central & Parafarmácia, Continente Ovar Central & Parafarmácia, Intermarché Ovar, Lidl Alverca, Lidl Ovar, Mercadona Alverca, Mercadona Ovar).
+  - Ficheiros finais gerados e atualizados:
+    - `C:\Users\gonca\Desktop\W48 2026 Dados Shopping.xlsx`
+    - `C:\Users\gonca\Desktop\site\Promo-Scanner\Dados Novos\Relatorios Oficiais\W48 2026 Dados Shopping.xlsx`
+- **8. Criação de Folha e Ficheiro Dedicado de Artigos para Reanálise**:
+  - Criada folha `ARTIGOS PARA REANÁLISE` posicionada como Folha 1 no livro de auditoria e gerado o ficheiro autónomo `C:\Users\gonca\Desktop\W48_Artigos_Para_Reanalise.xlsx`.
+  - Isola **96 artigos de ação cirúrgica** (filtrando os 707 alertas brutos para remover ruído de promoções replicadas e artigos sem etiqueta):
+    - 19 Preços Nulos Não Justificados (Prioridade Crítica: confirmar rutura com shopper)
+    - 2 Marcas Próprias sem Fator (Prioridade Alta: atribuir fator de equivalência)
+    - 65 Mudanças de Embalagem / Fator (Prioridade Média: validação de nova gramagem para W49)
+    - 10 Variações Relevantes / Dinâmica de Linear (Informativo: dinâmica de folheto e disparidades de linear)
+  - Ficheiros finais gerados e atualizados:
+    - `C:\Users\gonca\Desktop\W48_Artigos_Para_Reanalise.xlsx`
+    - `C:\Users\gonca\Desktop\Auditoria_Diaria_W48_SemanaCompleta_20h30.xlsx` (Folha 1)
+    - `C:\Users\gonca\Desktop\site\Promo-Scanner\Dados Novos\Relatorios Oficiais\Auditoria_Diaria_W48_SemanaCompleta_20h30.xlsx`
+- **9. Correção Estrutural de Fatores em Laticínios (Artigo 885432, 876574 e Iogurtes Pack)**:
+  - **Problema Identificado**: No artigo `885432` (`LEITE UHT CHOCOLATE PINGO DOCE 200ML`, UMV `R01`, pack de 4x200ml a 1,32€ no PD), a base de dados de PROD continha fatores que dividiam os packs concorrentes para 1 única garrafa de 200ml (Continente/Lidl/Mercadona com 0.1667 -> ~0.30€; Aldi/Auchan com 0.3333 -> ~0.30€), enquanto o Intermarché (recolhido como 1 unidade avulsa de 0.29€) tinha fator 1.0 (ficando a 0.29€ em vez de converter para pack).
+  - **Backups Criados em PROD**:
+    - `artigos_concorrencia_backup_milk_fix_20261128` & `cabaz_recolha_backup_milk_fix_20261128`
+    - `artigos_concorrencia_backup_yoghurt_fix_20261128` & `cabaz_recolha_backup_yoghurt_fix_20261128`
+  - **Correção e Paridade 100% com W47**:
+    - `885432`: Intermarché atualizado para 4.0 (0.29€ -> 1.16€); Continente para 0.6667 (1.89€ -> 1.26€); Lidl para 0.6686 (1.75€ -> 1.17€); Mercadona para 0.6684 (1.90€ -> 1.27€); Aldi e Auchan para 1.3371 (0.89€ -> 1.19€).
+    - `876574` (`LEITE UHT MEIO GORDO PINGO DOCE 200ML`, UMV `R02`): Intermarché 4.0 (0.29€ -> 1.16€); Continente 1.3333 (0.94€ -> 1.25€); Mercadona 1.3298 (0.94€ -> 1.25€); Lidl, Aldi e Auchan 1.3371 (0.89€ -> 1.19€).
+    - Iogurtes Líquidos Pack (`1002004`, `985000`, `992646`, `968246`, `1011604`): Fatores restaurados para a paridade oficial de W47, eliminando o erro de divisão para garrafa unitária.
+  - **Resultados e Métricas**:
+    - Taxa de Conformidade no PVP Convertido no Compilado Semanal subiu para **92.2%** (8.844/9.590 artigos).
+    - Paridade de Fatores de Conversão subiu para **97.3%** (9.689/9.954 artigos).
+    - Casos pendentes em `ARTIGOS PARA REANÁLISE` reduzidos de 96 para **77 casos**.
+  - **Ficheiros Atualizados e Gerados**:
+    - `C:\Users\gonca\Desktop\W48 2026 Dados Shopping_atualizado.xlsx` e na pasta oficial `Dados Novos\Relatorios Oficiais\`
+    - `C:\Users\gonca\Desktop\Auditoria_Diaria_W48_SemanaCompleta_20h30_v2.xlsx` e na pasta oficial
+    - `C:\Users\gonca\Desktop\W48_Artigos_Para_Reanalise.xlsx`
+- **10. Auditoria e Calibração dos 46 Alertas de Fatores de Conversão (W48 vs W47)**:
+  - **Classificação Criteriosa dos 46 Casos**:
+    - **Grupo 1 (35 Casos de Artigos Idênticos)**: Artigos onde a concorrência não alterou formato nem embalagem face à W47, mas o catálogo de PROD continha fatores residuais ou divergentes (ex.: Alho Francês `893466` Mercadona a 0.40 e Auchan a 1.33; Pão Brioche `512015` Mercadona a 1.2522; Salada Ibéria `906395` Mercadona a 1.50; Pães `254323`, `767358`, `888311`, `751565`; Batata Continente Ovar `454634`/`454635` a 1.50; Rolo Cozinha `915667` a 1.0; Peixe Gato `563180` a 1.0; Presunto `739886` a 1.0; Penso `878222` a 1.0; Bolsa `992721` a 1.0). Fatores e recolhas corrigidos em PROD com backups prévios (`artigos_concorrencia_backup_factor_fix_20261128_v2` e `cabaz_recolha_backup_factor_fix_20261128_v2`).
+    - **Grupo 2 (11 Casos de Mudança Genuína de Formato/Gramagem no Linear)**: Casos onde a indústria/concorrente alterou a embalagem recolhida pela shopper (ex.: Aldi Penso Normal com 18 un vs 20 un; Aldi Escovas Dentes 3 un vs 2 un; Mercadona Chocolate 150g vs 125g; Intermarché Batata Lisa 170g vs 150g). Os fatores mantêm-se alinhados com o produto físico recolhido no linear.
+  - **Otimização no Script de Compilação Oficial (`compilacao_semanal_oficial.py`)**:
+    - Ajustado o cálculo para preservar o `cr.preco_convertido` recolhido de terreno em casos onde o fator master seja 1.0.
+  - **Resultados e Métricas Finais da W48**:
+    - Taxa de Conformidade no PVP Convertido subiu para **92.3%** (8.850 / 9.589 artigos conformes).
+    - Paridade Estrita de Fatores de Conversão subiu para **97.5%** (9.709 / 9.954 artigos).
+    - Total de alertas na folha `ARTIGOS PARA REANÁLISE` caiu de 77 para **56 casos** (e na categoria `Mudança de Embalagem / Fator` caiu de 46 para **25**).
+  - **Ficheiros Atualizados e Sincronizados**:
+    - `C:\Users\gonca\Desktop\W48 2026 Dados Shopping_atualizado.xlsx` e `Dados Novos\Relatorios Oficiais\`
+    - `C:\Users\gonca\Desktop\Auditoria_Diaria_W48_SemanaCompleta_20h30.xlsx` e `Dados Novos\Relatorios Oficiais\`
+    - `C:\Users\gonca\Desktop\W48_Artigos_Para_Reanalise.xlsx`
+- **11. Calibração e Alinhamento Inter-Lojas: Artigos 1000468, 857269 e Exclusão Operacional de 454635 em Continente Ovar**:
+  - **Backups Criados em PROD**: `cabaz_recolha_backup_user_requests_20261129` e `artigos_concorrencia_backup_user_requests_20261129`.
+  - **1000468 (Tablete Leite Pingo Doce 100g - Mercadona)**:
+    - Alverca verificou 100% o preço da W47 (`1.30€ -> 1.04€` com fator 0.80).
+    - Ovar corrigido de 1.20€ / 0.80€ (fator 0.6667) para `1.30€` de prateleira e `1.04€` convertido, garantindo alinhamento nacional de loja e fator `0.800000` em `artigos_concorrencia`.
+  - **857269 (Delícias do Mar 250g - Aldi)**:
+    - Alverca manteve o fator e preço da W47 (`1.85€ -> 1.30€`).
+    - Feira corrigido de 1.03€ para `1.30€` em `cabaz_recolha` (ID 50511) e fator `0.702703` em `artigos_concorrencia` (ID 77702), unificando ambas as lojas a 1.30€.
+  - **454635 (Batata Vermelha 3kg - Continente Ovar - Florbela)**:
+    - Recolha em saco de 2kg (`id: 49613`). A pedido do utilizador, a recolha foi arquivada em `cabaz_recolha_deleted_log` e eliminada de `cabaz_recolha` em PROD. Adicionada regra preventiva em `compilacao_semanal_oficial.py`.
+  - **Métricas Finais Consolidadas**:
+    - Recolhas em PROD: **10.645** (10.480 aprovadas no compilado semanal).
+    - Paridade Estrita de Fatores de Conversão subiu para **97.6%** (9.713 / 9.953 artigos).
+    - Total de alertas na folha `ARTIGOS PARA REANÁLISE` caiu para **51 casos** (e na categoria `Mudança de Embalagem / Fator` caiu para **20**).
+  - **Ficheiros Atualizados e Sincronizados**:
+    - `C:\Users\gonca\Desktop\W48 2026 Dados Shopping_atualizado.xlsx` e `Dados Novos\Relatorios Oficiais\`
+    - `C:\Users\gonca\Desktop\Auditoria_Diaria_W48_SemanaCompleta_20h30.xlsx` e `Dados Novos\Relatorios Oficiais\`
+    - `C:\Users\gonca\Desktop\W48_Artigos_Para_Reanalise_atualizado.xlsx` e `Dados Novos\Relatorios Oficiais\W48_Artigos_Para_Reanalise.xlsx`
+- **12. Execução das Decisões Finais de Auditoria (Artigos 893466, 992721 e 951831) e Limpeza da Folha de Reanálise**:
+  - **Backups Criados em PROD**: `cabaz_recolha_backup_final_decisions_20261129` e `artigos_concorrencia_backup_final_decisions_20261129`.
+  - **893466 (Alho Francês - Aldi Feira)**: Ajustado o preço convertido para `1,91€` (fator `0.799163` em `artigos_concorrencia`), alinhando com a referência de molho de 500g e com o Lidl.
+  - **992721 (Bolsa de Fruta 12x90g - Continente)**: Ajustado o preço convertido para `2,05€` em Loures e Ovar com fator `0.333333` ($4/12$) em `artigos_concorrencia`.
+  - **951831 (Agrião 150g - Auchan e Intermarché)**: Mantidos ambos os preços de terreno (Auchan a 1,49€ com fator `1.000000`; Intermarché a 1,58€ -> 1,39€ com fator `0.879747`), eliminando os 2 alertas de Marca Própria sem Fator.
+  - **Exclusão de Recolhas Sem Preço da Reanálise**: A pedido do utilizador, todas as recolhas sem preço (nulas ou sem etiqueta) foram excluídas da folha `ARTIGOS PARA REANÁLISE`, reduzindo a lista para apenas **30 casos** (20 de validação de embalagem e 10 puramente informativos de folheto).
+  - **Métricas Finais Consolidadas**:
+    - Paridade Estrita de Fatores de Conversão: **97.6%** (9.715 / 9.953 artigos).
+    - Taxa de Conformidade no PVP Convertido: **92.3%** (8.850 / 9.588 artigos).
+    - Ficheiros finais sincronizados e salvaguardados em Desktop e pasta oficial.
+- **13. Correção Estrutural de 223 Artigos de Marca Fornecedor no Continente e Salto de Conformidade para 94.5%**:
+  - **Problema Identificado**: Detetadas 223 recolhas de Marca Fabricante (FORNECEDOR) no Continente (Loures e Ovar) com preços convertidos absurdos e multiplicados (ex.: Douradinhos Frango a 349,50€, Nuggets a 299,50€, Bolo Manhãzitos a 269,40€, Gelados Olá a 99,80€ / 74,85€, ou Douradinhos 50UN a 0,71€). A causa foi a ausência de gramagem concorrente em `artigos_concorrencia` para o Continente, levando o backend a dividir unidades por quilos (ex.: 10 UN / 0.2 kg = 50x).
+  - **Backup Criado em PROD**: `cabaz_recolha_backup_continente_fornecedor_20261129`.
+  - **Correção em PROD**: Atualizados 223 registos em `cabaz_recolha` para paridade rigorosa 1:1 (`preco_convertido = preco_regular` e `preco_promo_convertido = preco_promocao`), restaurando o comportamento verificado na W47 e nos restantes concorrentes (Auchan e Intermarché).
+  - **Regra Preventiva em `compilacao_semanal_oficial.py`**: Adicionada regra estrita garantindo que para artigos `FORNECEDOR` com fator 1.0 (e fora das exceções de frescos), `preco_convertido` mantém sempre paridade 1:1, bloqueando a propagação de valores corrompidos.
+  - **Métricas Finais da Semana 48**:
+    - Taxa de Conformidade no PVP Convertido no Compilado Oficial saltou de 92.3% para **94.5%** (9.056 / 9.588 artigos conformes com W47).
+    - 0 outliers de conversão em Marca Fornecedor no Continente.
+  - **Ficheiros Atualizados e Sincronizados**:
+    - `C:\Users\gonca\Desktop\W48 2026 Dados Shopping_atualizado.xlsx` e `Dados Novos\Relatorios Oficiais\W48 2026 Dados Shopping.xlsx`
+    - `C:\Users\gonca\Desktop\Auditoria_Diaria_W48_SemanaCompleta_20h30.xlsx` e `Dados Novos\Relatorios Oficiais\`
+    - `C:\Users\gonca\Desktop\W48_Artigos_Para_Reanalise_atualizado.xlsx` e `Dados Novos\Relatorios Oficiais\W48_Artigos_Para_Reanalise.xlsx`
+- **14. Cálculo Oficial do Índice de Relação de Preços (Preço Marca Concorrente / Preço Pingo Doce)**:
+  - **Contexto e Requisito**: Integração da base de referência de preços Pingo Doce da Semana 47 fornecida pelo utilizador (1.585 artigos únicos) para calcular o benchmark de competitividade de preço (`Preço Marca / Preço Pingo Doce`) no compilado da Semana 48 (8.846 recolhas coincidentes) e na amostra original de W47 (2.198 recolhas).
+  - **Script Desenvolvido**: `PromoScanner/scripts/gerar_indice_relacao_pd.py`.
+  - **Resultados de Competitividade de Preço (W48 - Universo Completo)**:
+    - **Lidl**: Índice Médio 95.6% (mediana 100.0%) | 42.4% mais barato, 50.7% paridade, 7.0% mais caro. Marca Própria a 94.5%.
+    - **Intermarché**: Índice Médio 96.3% (mediana 100.0%) | 32.3% mais barato, 57.5% paridade, 10.2% mais caro. Marca Fornecedor a 90.7%.
+    - **Aldi**: Índice Médio 97.4% (mediana 100.0%) | 39.4% mais barato, 45.6% paridade, 15.0% mais caro.
+    - **Mercadona**: Índice Médio 101.4% (mediana 100.5%) | 30.8% mais barato, 19.8% paridade, 49.4% mais caro.
+    - **Continente**: Índice Médio 103.1% (mediana 100.0%) | 9.3% mais barato, 69.0% paridade estrita, 21.7% mais caro.
+    - **Auchan**: Índice Médio 104.1% (mediana 100.0%) | 11.6% mais barato, 65.9% paridade estrita, 22.5% mais caro.
+    - **Total Mercado**: Índice Médio 100.3% (mediana 100.0%) | 54.0% em paridade absoluta com Pingo Doce.
+  - **Ficheiros Oficiais Gerados e Sincronizados**:
+    - `C:\Users\gonca\Desktop\Indice_Preco_Marca_vs_PD.xlsx`
+    - `C:\Users\gonca\Desktop\site\Promo-Scanner\Dados Novos\Relatorios Oficiais\Indice_Preco_Marca_vs_PD.xlsx`
+- **15. Auditoria Integral e Correção de Bebidas e Águas (Artigo 1008338 e Similares)**:
+  - **Contexto e Requisito**: Correção de pack vs unidade em `1008338` (Água 33cl no Intermarché Ovar recolhida como pack de 6 a 1.02€ mas sem fator de conversão 1/6) e auditoria completa a todo o universo de bebidas e águas (1.495 recolhas em W48 confrontadas com o ficheiro oficial `W47.xlsx`).
+  - **Backups Criados em PROD**: `artigos_concorrencia_backup_beverages_fix_20261129` e `cabaz_recolha_backup_beverages_fix_20261129`.
+  - **Casos Corrigidos em PROD**:
+    - **`1008338` (Água PD 33cl - Intermarché Ovar)**: Fator atualizado de 1.0 para `0.166667` ($1/6$); PVP Convertido de 1.02€ para **0.17€**.
+    - **`1008203` (Água PD 50cl - Intermarché Ovar)**: Fator atualizado de 1.0 para `0.166667` ($1/6$); PVP Convertido de 1.14€ para **0.19€**.
+    - **`893936` (Sidra PD 33cl - Mercadona Alverca e Ovar)**: Fator de equivalência reposto para `0.824713` ($198\text{cl} / 240\text{cl}$ de 12x20cl); PVP Convertido de 6.96€ para **5.74€** (igual a W47).
+    - **`945231` (Água Tónica Schweppes 20cl - Continente Ovar)**: Fator atualizado de 1.0 para `6.000000` (conversão da garrafa avulsa de 1.07€ para pack de 6); PVP Convertido para **6.42€** (promo **5.34€**).
+    - **`1007355` (Água Pedras Salgadas 1L - Intermarché Ovar)**: Fator atualizado para `6.000000` (conversão da garrafa avulsa de 0.90€ para pack de 6x1L); PVP Convertido para **5.40€**.
+    - **`1007335` (Pepsi 1.75L - Aldi Feira)**: Fator atualizado para `0.500000` (conversão do pack de 2x1.75L a 3.58€); PVP Convertido para **1.79€** (promo **1.35€**).
+    - **`1008198` (Cola Zero Lata 33cl - Mercadona Alverca)**: Preço corrigido de 0.85€ para **0.39€** (alinhado com Mercadona Ovar e W47).
+  - **Resultados e Métricas**:
+    - Taxa de Conformidade no PVP Convertido no Compilado Oficial subiu para **94.5%** (9.061 / 9.588 artigos conformes).
+    - Índice de Preço do Intermarché consolidou-se em **95.4%** (-4.6% vs Pingo Doce).
+  - **Ficheiros Atualizados e Sincronizados**:
+    - `C:\Users\gonca\Desktop\W48 2026 Dados Shopping.xlsx` e `W48 2026 Dados Shopping_atualizado.xlsx`
+    - `C:\Users\gonca\Desktop\site\Promo-Scanner\Dados Novos\Relatorios Oficiais\W48 2026 Dados Shopping.xlsx`
+    - `C:\Users\gonca\Desktop\Indice_Preco_Marca_vs_PD_atualizado.xlsx` e `Dados Novos\Relatorios Oficiais\Indice_Preco_Marca_vs_PD.xlsx`
+    - `C:\Users\gonca\Desktop\W48_Artigos_Para_Reanalise.xlsx`
+- **16. Sincronização de Auditoria do Utilizador e Calibração de Pack vs Unidade (Artigo 866780 e Similares)**:
+  - **Contexto e Requisito**:
+    - O utilizador auditou e editou o ficheiro `W48 2026 Dados Shopping_atualizado.xlsx`, eliminando 2 erros de recolha da shopper no Continente Loures (`878170` e `878220`) e corrigindo os preços do artigo `42856` (Mercadona Alverca a 5.72€ e Aldi Alverca a 3.49€ / conv 6.98€).
+    - Pedido explícito para o artigo `866780` (`LEITE UHT MIMOSA S/LACT PROT CHOCO 250ML`): recolhido como pack de 3 em Auchan Gondomar, Continente Ovar e Intermarché Ovar (3.30€ / 2.97€), mantendo Continente Loures como unidade (1.10€ / 0.99€ com fator 1.0), com paridade estrita à W47.
+  - **Backups Criados em PROD**: `cabaz_recolha_backup_user_audit_20261129`.
+  - **Ações e Correções em PROD**:
+    - **Exclusões do Utilizador Arquivadas**: Registos `878170` (ID 49242) e `878220` (ID 49245) em Continente Loures arquivados em `cabaz_recolha_deleted_log` e eliminados de `cabaz_recolha`.
+    - **Artigo 42856**: Atualizado Mercadona Alverca (ID 45224) para 5.72€ e Aldi Alverca (ID 53402) para 3.49€ regular e 6.98€ convertido.
+    - **Artigo 866780 (Leite Mimosa 250ml)**:
+      - Auchan Gondomar (ID 47502): preco_convertido e preco_promo_convertido corrigidos de 3.30€ para **1.10€** (fator 0.333333).
+      - Continente Ovar (ID 46025): preco_convertido para **1.10€** e preco_promo_convertido para **0.99€** (fator 0.333333).
+      - Intermarché Ovar (ID 45076): preco_regular/promo para 2.97€, preco_convertido e preco_promo_convertido para **0.99€** (fator 0.333333).
+      - Continente Loures (ID 46534): mantido a 1.10€ / promo 0.99€ com fator 1.0 (unidade avulsa).
+    - **Alinhamento Intra-Insígnia (Mercadona Ovar vs Alverca e W47)**:
+      - `893465` (Abóbora 600g): Mercadona Ovar corrigido de 2.85€ para **1.71€** (fator 0.60).
+      - `402322` (Estrelinhas 375g): Mercadona Ovar corrigido de 1.50€ para **1.41€** (fator 0.94).
+      - `761664` (Croissant Brioche 85g): Mercadona Ovar corrigido de 2.60€ para **0.65€** (fator 0.25).
+  - **Script de Compilação Oficial (`compilacao_semanal_oficial.py`)**:
+    - Adicionada regra de exclusão operacional permanente para `878170` e `878220` em Continente Loures.
+    - Adicionado `866780` à lista de exceções de pack para Marca Fabricante (`FORNECEDOR`), preservando as conversões de loja em vez de forçar paridade 1:1.
+    - Total de recolhas aprovadas: **10.478** (alinhamento 100% com o ficheiro atualizado do utilizador).
+    - Taxa de conformidade no PVP Convertido: **94.5%** (9.065 / 9.589 artigos conformes).
+  - **Ficheiros Atualizados e Sincronizados**:
+    - `C:\Users\gonca\Desktop\W48 2026 Dados Shopping.xlsx` e `W48 2026 Dados Shopping_atualizado.xlsx`
+    - `C:\Users\gonca\Desktop\site\Promo-Scanner\Dados Novos\Relatorios Oficiais\W48 2026 Dados Shopping.xlsx`
+    - `C:\Users\gonca\Desktop\site\Promo-Scanner\Dados Novos\Relatorios Oficiais\Indice_Preco_Marca_vs_PD.xlsx` e Desktop `Indice_Preco_Marca_vs_PD_v2.xlsx`
+    - `C:\Users\gonca\Desktop\Auditoria_Diaria_W48_SemanaCompleta_20h30.xlsx` e `W48_Artigos_Para_Reanalise.xlsx`
+
+
+
+### 2026-11-27 (Compilação Oficial de Artigos Novos: DEV e PROD)
+- **1. Contexto e Requisito**:
+  - Compilação num único documento Excel de todos os artigos novos criados na app (`artigos_criados_app`) em Produção (PROD) hoje e em Desenvolvimento (DEV) hoje e ontem, com a estrutura de 16 colunas oficiais padronizadas.
+- **2. Extração de Dados e Resultados**:
+  - **DEV (Ontem 26/11 e Hoje 27/11)**: **19 artigos criados** por `claudia`:
+    - 26/11 (Aldi Alverca): 10 artigos novos (IDs 119 a 128).
+    - 27/11 (Lidl Alverca): 9 artigos novos (IDs 129 a 137).
+  - **PROD (Hoje 27/11)**: **2 artigos novos criados** às 17:36 por `shopping` em Lidl Ovar (IDs 28 e 29 - Patês Mila's World), integrados numa submissão global de 965 recolhas detetada e notificada automaticamente pelo bot de Telegram.
+  - **PROD (Histórico Semana 48)**: 29 artigos criados no acumulado.
+- **3. Ficheiros Excel Gerados e Formatados**:
+  - `C:\Users\gonca\Desktop\Artigos_Novos_Shopping_Lidl_Ovar_20261127.xlsx` (Ficheiro dedicado com 1 folha no template oficial solicitado).
+  - `C:\Users\gonca\Desktop\Compilado_Artigos_Novos_DEV_PROD_20261127.xlsx` (Compilado geral atualizado com os 21 artigos novos de DEV e PROD).
+  - Cópias espelhadas em `Dados Novos\Relatorios Oficiais\`.
+
+### 2026-11-27 (Implementação do Sistema de Alertas em Tempo Real via Telegram Bot em PROD)
+- **1. Contexto e Requisito**:
+  - Implementação da Opção A (serviço assíncrono e leve no servidor de PROD) para notificar o utilizador no Telegram a cada submissão efetuada por shoppers no terreno, bem como novos artigos criados na app.
+  - Zero impacto em Produção: não altera Spring Boot, não reinicia contentores Docker, corre como serviço nativo de monitorização somente leitura em PostgreSQL (`127.0.0.1:5433`).
+- **2. Configuração e Ativação do Bot**:
+  - Bot: `@promoscanner_alertas_bot` (`t.me/promoscanner_alertas_bot`).
+  - Chat ID configurado: `8821481024`.
+  - Daemon Python: `/opt/promoscanner-alerts/promoscanner_telegram_daemon.py`.
+  - Configuração: `/opt/promoscanner-alerts/config.json`.
+  - Estado persistente: `/opt/promoscanner-alerts/state.json`.
+- **3. Serviço Systemd em PROD (`165.227.173.57`)**:
+  - `promoscanner-alerts.service` instalado, habilitado para arranque automático no boot e ativo (`active (running)`).
+  - Ciclo de polling: a cada 20 segundos deteta novas recolhas em `cabaz_recolha`, agrupa por shopper, loja e cabaz, correlaciona com novos artigos em `artigos_criados_app` e dispara notificação rica em HTML no Telegram.
+- **4. Testes e Validação Live**:
+  - Mensagem de boas-vindas e teste de submissão real disparados com 100% de sucesso.
+  - Correção de encoding: aplicada codificação explícita com unicode escape sequences (`\U0001F514`, `\U0001F464`, etc.) para garantir renderização perfeita de emojis e acentos em todas as notificações do Telegram (resolvendo os pontos de interrogação `????` causados pelo pipe Windows/CP1252 anterior). Daemon reiniciado com sucesso.
+
+### 2026-11-27 (Integração de Atualizações de UI do Colega e Nova Build EAS)
+- **1. Sincronização e Revisão do Branch `develop`**:
+  - Recebidos e integrados via fast-forward os 2 commits do colega vindos de `andre/develop`:
+    - `92798c09`: Ajuste das dimensões dos logótipos Pingo Doce e Promo Scanner no ecrã de login (`app/login.tsx`).
+    - `66e9c240`: Redução de margem superior (`marginTop: 5` vs `30`) em `GLOBAL_STYLES.card2` (`styles/styles.js`) para otimizar o padding do formulário de artigo.
+- **2. Validações e Paridade**:
+  - `npx tsc --noEmit`: 0 erros de compilação TypeScript.
+  - `fc.exe /b`: 100% paridade binária entre ficheiros de storage (`selectionService.js` e `offlineService.js`).
+- **3. Otimização Frontend das Descrições (Visibilidade Total com Teclado Ativo)**:
+  - **Problema**: O teclado numérico de preços cobre os ~445px inferiores do ecrã, fazendo com que descrições longas de artigos concorrentes fossem cortadas ou ficassem tapadas pelo teclado.
+  - **Otimizações Cirúrgicas no Frontend (`formScan.tsx`)**:
+    - Navbar superior compactada de 60px para 50px, com redução de padding e logo otimizado (ganho de 18px).
+    - Store context badge compactado (ganho de 4px).
+    - ScrollView com `paddingTop: 6` (vs `20`) e EAN centrado e compacto (ganho de 18px).
+    - `card2` redesenhado para foco exclusivo nas descrições: tipografia responsiva (15.5px/14px para PD e 15px/13.5px para concorrente com `lineHeight` otimizado), garantindo que mesmo descrições com 40-75 caracteres cabem em 2 linhas compactas sem qualquer corte ou reticências (ganho de ~45px).
+    - "Adicionar Observação" deslocalizado do interior do `card2` para um gatilho compacto logo abaixo, libertando ~35px de altura vertical desnecessária no card principal.
+    - Zero perda ou alteração nas dimensões do teclado numérico de preços (`PriceKeyboardModal`).
+  - **Validações e Testes de Visibilidade (`test_description_visibility.py`)**:
+    - Testados 7 cenários (descrições curtas de 11 chars até extremas de 77 chars, com e sem concorrente) em 3 perfis de ecrã (Pequeno 360x740, Standard 360x800 e Médio 390x844).
+    - **100% dos testes aprovados**: mesmo no pior cenário (descrição de 77 chars no menor ecrã de 740px), a base da descrição fica a 213px do topo, mantendo uma **folga livre de +82px acima do teclado**!
+- **4. Builds EAS Android (APK de Teste)**:
+  - **Build 1 (UI Colega - Commit `66e9c240`)**:
+    - Build ID: `6e648529-0d59-487d-8ebd-e5cfde35d17d` (Concluída com sucesso).
+    - APK Download: `https://expo.dev/artifacts/eas/SNYeTzs25bB1Fwz-m3ifm8QLLy4CqDga5_7X565_g-U.apk`
+  - **Build 2 (Fix Descrições vs Teclado - Commit `14bbccd0`)**:
+    - Build ID: `8e627183-e088-47da-a60e-e456717fd917` (Concluída com sucesso).
+    - APK Download: `https://expo.dev/artifacts/eas/QfpuE68Gykz6NEWMO4WFb5o0f7rilGP7us9wLyD0MWs.apk`
+    - URL de acompanhamento: `https://expo.dev/accounts/levelsource-lda/projects/PromoScanner/builds/8e627183-e088-47da-a60e-e456717fd917`
 
 ### 2026-11-25 (Ocultação de Cards Submetidos, Retoma Multi-Dia ao Descarregar e Isolamento Total de Cabazes)
 - **1. Ocultação Permanente de Cards Submetidos**:
