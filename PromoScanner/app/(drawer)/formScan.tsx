@@ -1028,15 +1028,6 @@ export default function FormScan() {
     );
   }
 
-  const displayEan =
-    (ean && String(ean).trim()) ||
-    (product?.ean && String(product.ean).trim()) ||
-    (form.codigoEan && String(form.codigoEan).trim().length >= 8
-      ? String(form.codigoEan).trim()
-      : (form.codigoEan && String(form.codigoEan).trim() !== String(product?.codigoArtigo || "").trim()
-          ? String(form.codigoEan).trim()
-          : ""));
-
   return (
     <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: COLORS.white }}>
       <View
@@ -1095,7 +1086,7 @@ export default function FormScan() {
             <Text
               style={{
                 color: "#FFFFFF",
-                fontSize: 11.5,
+                fontSize: 12.5,
                 fontWeight: "700",
                 letterSpacing: 0.4,
               }}
@@ -1110,7 +1101,7 @@ export default function FormScan() {
         ref={form.scrollRef}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        style={{ paddingHorizontal: 16, paddingTop: 6, width: "100%", flex: 1 }}
+        style={{ paddingHorizontal: 14, paddingTop: 4, width: "100%", flex: 1 }}
         contentContainerStyle={{
           paddingBottom: form.activePriceField !== null
             ? 220
@@ -1121,143 +1112,10 @@ export default function FormScan() {
             : 20,
         }}
       >
-        {displayEan ? (
-          <View style={{ width: "100%", alignItems: "center", marginBottom: 4, marginTop: 0 }}>
-            <Text
-              style={{
-                fontSize: 11.5,
-                fontWeight: "700",
-                color: "#555555",
-                letterSpacing: 0.5,
-              }}
-            >
-              EAN: {displayEan}
-            </Text>
-          </View>
-        ) : null}
-
-        <View
-          style={[
-            GLOBAL_STYLES.card2,
-            {
-              width: "100%",
-              height: "auto",
-              minHeight: 48,
-              paddingVertical: 8,
-              paddingHorizontal: 12,
-              marginTop: 3,
-              alignSelf: "center",
-            },
-          ]}
-        >
-          {product ? (
-            <>
-              <Text
-                style={{
-                  color: COLORS.black,
-                  textAlign: "center",
-                  fontSize: (product.descricaoArtigo?.length || 0) > 40 ? 14 : 15.5,
-                  fontWeight: "bold",
-                  lineHeight: (product.descricaoArtigo?.length || 0) > 40 ? 18 : 20,
-                }}
-              >
-                {product.descricaoArtigo}
-              </Text>
-              {product.descricaoArtigoConcorrente ? (
-                <View
-                  style={{
-                    backgroundColor: "#f0f8ff",
-                    borderColor: COLORS.primary,
-                    borderWidth: 1,
-                    borderRadius: 8,
-                    paddingVertical: 5,
-                    paddingHorizontal: 8,
-                    marginTop: 5,
-                    width: "100%",
-                    alignItems: "center",
-                  }}
-                >
-                  <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 2 }}>
-                    <Ionicons name="storefront-outline" size={11} color={COLORS.primary} style={{ marginRight: 3 }} />
-                    <Text
-                      style={{
-                        color: COLORS.primary,
-                        fontSize: 10,
-                        fontWeight: "bold",
-                        textTransform: "uppercase",
-                        letterSpacing: 0.4,
-                      }}
-                    >
-                      Artigo Concorrente
-                    </Text>
-                  </View>
-                  <Text
-                    style={{
-                      color: "#111827",
-                      fontSize: (product.descricaoArtigoConcorrente.length > 35) ? 13.5 : 15,
-                      fontWeight: "700",
-                      textAlign: "center",
-                      lineHeight: (product.descricaoArtigoConcorrente.length > 35) ? 17 : 20,
-                    }}
-                  >
-                    {product.descricaoArtigoConcorrente}
-                  </Text>
-                </View>
-              ) : null}
-            </>
-          ) : (
-            <Text style={{ textAlign: "center", fontSize: 14, fontWeight: "600", color: COLORS.black }}>
-              {form.nomeProduto || "Nenhum produto selecionado"}
-            </Text>
-          )}
-        </View>
-
-        {/* Observações - Compact trigger / input outside card2 */}
-        <View style={{ marginTop: 6, width: "100%", paddingHorizontal: 4 }}>
-          {!showObsInput && !form.observacoes ? (
-            <TouchableOpacity
-              onPress={() => setShowObsInput(true)}
-              style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", paddingVertical: 3 }}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="create-outline" size={14} color={COLORS.primary} />
-              <Text style={{ color: COLORS.primary, fontSize: 12, fontWeight: "600", marginLeft: 4 }}>
-                + Adicionar Observação
-              </Text>
-            </TouchableOpacity>
-          ) : (
-            <View style={{ width: "100%", backgroundColor: COLORS.white, borderRadius: 8, padding: 8, borderWidth: 1, borderColor: "#E5E7EB" }}>
-              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-                <Text style={{ fontSize: 10, fontWeight: "700", color: COLORS.gray, letterSpacing: 0.5 }}>OBSERVAÇÕES</Text>
-                <TouchableOpacity onPress={() => { form.setObservacoes(""); setShowObsInput(false); Keyboard.dismiss(); }}>
-                  <Text style={{ fontSize: 11, color: "red", fontWeight: "600" }}>Limpar</Text>
-                </TouchableOpacity>
-              </View>
-              <View style={[GLOBAL_STYLES.backgroundFormTextInput, { height: 38, paddingHorizontal: 8 }]}>
-                <TextInput
-                  ref={form.observacoesRef}
-                  onChangeText={form.setObservacoes}
-                  editable={true}
-                  value={form.observacoes}
-                  placeholder="Insira observações..."
-                  placeholderTextColor={COLORS.gray}
-                  style={[GLOBAL_STYLES.textInputForm, { fontSize: 13 }]}
-                  returnKeyType="done"
-                  blurOnSubmit={true}
-                  onSubmitEditing={() => {
-                    Keyboard.dismiss();
-                    form.observacoesRef.current?.blur();
-                  }}
-                />
-              </View>
-            </View>
-          )}
-        </View>
-
-        {/* EAN Code Row */}
-        <View style={{ flexDirection: "row", width: "100%", marginTop: 10, alignItems: "center", justifyContent: "space-between" }}>
+        {/* EAN Code Row (Single EAN at the top) */}
+        <View style={{ flexDirection: "row", width: "100%", marginTop: 0, alignItems: "center", justifyContent: "space-between" }}>
           <TouchableOpacity
-            style={[GLOBAL_STYLES.backgroundFormTextInput, { width: "80%", height: 45, justifyContent: "center" }]}
+            style={[GLOBAL_STYLES.backgroundFormTextInput, { width: "80%", height: 38, justifyContent: "center" }]}
             onPress={() => {
               Keyboard.dismiss();
               form.setActivePriceField("ean");
@@ -1271,29 +1129,171 @@ export default function FormScan() {
               showSoftInputOnFocus={false}
               placeholder="Digite o código EAN"
               placeholderTextColor={COLORS.gray}
-              style={[GLOBAL_STYLES.textInputForm, { width: "100%" }]}
+              style={[GLOBAL_STYLES.textInputForm, { width: "100%", fontSize: 16, fontWeight: "600" }]}
             />
           </TouchableOpacity>
           {isAutoLookupLoading && (
             <View style={{ justifyContent: "center", alignItems: "center", marginLeft: 4 }}>
-               <ActivityIndicator size="small" color={COLORS.primary} />
+              <ActivityIndicator size="small" color={COLORS.primary} />
             </View>
           )}
           <TouchableOpacity
             style={[
               GLOBAL_STYLES.button,
-              { width: "16%", height: 45, justifyContent: "center", alignItems: "center", alignSelf: "center" },
+              { width: "17%", height: 38, justifyContent: "center", alignItems: "center", alignSelf: "center" },
             ]}
             onPress={() => {
               router.push("/scanProduct");
             }}
           >
-            <Ionicons name="barcode-sharp" size={24} color={COLORS.white} />
+            <Ionicons name="barcode-sharp" size={23} color={COLORS.white} />
           </TouchableOpacity>
         </View>
 
-        {/* Checkboxes Row: NÃO DISP | SEM ETIQ | PESO VAR | PROMOÇÃO */}
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 10, paddingHorizontal: 2 }}>
+        {/* Product Description Block */}
+        <View
+          style={{
+            width: "100%",
+            paddingVertical: 2,
+            paddingHorizontal: 2,
+            marginTop: 4,
+          }}
+        >
+          {product ? (
+            <>
+              <Text
+                style={{
+                  color: COLORS.black,
+                  textAlign: "left",
+                  fontSize:
+                    (product.descricaoArtigo?.length || 0) > 60
+                      ? 15
+                      : (product.descricaoArtigo?.length || 0) > 42
+                      ? 17
+                      : 19.5,
+                  fontWeight: "bold",
+                  lineHeight:
+                    (product.descricaoArtigo?.length || 0) > 60
+                      ? 18.5
+                      : (product.descricaoArtigo?.length || 0) > 42
+                      ? 21
+                      : 23.5,
+                }}
+              >
+                {product.descricaoArtigo}
+              </Text>
+              {product.descricaoArtigoConcorrente ? (
+                <View
+                  style={{
+                    backgroundColor: "#f0f8ff",
+                    borderColor: COLORS.primary,
+                    borderWidth: 1,
+                    borderRadius: 8,
+                    paddingVertical: 3,
+                    paddingHorizontal: 8,
+                    marginTop: 3,
+                    width: "100%",
+                    alignItems: "flex-start",
+                  }}
+                >
+                  <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 1 }}>
+                    <Ionicons name="storefront-outline" size={12} color={COLORS.primary} style={{ marginRight: 4 }} />
+                    <Text
+                      style={{
+                        color: COLORS.primary,
+                        fontSize: 11,
+                        fontWeight: "bold",
+                        textTransform: "uppercase",
+                        letterSpacing: 0.4,
+                      }}
+                    >
+                      Artigo Concorrente
+                    </Text>
+                  </View>
+                  <Text
+                    style={{
+                      color: "#111827",
+                      fontSize:
+                        product.descricaoArtigoConcorrente.length > 55
+                          ? 14.5
+                          : product.descricaoArtigoConcorrente.length > 40
+                          ? 15.5
+                          : 16.5,
+                      fontWeight: "700",
+                      textAlign: "left",
+                      lineHeight:
+                        product.descricaoArtigoConcorrente.length > 55
+                          ? 18
+                          : product.descricaoArtigoConcorrente.length > 40
+                          ? 19.5
+                          : 21,
+                    }}
+                  >
+                    {product.descricaoArtigoConcorrente}
+                  </Text>
+                </View>
+              ) : null}
+            </>
+          ) : (
+            <Text style={{ textAlign: "left", fontSize: 16, fontWeight: "600", color: COLORS.black }}>
+              {form.nomeProduto || "Nenhum produto selecionado"}
+            </Text>
+          )}
+        </View>
+
+        {/* Observações - Compact trigger / input */}
+        <View style={{ marginTop: 2, width: "100%", paddingHorizontal: 4 }}>
+          {!showObsInput && !form.observacoes ? (
+            <TouchableOpacity
+              onPress={() => setShowObsInput(true)}
+              style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", paddingVertical: 3 }}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="create-outline" size={15} color={COLORS.primary} />
+              <Text style={{ color: COLORS.primary, fontSize: 13.5, fontWeight: "600", marginLeft: 4 }}>
+                + Adicionar Observação
+              </Text>
+            </TouchableOpacity>
+          ) : (
+            <View style={{ width: "100%", backgroundColor: COLORS.white, borderRadius: 8, padding: 8, borderWidth: 1, borderColor: "#E5E7EB" }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+                <Text style={{ fontSize: 11, fontWeight: "700", color: COLORS.gray, letterSpacing: 0.5 }}>OBSERVAÇÕES</Text>
+                <TouchableOpacity onPress={() => { form.setObservacoes(""); setShowObsInput(false); Keyboard.dismiss(); }}>
+                  <Text style={{ fontSize: 12, color: "red", fontWeight: "600" }}>Limpar</Text>
+                </TouchableOpacity>
+              </View>
+              <View style={[GLOBAL_STYLES.backgroundFormTextInput, { height: 38, paddingHorizontal: 8 }]}>
+                <TextInput
+                  ref={form.observacoesRef}
+                  onChangeText={form.setObservacoes}
+                  editable={true}
+                  value={form.observacoes}
+                  placeholder="Insira observações..."
+                  placeholderTextColor={COLORS.gray}
+                  style={[GLOBAL_STYLES.textInputForm, { fontSize: 14.5 }]}
+                  returnKeyType="done"
+                  blurOnSubmit={true}
+                  onSubmitEditing={() => {
+                    Keyboard.dismiss();
+                    form.observacoesRef.current?.blur();
+                  }}
+                />
+              </View>
+            </View>
+          )}
+        </View>
+
+        {/* Checkboxes Grid (2x2): NÃO DISP | SEM ETIQ / PESO VAR | PROMOÇÃO */}
+        <View
+          style={{
+            flexDirection: "row",
+            flexWrap: "wrap",
+            justifyContent: "space-between",
+            rowGap: 7,
+            marginTop: 6,
+            paddingHorizontal: 2,
+          }}
+        >
           {/* 1. Não Disponível */}
           <TouchableOpacity
             onPress={() => {
@@ -1307,7 +1307,7 @@ export default function FormScan() {
                 );
               }
             }}
-            style={{ flexDirection: "row", alignItems: "center" }}
+            style={{ flexDirection: "row", alignItems: "center", width: "48%" }}
           >
             <Checkbox
               value={naoEncontrado}
@@ -1322,9 +1322,9 @@ export default function FormScan() {
                 }
               }}
               color={naoEncontrado ? "#D9534F" : undefined}
-              style={{ width: 17, height: 17 }}
+              style={{ width: 19, height: 19 }}
             />
-            <Text style={{ marginLeft: 4, fontSize: 11, fontWeight: "600", color: naoEncontrado ? "#D9534F" : COLORS.black }}>
+            <Text style={{ marginLeft: 6, fontSize: 13, fontWeight: "700", color: naoEncontrado ? "#D9534F" : COLORS.black }}>
               NÃO DISP.
             </Text>
           </TouchableOpacity>
@@ -1342,7 +1342,7 @@ export default function FormScan() {
                 form.setActivePriceField(null);
               }
             }}
-            style={{ flexDirection: "row", alignItems: "center" }}
+            style={{ flexDirection: "row", alignItems: "center", width: "48%" }}
           >
             <Checkbox
               value={semEtiqueta}
@@ -1357,9 +1357,9 @@ export default function FormScan() {
                 }
               }}
               color={semEtiqueta ? "#F0AD4E" : undefined}
-              style={{ width: 17, height: 17 }}
+              style={{ width: 19, height: 19 }}
             />
-            <Text style={{ marginLeft: 4, fontSize: 11, fontWeight: "600", color: semEtiqueta ? "#B78103" : COLORS.black }}>
+            <Text style={{ marginLeft: 6, fontSize: 13, fontWeight: "700", color: semEtiqueta ? "#B78103" : COLORS.black }}>
               SEM ETIQ.
             </Text>
           </TouchableOpacity>
@@ -1382,6 +1382,7 @@ export default function FormScan() {
             style={{
               flexDirection: "row",
               alignItems: "center",
+              width: "48%",
             }}
           >
             <Checkbox
@@ -1399,15 +1400,16 @@ export default function FormScan() {
                 }
               }}
               color={pesoVariavel ? COLORS.secondary : undefined}
-              style={{ width: 17, height: 17 }}
+              style={{ width: 19, height: 19 }}
             />
             <Text
               style={{
-                marginLeft: 4,
-                fontSize: 11,
-                fontWeight: "600",
+                marginLeft: 6,
+                fontSize: 13,
+                fontWeight: "700",
                 color: pesoVariavel ? COLORS.secondary : COLORS.black,
               }}
+              numberOfLines={1}
             >
               {`PESO VAR.${form.umv ? ' (' + form.umv + ')' : ''}`}
             </Text>
@@ -1417,16 +1419,16 @@ export default function FormScan() {
           <TouchableOpacity
             disabled={semEtiqueta}
             onPress={() => !semEtiqueta && handleCheckboxChange(!isChecked)}
-            style={{ flexDirection: "row", alignItems: "center" }}
+            style={{ flexDirection: "row", alignItems: "center", width: "48%" }}
           >
             <Checkbox
               disabled={semEtiqueta}
               value={isChecked}
               onValueChange={(val) => !semEtiqueta && handleCheckboxChange(val)}
               color={isChecked ? COLORS.secondary : undefined}
-              style={{ width: 17, height: 17 }}
+              style={{ width: 19, height: 19 }}
             />
-            <Text style={{ marginLeft: 4, fontSize: 11, fontWeight: "600", color: semEtiqueta ? COLORS.gray : COLORS.black }}>
+            <Text style={{ marginLeft: 6, fontSize: 13, fontWeight: "700", color: semEtiqueta ? COLORS.gray : COLORS.black }}>
               PROMOÇÃO
             </Text>
           </TouchableOpacity>
@@ -1434,9 +1436,9 @@ export default function FormScan() {
 
         {/* Prices Row: PREÇO NORMAL | PREÇO PROMOÇÃO */}
         {!naoEncontrado && !semEtiqueta && (
-          <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 10 }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 8 }}>
             <View style={{ width: showPromoField ? "48%" : "100%" }}>
-              <Text style={{ color: COLORS.black, fontSize: 12, fontWeight: "600", marginBottom: 5 }}>
+              <Text style={{ color: COLORS.black, fontSize: 13, fontWeight: "700", marginBottom: 4 }}>
                 PREÇO NORMAL
               </Text>
               <TouchableOpacity
@@ -1444,13 +1446,13 @@ export default function FormScan() {
                   form.setActivePriceField("prateleira");
                 }}
               >
-                <View style={[GLOBAL_STYLES.backgroundFormTextInput, { height: 45 }]}>
+                <View style={[GLOBAL_STYLES.backgroundFormTextInput, { height: 44 }]}>
                   <TextInput
                     value={form.precoPrateleira}
                     placeholder="Insira o preço"
                     editable={false}
                     pointerEvents="none"
-                    style={GLOBAL_STYLES.textInputForm}
+                    style={[GLOBAL_STYLES.textInputForm, { fontSize: 16, fontWeight: "600" }]}
                   />
                 </View>
               </TouchableOpacity>
@@ -1458,7 +1460,7 @@ export default function FormScan() {
 
             {showPromoField && (
               <View style={{ width: "48%" }}>
-                <Text style={{ color: COLORS.black, fontSize: 12, fontWeight: "600", marginBottom: 5 }}>
+                <Text style={{ color: COLORS.black, fontSize: 13, fontWeight: "700", marginBottom: 4 }}>
                   PREÇO PROMOÇÃO
                 </Text>
                 <TouchableOpacity
@@ -1466,13 +1468,13 @@ export default function FormScan() {
                     form.setActivePriceField("promocao");
                   }}
                 >
-                  <View style={[GLOBAL_STYLES.backgroundFormTextInput, { height: 45 }]}>
+                  <View style={[GLOBAL_STYLES.backgroundFormTextInput, { height: 44 }]}>
                     <TextInput
                       value={form.precoPromocao}
                       placeholder="Insira o preço"
                       editable={false}
                       pointerEvents="none"
-                      style={GLOBAL_STYLES.textInputForm}
+                      style={[GLOBAL_STYLES.textInputForm, { fontSize: 16, fontWeight: "600" }]}
                     />
                   </View>
                 </TouchableOpacity>
@@ -1482,10 +1484,10 @@ export default function FormScan() {
         )}
 
         {/* Brand details: TIPO MARCA | UMV */}
-        <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 15, zIndex: 12 }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 14, zIndex: 12 }}>
           {/* Tipo de Marca */}
           <View style={{ width: "48%" }}>
-            <Text style={{ color: COLORS.black, fontSize: 12, fontWeight: "600", marginBottom: 5 }}>
+            <Text style={{ color: COLORS.black, fontSize: 13, fontWeight: "700", marginBottom: 5 }}>
               TIPO DE MARCA
             </Text>
             <TouchableOpacity
@@ -1509,7 +1511,7 @@ export default function FormScan() {
               >
                 <Text
                   style={{
-                    fontSize: 14,
+                    fontSize: 15,
                     color: form.tipoMarca ? COLORS.black : COLORS.gray,
                   }}
                   numberOfLines={1}
@@ -1554,7 +1556,7 @@ export default function FormScan() {
                       setTipoMarcaDropdownOpen(false);
                     }}
                   >
-                    <Text style={{ fontSize: 14, color: COLORS.black, fontWeight: form.tipoMarca === option ? "700" : "400" }}>
+                    <Text style={{ fontSize: 15, color: COLORS.black, fontWeight: form.tipoMarca === option ? "700" : "400" }}>
                       {option}
                     </Text>
                   </TouchableOpacity>
@@ -1565,7 +1567,7 @@ export default function FormScan() {
 
           {/* UMV */}
           <View style={{ width: "48%" }}>
-            <Text style={{ color: COLORS.black, fontSize: 12, fontWeight: "600", marginBottom: 5 }}>
+            <Text style={{ color: COLORS.black, fontSize: 13, fontWeight: "700", marginBottom: 5 }}>
               UMV
             </Text>
             <TouchableOpacity
@@ -1589,7 +1591,7 @@ export default function FormScan() {
               >
                 <Text
                   style={{
-                    fontSize: 14,
+                    fontSize: 15,
                     color: form.umv ? COLORS.black : COLORS.gray,
                   }}
                   numberOfLines={1}
@@ -1634,7 +1636,7 @@ export default function FormScan() {
                       setUmvDropdownOpen(false);
                     }}
                   >
-                    <Text style={{ fontSize: 14, color: COLORS.black, fontWeight: form.umv === option ? "700" : "400" }}>
+                    <Text style={{ fontSize: 15, color: COLORS.black, fontWeight: form.umv === option ? "700" : "400" }}>
                       {option}
                     </Text>
                   </TouchableOpacity>
@@ -1645,10 +1647,10 @@ export default function FormScan() {
         </View>
 
         {/* Row 2: PACK | CONTEÚDO LÍQUIDO */}
-        <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 15, zIndex: 11 }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 14, zIndex: 11 }}>
           {/* PACK */}
           <View style={{ width: "48%" }}>
-            <Text style={{ color: COLORS.black, fontSize: 12, fontWeight: "600", marginBottom: 5 }}>
+            <Text style={{ color: COLORS.black, fontSize: 13, fontWeight: "700", marginBottom: 5 }}>
               PACK
             </Text>
             <TouchableOpacity
@@ -1672,7 +1674,7 @@ export default function FormScan() {
               >
                 <Text
                   style={{
-                    fontSize: 14,
+                    fontSize: 15,
                     color: form.pack ? COLORS.black : COLORS.gray,
                     fontWeight: "600",
                   }}
@@ -1720,7 +1722,7 @@ export default function FormScan() {
                         setPackDropdownOpen(false);
                       }}
                     >
-                      <Text style={{ fontSize: 14, color: COLORS.black, fontWeight: form.pack === option ? "700" : "400" }}>
+                      <Text style={{ fontSize: 15, color: COLORS.black, fontWeight: form.pack === option ? "700" : "400" }}>
                         {option}
                       </Text>
                     </TouchableOpacity>
@@ -1732,7 +1734,7 @@ export default function FormScan() {
 
           {/* Custom Weight / Conteúdo Líquido */}
           <View style={{ width: "48%" }}>
-            <Text style={{ color: COLORS.black, fontSize: 12, fontWeight: "600", marginBottom: 5 }} numberOfLines={1}>
+            <Text style={{ color: COLORS.black, fontSize: 13, fontWeight: "700", marginBottom: 5 }} numberOfLines={1}>
               {pesoVariavel ? "PESO LÍQ. (VAR)" : "CONT. LÍQUIDO"}
             </Text>
             <TouchableOpacity
@@ -1756,7 +1758,7 @@ export default function FormScan() {
                   editable={false}
                   pointerEvents="none"
                   showSoftInputOnFocus={false}
-                  style={GLOBAL_STYLES.textInputForm}
+                  style={[GLOBAL_STYLES.textInputForm, { fontSize: 15.5, fontWeight: "600" }]}
                 />
               </View>
             </TouchableOpacity>
@@ -1775,7 +1777,7 @@ export default function FormScan() {
               borderColor: "#F5C6CB",
             }}
           >
-            <Text style={{ color: "#D9534F", fontSize: 12, fontWeight: "600" }}>
+            <Text style={{ color: "#D9534F", fontSize: 13, fontWeight: "600" }}>
               ⚠️ Este artigo será marcado como não disponível/encontrado e não enviará preços.
             </Text>
           </View>
@@ -1792,7 +1794,7 @@ export default function FormScan() {
               borderColor: "#FFE082",
             }}
           >
-            <Text style={{ color: "#B78103", fontSize: 12, fontWeight: "600" }}>
+            <Text style={{ color: "#B78103", fontSize: 13, fontWeight: "600" }}>
               🏷️ Este artigo será marcado como SEM ETIQUETA (sem preço na prateleira).
             </Text>
           </View>
