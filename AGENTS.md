@@ -131,6 +131,17 @@ Estas funcionalidades estão implementadas e validadas. Qualquer alteração que
 
 ## 6. Estado atual
 
+### 2026-12-24 (App Mobile DEV — Compactação e Aumento de Densidade Visual do Ecrã `LISTA DE PRODUTOS` na Branch `feat/lista-produtos-compacta-dev`)
+- **1. Pedido da Cliente (Equipa de Terreno) aplicado exclusivamente em DEV (`Promo Scanner [DEV]` / branch `feat/lista-produtos-compacta-dev`, `main` e PROD intocados)**:
+  - **Redução drástica do cabeçalho `"LISTA DE PRODUTOS"` (`app/(drawer)/listOfProducts.tsx`)**: convertido de bloco largo (`width: "85%", padding: 20, marginTop: 20, fontSize: 20`, ~86 dp) para etiqueta compacta centrada (`paddingHorizontal: 12, paddingVertical: 3, marginTop: 5, fontSize: 13.5, borderRadius: 4`, ~29 dp), sem alterar `GLOBAL_STYLES.viewTitleListOfProducts` usado nos restantes ecrãs.
+  - **Redução do espaçamento vertical entre objetos**: compactados os espaçamentos e alturas da barra de pesquisa (`height: 38, marginTop: 5`), linha `Marca Própria / Atualizar` (`marginTop: 5, paddingVertical: 5`), contador `"Itens por levantar"`, barra de progresso (`height: 3, marginBottom: 5`) e separadores `Por Recolher / Recolhidos` (`paddingVertical: 5, marginBottom: 4`), libertando **~172 dp** verticais para a lista de artigos.
+  - **Aproveitamento da largura do ecrã e redução dos retângulos de artigo**: `FlatList` com `paddingHorizontal: 6` e cartões a `width: "100%"`, remoção de `minHeight: 80`, `paddingVertical: 6`, `paddingHorizontal: 10`, espaçamento entre retângulos `marginBottom: 4` e borda definida (`borderWidth: 1.2`, `COLORS.darkPrimary` em artigos por recolher), permitindo que descrições médias e a linha `Cód | EAN • Tipo Marca` caibam numa única linha e duplicando os artigos visíveis em simultâneo de **3 para 6–7 artigos** por ecrã.
+  - **Ligeiro aumento do tamanho da letra**: descrição do artigo `18 → 19 px` (`lineHeight: 22, fontWeight: "700"`), linha `Cód / EAN / Marca` `11 → 12.5 px`, descrição concorrente e preço `13 → 14 px`, e filtros/separadores `13 → 13.5 px`.
+- **2. Validações e Isolamento DEV**:
+  - `app.config.js` validado na branch `feat/lista-produtos-compacta-dev` → `name: "Promo Scanner [DEV]"`, `appEnv: "DEV"`, `apiBaseUrl: "http://159.173.143.87:8080"`.
+  - `npx tsc --noEmit`: **0 erros**; `eslint` em `listOfProducts.tsx`: **0 erros**; paridade binária `fc.exe /b` de `offlineService.js` e `selectionService.js`: **100% idênticos**; simulação em 3 perfis Android (`360×740`, `360×800`, `390×844`): **7 cartões completos visíveis**.
+  - `main` (PROD) intocada; push e build EAS DEV aguardam autorização explícita do utilizador.
+
 ### 2026-12-23 (Portal Backoffice — Remoção da Coluna Concorrente em `cabaz_semanal` e Correção da Descrição PD Trocada em `cabaz_recolha` / Modal `Corrigir` — Deploy em DEV)
 - **1. Remoção de `descricaoArtigoConcorrente` de `Cabaz Semanal` (`cabaz_semanal`)**:
   - Como `cabaz_semanal` representa exclusivamente a lista oficial de artigos Pingo Doce, foi removida a coluna e o campo de formulário `"Descrição Artigo Concorrente"` de `cabaz-semanal.component.ts` e o join agregado `ac_agg` de `GET/POST/PUT /api/backoffice/cabaz-semanal` em `BackofficeTabelasController`.
