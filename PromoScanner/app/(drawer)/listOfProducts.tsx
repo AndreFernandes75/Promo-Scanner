@@ -659,7 +659,7 @@ export default function ListOfProducts() {
       <View
         style={{
           backgroundColor: COLORS.primary,
-          paddingTop: 10,
+          paddingTop: 6,
         }}
       >
         <View style={GLOBAL_STYLES.navbar}>
@@ -732,34 +732,57 @@ export default function ListOfProducts() {
         </View>
       </View>
 
-      <View style={GLOBAL_STYLES.viewTitleListOfProducts}>
-        <Text style={GLOBAL_STYLES.textTitleListOfProducts}>
+      <View
+        style={{
+          backgroundColor: COLORS.darkPrimary,
+          marginTop: 5,
+          alignSelf: "center",
+          paddingHorizontal: 12,
+          paddingVertical: 3,
+          borderRadius: 4,
+        }}
+      >
+        <Text
+          style={{
+            color: COLORS.white,
+            textAlign: "center",
+            fontSize: 13.5,
+            fontWeight: "600",
+            letterSpacing: 0.3,
+          }}
+        >
           {cabazType === "livre" ? "RECOLHA LIVRE" : "LISTA DE PRODUTOS"}
         </Text>
       </View>
-      <View style={GLOBAL_STYLES.viewBackgroundSearch}>
+      <View
+        style={{
+          paddingHorizontal: 10,
+          marginTop: 5,
+          alignItems: "center",
+        }}
+      >
         <View
           style={[
             GLOBAL_STYLES.backgroundFormTextInput,
             {
-              marginTop: 10,
-              width: "90%",
-              height: 45,
+              width: "100%",
+              height: 38,
               borderColor: COLORS.primary,
+              paddingHorizontal: 10,
             },
           ]}
         >
           <Ionicons
             name="search"
-            size={FONT_SIZE.large}
+            size={18}
             color={COLORS.primary}
-            style={{ marginRight: 8 }}
+            style={{ marginRight: 6 }}
           />
 
           <TextInput
             placeholder="Procure o produto"
             placeholderTextColor={COLORS.gray}
-            style={GLOBAL_STYLES.textInputForm}
+            style={[GLOBAL_STYLES.textInputForm, { fontSize: 15 }]}
             value={searchText}
             onChangeText={setSearchText}
             autoCapitalize="none"
@@ -774,39 +797,39 @@ export default function ListOfProducts() {
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "space-between",
-            paddingHorizontal: 25,
-            marginTop: 8,
-            marginBottom: 2,
+            paddingHorizontal: 10,
+            marginTop: 5,
+            marginBottom: 0,
           }}
         >
           <TouchableOpacity
             style={{
               flexDirection: "row",
               alignItems: "center",
-              paddingHorizontal: 14,
-              paddingVertical: 7,
-              borderRadius: 20,
+              paddingHorizontal: 12,
+              paddingVertical: 5,
+              borderRadius: 18,
               borderWidth: 1.5,
               borderColor: filterMarcaPropria ? COLORS.secondary : "#D0D0D0",
               backgroundColor: filterMarcaPropria ? COLORS.secondary : COLORS.white,
               shadowColor: "#000",
               shadowOffset: { width: 0, height: 1 },
-              shadowOpacity: 0.1,
-              shadowRadius: 2,
-              elevation: 2,
+              shadowOpacity: 0.08,
+              shadowRadius: 1.5,
+              elevation: 1,
             }}
             onPress={toggleFilterMarcaPropria}
             activeOpacity={0.7}
           >
             <Ionicons
               name={filterMarcaPropria ? "checkmark-circle" : "pricetag-outline"}
-              size={16}
+              size={15}
               color={filterMarcaPropria ? COLORS.white : COLORS.primary}
-              style={{ marginRight: 6 }}
+              style={{ marginRight: 5 }}
             />
             <Text
               style={{
-                fontSize: 13,
+                fontSize: 13.5,
                 fontWeight: "700",
                 color: filterMarcaPropria ? COLORS.white : COLORS.black,
               }}
@@ -819,35 +842,35 @@ export default function ListOfProducts() {
             style={{
               flexDirection: "row",
               alignItems: "center",
-              paddingHorizontal: 14,
-              paddingVertical: 7,
-              borderRadius: 20,
+              paddingHorizontal: 12,
+              paddingVertical: 5,
+              borderRadius: 18,
               borderWidth: 1.5,
               borderColor: COLORS.primary,
               backgroundColor: COLORS.white,
               shadowColor: "#000",
               shadowOffset: { width: 0, height: 1 },
-              shadowOpacity: 0.1,
-              shadowRadius: 2,
-              elevation: 2,
+              shadowOpacity: 0.08,
+              shadowRadius: 1.5,
+              elevation: 1,
             }}
             onPress={handleRefresh}
             disabled={refreshing || isContextUpdating}
             activeOpacity={0.7}
           >
             {refreshing ? (
-              <ActivityIndicator size="small" color={COLORS.primary} style={{ marginRight: 6 }} />
+              <ActivityIndicator size="small" color={COLORS.primary} style={{ marginRight: 5 }} />
             ) : (
               <Ionicons
                 name="reload"
                 size={14}
                 color={COLORS.primary}
-                style={{ marginRight: 6 }}
+                style={{ marginRight: 5 }}
               />
             )}
             <Text
               style={{
-                fontSize: 13,
+                fontSize: 13.5,
                 fontWeight: "700",
                 color: COLORS.primary,
               }}
@@ -859,10 +882,10 @@ export default function ListOfProducts() {
       )}
 
       {cabazType === "livre" ? (
-        <View style={{ paddingHorizontal: 32, paddingVertical: 15 }}>
+        <View style={{ paddingHorizontal: 12, paddingVertical: 8 }}>
           <Text
             style={{
-              fontSize: FONT_SIZE.medium,
+              fontSize: 16,
               fontWeight: "bold",
               color: COLORS.gray,
               textAlign: "center",
@@ -876,8 +899,8 @@ export default function ListOfProducts() {
               {
                 alignSelf: "center",
                 width: "100%",
-                height: 50,
-                marginTop: 15,
+                height: 44,
+                marginTop: 8,
                 flexDirection: "row",
                 justifyContent: "center",
                 alignItems: "center",
@@ -888,9 +911,9 @@ export default function ListOfProducts() {
           >
             <Ionicons
               name="scan-outline"
-              size={24}
+              size={22}
               color={COLORS.white}
-              style={{ marginRight: 10 }}
+              style={{ marginRight: 8 }}
             />
             <Text style={GLOBAL_STYLES.buttonText}>
               ADICIONAR PRODUTO (SCAN)
@@ -901,8 +924,9 @@ export default function ListOfProducts() {
         <>
           <View
             style={{
-              paddingHorizontal: 20,
-              paddingVertical: 10,
+              paddingHorizontal: 12,
+              paddingTop: 5,
+              paddingBottom: 3,
               flexDirection: "row",
               justifyContent: "space-between",
               alignItems: "center",
@@ -910,10 +934,9 @@ export default function ListOfProducts() {
           >
             <Text
               style={{
-                fontSize: FONT_SIZE.medium,
+                fontSize: 15.5,
                 fontWeight: "bold",
                 color: COLORS.gray,
-                marginLeft: 15,
               }}
             >
               {filterMarcaPropria ? "Itens Marca Própria por levantar: " : "Itens por levantar: "}
@@ -922,12 +945,11 @@ export default function ListOfProducts() {
           </View>
           <View
             style={{
-              height: 8,
+              height: 3,
               backgroundColor: "#E0E0E0",
-              borderRadius: 4,
-              marginHorizontal: 35,
-              marginBottom: 15,
-
+              borderRadius: 2,
+              marginHorizontal: 12,
+              marginBottom: 5,
               overflow: "hidden",
             }}
           >
@@ -942,20 +964,22 @@ export default function ListOfProducts() {
           <View
             style={{
               flexDirection: "row",
-              marginHorizontal: 35,
-              marginBottom: 15,
+              marginHorizontal: 12,
+              marginBottom: 4,
               backgroundColor: "#F0F0F0",
-              borderRadius: 8,
-              padding: 4,
+              borderRadius: 7,
+              padding: 3,
             }}
           >
             <TouchableOpacity
               style={{
                 flex: 1,
-                paddingVertical: 10,
+                paddingVertical: 5,
+                paddingHorizontal: 6,
                 alignItems: "center",
+                justifyContent: "center",
                 backgroundColor: activeTab === "pending" ? COLORS.white : "transparent",
-                borderRadius: 6,
+                borderRadius: 5,
                 shadowColor: activeTab === "pending" ? "#000" : "transparent",
                 shadowOffset: { width: 0, height: 1 },
                 shadowOpacity: activeTab === "pending" ? 0.1 : 0,
@@ -967,7 +991,7 @@ export default function ListOfProducts() {
               <Text
                 style={{
                   fontWeight: "bold",
-                  fontSize: FONT_SIZE.medium,
+                  fontSize: 13.5,
                   color: activeTab === "pending" ? COLORS.primary : COLORS.gray,
                 }}
               >
@@ -977,10 +1001,12 @@ export default function ListOfProducts() {
             <TouchableOpacity
               style={{
                 flex: 1,
-                paddingVertical: 10,
+                paddingVertical: 5,
+                paddingHorizontal: 6,
                 alignItems: "center",
+                justifyContent: "center",
                 backgroundColor: activeTab === "collected" ? COLORS.white : "transparent",
-                borderRadius: 6,
+                borderRadius: 5,
                 shadowColor: activeTab === "collected" ? "#000" : "transparent",
                 shadowOffset: { width: 0, height: 1 },
                 shadowOpacity: activeTab === "collected" ? 0.1 : 0,
@@ -992,7 +1018,7 @@ export default function ListOfProducts() {
               <Text
                 style={{
                   fontWeight: "bold",
-                  fontSize: FONT_SIZE.medium,
+                  fontSize: 13.5,
                   color: activeTab === "collected" ? COLORS.primary : COLORS.gray,
                 }}
               >
@@ -1015,14 +1041,15 @@ export default function ListOfProducts() {
             data={filteredDisplayProducts}
             keyExtractor={(item, index) => item?.id ? `prod-${item.id}` : `art-${item?.codigoArtigo || item?.ean || index}`}
             contentContainerStyle={{
-              padding: 16,
-              paddingBottom: (cabazType !== "livre" && collectedItems > 0) || (cabazType === "livre" && products.length > 0) ? 90 : 20,
+              paddingHorizontal: 6,
+              paddingTop: 2,
+              paddingBottom: (cabazType !== "livre" && collectedItems > 0) || (cabazType === "livre" && products.length > 0) ? 82 : 14,
             }}
             style={{ flex: 1 }}
             refreshing={refreshing}
             onRefresh={handleRefresh}
-            initialNumToRender={12}
-            maxToRenderPerBatch={10}
+            initialNumToRender={16}
+            maxToRenderPerBatch={14}
             windowSize={7}
             removeClippedSubviews={Platform.OS === "android"}
             ListEmptyComponent={
@@ -1065,32 +1092,50 @@ export default function ListOfProducts() {
             }
             renderItem={({ item }) => (
               <TouchableOpacity
-                style={[
-                  GLOBAL_STYLES.card2,
-                  {
-                    flexDirection: "row",
-                    justifyContent: "space-between",
-                    paddingHorizontal: 20,
-                    height: "auto",
-                    minHeight: 80,
-                    paddingVertical: 12,
-                  },
-                ]}
+                style={{
+                  width: "100%",
+                  minHeight: 0,
+                  height: "auto",
+                  marginTop: 0,
+                  marginBottom: 4,
+                  flexDirection: "row",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  backgroundColor: COLORS.white,
+                  borderRadius: 9,
+                  borderWidth: 1.2,
+                  borderColor: item.recolhido ? "#D0D0D0" : COLORS.darkPrimary,
+                  shadowColor: "#000",
+                  shadowOffset: { width: 0, height: 1 },
+                  shadowOpacity: 0.08,
+                  shadowRadius: 2,
+                  elevation: 2,
+                }}
                 disabled={isContextUpdating}
                 onPress={() => handleProductSelect(item)}
               >
-                <View style={{ flex: 1, marginRight: 10 }}>
+                <View style={{ flex: 1, marginRight: cabazType === "livre" || item.recolhido ? 8 : 0 }}>
                   <Text
                     style={{
                       color: item.recolhido ? COLORS.gray : COLORS.black,
-                      fontSize: FONT_SIZE.medium,
-                      fontWeight: "600",
+                      fontSize: 19,
+                      lineHeight: 22,
+                      fontWeight: "700",
                     }}
                   >
                     {getDisplayName(item)}
                   </Text>
                   {(!!item.codigoArtigo || !!item.ean || !!item.tipoMarca) && (
-                    <Text style={{ fontSize: 11, color: item.recolhido ? "#999" : "#666", marginTop: 2 }}>
+                    <Text
+                      style={{
+                        fontSize: 12.5,
+                        lineHeight: 15,
+                        color: item.recolhido ? "#999" : "#5A5A5A",
+                        marginTop: 1,
+                      }}
+                    >
                       {item.codigoArtigo ? `Cód: ${item.codigoArtigo}` : ""}
                       {item.codigoArtigo && item.ean ? " | " : ""}
                       {item.ean ? `EAN: ${item.ean}` : ""}
@@ -1100,7 +1145,7 @@ export default function ListOfProducts() {
                   )}
                   {/* Competitor Description Below Item Description */}
                   {!!item.descricaoArtigoConcorrente && item.descricaoArtigoConcorrente !== item.descricaoArtigo && (
-                    <View style={{ flexDirection: "row", alignItems: "center", marginTop: 4 }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", marginTop: 2 }}>
                       <Ionicons
                         name="storefront-outline"
                         size={13}
@@ -1109,8 +1154,10 @@ export default function ListOfProducts() {
                       />
                       <Text
                         style={{
+                          flex: 1,
                           color: item.recolhido ? "#999999" : COLORS.primary,
-                          fontSize: FONT_SIZE.small,
+                          fontSize: 14,
+                          lineHeight: 17,
                           fontWeight: "600",
                         }}
                         numberOfLines={2}
@@ -1123,9 +1170,10 @@ export default function ListOfProducts() {
                     <Text
                       style={{
                         color: COLORS.primary,
-                        fontSize: FONT_SIZE.small,
+                        fontSize: 14,
+                        lineHeight: 17,
                         fontWeight: "bold",
-                        marginTop: 4,
+                        marginTop: 2,
                       }}
                     >
                       Preço: {Number(item.precoRegular).toFixed(2)}€{" "}
@@ -1138,9 +1186,10 @@ export default function ListOfProducts() {
                     <Text
                       style={{
                         color: COLORS.secondary,
-                        fontSize: FONT_SIZE.small,
+                        fontSize: 14,
+                        lineHeight: 17,
                         fontWeight: "bold",
-                        marginTop: 4,
+                        marginTop: 2,
                       }}
                     >
                       {item.naoEncontrado 
@@ -1152,14 +1201,14 @@ export default function ListOfProducts() {
                 {cabazType === "livre" ? (
                   <Ionicons
                     name="checkmark-circle"
-                    size={28}
+                    size={24}
                     color={COLORS.secondary}
                     style={{ alignSelf: "center" }}
                   />
                 ) : item.recolhido ? (
                   <Ionicons
                     name="checkmark-circle"
-                    size={28}
+                    size={24}
                     color={COLORS.secondary}
                     style={{ alignSelf: "center" }}
                   />
