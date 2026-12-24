@@ -62,7 +62,9 @@ export default function ScanProduct() {
   } | null>(null);
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isManualModalVisible, setIsManualModalVisible] = useState(false);
+  const isManualModalVisibleRef = useRef(false);
   const [manualSearchInput, setManualSearchInput] = useState("");
+  const manualInputRef = useRef<TextInput>(null);
   const scanNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inputRef = useRef<TextInput>(null);
   const scanDebounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -93,6 +95,7 @@ export default function ScanProduct() {
         clearTimeout(feedbackTimerRef.current);
         feedbackTimerRef.current = null;
       }
+      isManualModalVisibleRef.current = false;
       setIsManualModalVisible(false);
       setManualSearchInput("");
       isProcessingScanRef.current = false;
@@ -150,13 +153,13 @@ export default function ScanProduct() {
 
       // Multi-stage focus to guarantee focus after screen transition animation completes
       const focusT1 = setTimeout(() => {
-        if (!isManualModalVisible) {
+        if (!isManualModalVisibleRef.current) {
           inputRef.current?.focus();
         }
       }, 100);
 
       const focusT2 = setTimeout(() => {
-        if (!isManualModalVisible) {
+        if (!isManualModalVisibleRef.current) {
           inputRef.current?.focus();
         }
       }, 300);
@@ -165,7 +168,7 @@ export default function ScanProduct() {
         clearTimeout(focusT1);
         clearTimeout(focusT2);
       };
-    }, [params.scanMethod, isManualModalVisible])
+    }, [params.scanMethod])
   );
 
   const handleBackNavigation = async () => {
@@ -193,8 +196,9 @@ export default function ScanProduct() {
   useFocusEffect(
     useCallback(() => {
       const onBackPress = () => {
-        if (isManualModalVisible) {
+        if (isManualModalVisible || isManualModalVisibleRef.current) {
           Keyboard.dismiss();
+          isManualModalVisibleRef.current = false;
           setIsManualModalVisible(false);
           return true;
         }
@@ -213,7 +217,7 @@ export default function ScanProduct() {
 
   // Focus input automatically in hardware scan mode without popping soft keyboard
   useEffect(() => {
-    if (scanMode === "hardware" && isFocused && !isManualModalVisible) {
+    if (scanMode === "hardware" && isFocused && !isManualModalVisible && !isManualModalVisibleRef.current) {
       hardwareBufferRef.current = "";
       inputRef.current?.clear();
       inputRef.current?.focus();
@@ -222,7 +226,7 @@ export default function ScanProduct() {
 
   // Focus input automatically on hardware scan mode activation or focus transition without flooding Android InputConnection
   useEffect(() => {
-    if (scanMode === "hardware" && isFocused && !isManualModalVisible) {
+    if (scanMode === "hardware" && isFocused && !isManualModalVisible && !isManualModalVisibleRef.current) {
       inputRef.current?.focus();
     }
   }, [scanMode, isFocused, isManualModalVisible]);
@@ -230,7 +234,7 @@ export default function ScanProduct() {
   // Re-focus immediately on AppState active (e.g. PDA screen turned back on or returning from another app)
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (nextAppState) => {
-      if (nextAppState === "active" && scanMode === "hardware" && isFocused && !isManualModalVisible) {
+      if (nextAppState === "active" && scanMode === "hardware" && isFocused && !isManualModalVisible && !isManualModalVisibleRef.current) {
         inputRef.current?.focus();
       }
     });
@@ -281,7 +285,7 @@ export default function ScanProduct() {
       if (next) {
         processScannedBarcode(next.barcode, next.method);
       } else {
-        if (scanMode === "hardware" && !isManualModalVisible) {
+        if (scanMode === "hardware" && !isManualModalVisible && !isManualModalVisibleRef.current) {
           inputRef.current?.focus();
         }
         if (feedbackTimerRef.current) {
@@ -583,11 +587,45 @@ export default function ScanProduct() {
     processScannedBarcode(validBarcode, "hardware");
   };
 
+  const openManualModal = () => {
+    isManualModalVisibleRef.current = true;
+    if (scanDebounceTimerRef.current) {
+      clearTimeout(scanDebounceTimerRef.current);
+      scanDebounceTimerRef.current = null;
+    }
+    inputRef.current?.blur();
+    setManualSearchInput("");
+    setIsManualModalVisible(true);
+  };
+
+  const closeManualModal = () => {
+    Keyboard.dismiss();
+    isManualModalVisibleRef.current = false;
+    setIsManualModalVisible(false);
+    if (scanMode === "hardware") {
+      setTimeout(() => {
+        if (!isManualModalVisibleRef.current) {
+          inputRef.current?.focus();
+        }
+      }, 120);
+    }
+  };
+
   const handleManualSearchSubmit = (inputCode: string) => {
     Keyboard.dismiss();
+    isManualModalVisibleRef.current = false;
     setIsManualModalVisible(false);
     const trimmed = (inputCode || "").trim().replace(/\r|\n/g, "");
-    if (!trimmed) return;
+    if (!trimmed) {
+      if (scanMode === "hardware") {
+        setTimeout(() => {
+          if (!isManualModalVisibleRef.current) {
+            inputRef.current?.focus();
+          }
+        }, 120);
+      }
+      return;
+    }
     const cleanDigits = trimmed.replace(/\D/g, "");
     const finalCode = cleanDigits.length >= 3 && cleanDigits.length <= 14 ? cleanDigits : trimmed;
     setScanNotice(null);
@@ -599,10 +637,13 @@ export default function ScanProduct() {
       visible={isManualModalVisible}
       transparent={true}
       animationType="fade"
-      onRequestClose={() => {
-        Keyboard.dismiss();
-        setIsManualModalVisible(false);
+      onShow={() => {
+        inputRef.current?.blur();
+        setTimeout(() => {
+          manualInputRef.current?.focus();
+        }, 80);
       }}
+      onRequestClose={closeManualModal}
     >
       <View style={styles.modalOverlay}>
         <View style={styles.modalContent}>
@@ -618,12 +659,14 @@ export default function ScanProduct() {
           </Text>
 
           <TextInput
+            ref={manualInputRef}
             style={styles.modalInput}
             value={manualSearchInput}
             onChangeText={setManualSearchInput}
             placeholder="Ex: 5601234567890"
             placeholderTextColor={COLORS.gray}
             keyboardType="numeric"
+            showSoftInputOnFocus={true}
             autoFocus={true}
             returnKeyType="search"
             onSubmitEditing={() => {
@@ -636,10 +679,7 @@ export default function ScanProduct() {
           <View style={styles.modalButtonsRow}>
             <TouchableOpacity
               style={styles.modalCancelButton}
-              onPress={() => {
-                Keyboard.dismiss();
-                setIsManualModalVisible(false);
-              }}
+              onPress={closeManualModal}
               activeOpacity={0.8}
             >
               <Text style={styles.modalCancelButtonText}>Cancelar</Text>
@@ -743,12 +783,12 @@ export default function ScanProduct() {
       <SafeAreaView
         style={styles.hardwareContainer}
         onTouchStart={() => {
-          if (scanMode === "hardware" && !isManualModalVisible) {
+          if (scanMode === "hardware" && !isManualModalVisibleRef.current) {
             inputRef.current?.focus();
           }
         }}
         onTouchEnd={() => {
-          if (scanMode === "hardware" && !isManualModalVisible) {
+          if (scanMode === "hardware" && !isManualModalVisibleRef.current) {
             inputRef.current?.focus();
           }
         }}
@@ -841,9 +881,11 @@ export default function ScanProduct() {
           focusable={true}
           blurOnSubmit={false}
           onBlur={() => {
-            if (scanMode === "hardware" && !isManualModalVisible) {
+            if (scanMode === "hardware" && !isManualModalVisibleRef.current) {
               requestAnimationFrame(() => {
-                inputRef.current?.focus();
+                if (!isManualModalVisibleRef.current) {
+                  inputRef.current?.focus();
+                }
               });
             }
           }}
@@ -1098,10 +1140,10 @@ export default function ScanProduct() {
             accessible={false}
             importantForAccessibility="no"
             style={styles.manualCodeButton}
-            onPress={() => {
-              setManualSearchInput("");
-              setIsManualModalVisible(true);
+            onPressIn={() => {
+              isManualModalVisibleRef.current = true;
             }}
+            onPress={openManualModal}
             activeOpacity={0.8}
           >
             <Ionicons name="keypad-outline" size={22} color={COLORS.primary} style={{ marginRight: 8 }} />
@@ -1133,7 +1175,7 @@ export default function ScanProduct() {
               "codabar",
             ],
           }}
-          onBarcodeScanned={scanned ? undefined : handleBarCodeScanned}
+          onBarcodeScanned={scanned || isManualModalVisible ? undefined : handleBarCodeScanned}
         />
       )}
 
@@ -1225,10 +1267,10 @@ export default function ScanProduct() {
       {/* Botão Digitar Código Manual na Câmara */}
       <TouchableOpacity
         style={styles.cameraManualCodeButton}
-        onPress={() => {
-          setManualSearchInput("");
-          setIsManualModalVisible(true);
+        onPressIn={() => {
+          isManualModalVisibleRef.current = true;
         }}
+        onPress={openManualModal}
         activeOpacity={0.8}
       >
         <Ionicons name="keypad-outline" size={18} color={COLORS.white} style={{ marginRight: 8 }} />
