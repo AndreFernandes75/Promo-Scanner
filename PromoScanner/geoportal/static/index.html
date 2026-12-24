@@ -141,9 +141,18 @@
         .login-card p.lead { margin: 0 0 24px; color: var(--muted); font-size: 14px; line-height: 1.5; }
 
         .field { margin-bottom: 14px; }
+        .field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
         .field label { display: block; font-size: 12px; font-weight: 600; color: var(--text-2); margin-bottom: 6px; }
+        .field-head label { margin-bottom: 0; }
+        .link-btn {
+            border: 0; background: transparent; padding: 0; cursor: pointer;
+            font: 600 12px var(--font); color: var(--pd-lime);
+            transition: color .2s, opacity .2s;
+        }
+        [data-theme="light"] .link-btn { color: var(--pd-green-deep); }
+        .link-btn:hover { text-decoration: underline; opacity: .9; }
         .input-wrap { position: relative; }
-        .input-wrap i { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 14px; }
+        .input-wrap > i { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 14px; pointer-events: none; }
         .input {
             width: 100%; height: 46px; padding: 0 14px 0 40px;
             background: var(--input-bg); color: var(--text);
@@ -151,7 +160,24 @@
             font: 500 14px var(--font); outline: none;
             transition: border-color .2s, box-shadow .2s;
         }
+        .input.has-toggle { padding-right: 44px; }
         .input:focus { border-color: var(--pd-green); box-shadow: 0 0 0 4px rgba(95, 165, 46, 0.18); }
+        .pw-toggle {
+            position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+            width: 34px; height: 34px; border: 0; border-radius: 9px;
+            background: transparent; color: var(--muted); cursor: pointer;
+            display: grid; place-items: center; font-size: 14px;
+            transition: color .2s, background .2s;
+        }
+        .pw-toggle:hover { color: var(--text); background: var(--panel-hover); }
+        .pw-toggle:focus-visible { outline: 2px solid var(--pd-green); outline-offset: 1px; }
+        .login-ok {
+            margin-top: 14px; padding: 10px 12px; border-radius: var(--radius-sm);
+            background: rgba(95, 165, 46, 0.14); border: 1px solid rgba(149, 197, 86, 0.38);
+            color: var(--pd-lime); font-size: 13px; display: flex; gap: 8px; align-items: center; line-height: 1.4;
+        }
+        [data-theme="light"] .login-ok { color: var(--pd-green-deep); }
+        .forgot-actions { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; gap: 10px; }
 
         .btn-primary {
             width: 100%; height: 48px; margin-top: 8px;
@@ -203,28 +229,86 @@
             border: 2px solid var(--pd-lime); animation: ping 1.8s var(--ease) infinite;
         }
         .live.error .live-dot, .live.error .live-dot::after { background: var(--pd-red); border-color: var(--pd-red); }
+        .live.hist { background: rgba(245, 179, 53, 0.13); border-color: rgba(245, 179, 53, 0.4); }
+        .live.hist .live-dot { background: var(--pd-amber); }
+        .live.hist .live-dot::after { display: none; }
         @keyframes ping { from { transform: scale(.6); opacity: .9; } to { transform: scale(2); opacity: 0; } }
 
         .segmented {
-            display: inline-flex; padding: 4px; gap: 2px;
+            display: inline-flex; padding: 4px; gap: 2px; align-items: center;
             background: var(--input-bg); border: 1px solid var(--border); border-radius: 12px;
         }
-        .segmented button, .segmented label {
+        .segmented button, .segmented label, .segmented .date-range-pill {
             border: 0; background: transparent; color: var(--text-2);
-            font: 600 12.5px var(--font); padding: 7px 12px; border-radius: 9px; cursor: pointer;
+            font: 600 12.5px var(--font); padding: 7px 11px; border-radius: 9px; cursor: pointer;
             transition: background .2s, color .2s; white-space: nowrap;
             display: inline-flex; align-items: center; gap: 6px;
         }
         .segmented button:hover { color: var(--text); background: var(--panel-hover); }
-        .segmented button.active, .segmented label.active {
+        .segmented button.active, .segmented label.active, .segmented .date-range-pill.active {
             background: linear-gradient(135deg, var(--pd-green), var(--pd-green-deep));
             color: #fff; box-shadow: 0 4px 12px rgba(95, 165, 46, 0.35);
         }
         .segmented input[type="date"] {
-            border: 0; background: transparent; color: inherit; font: inherit; outline: none; width: 118px;
-            color-scheme: dark;
+            border: 0; background: transparent; color: inherit; font: inherit; outline: none; width: 112px;
+            color-scheme: dark; cursor: pointer;
         }
         [data-theme="light"] .segmented input[type="date"] { color-scheme: light; }
+        .segmented .date-range-pill.active input[type="date"] { color-scheme: dark; }
+        .date-sep { opacity: .65; font-size: 11px; margin: 0 1px; }
+
+        .week-picker {
+            display: inline-flex; align-items: center; gap: 7px;
+            height: 38px; padding: 0 11px; border-radius: 12px;
+            background: var(--input-bg); border: 1px solid var(--border);
+            color: var(--text-2); font: 600 12.5px var(--font);
+            transition: border-color .2s, background .2s, color .2s;
+        }
+        .week-picker:hover { border-color: var(--border-strong); color: var(--text); }
+        .week-picker.active {
+            background: linear-gradient(135deg, var(--pd-green), var(--pd-green-deep));
+            border-color: transparent; color: #fff;
+            box-shadow: 0 4px 12px rgba(95, 165, 46, 0.35);
+        }
+        .week-picker i { font-size: 12px; opacity: .85; }
+        .week-picker select {
+            border: 0; background: transparent; color: inherit;
+            font: 700 12.5px var(--font); outline: none; cursor: pointer;
+            padding-right: 4px;
+        }
+        .week-picker select option { background: var(--panel-solid); color: var(--text); }
+        .week-prefix { font-size: 11.5px; font-weight: 700; opacity: .82; letter-spacing: .02em; }
+
+        .sidebar-week-box {
+            margin-bottom: 14px; padding: 11px 12px; border-radius: var(--radius-md);
+            background: linear-gradient(155deg, var(--panel-hover), transparent 75%), var(--input-bg);
+            border: 1px solid var(--border);
+        }
+        .sidebar-week-head {
+            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+            margin-bottom: 8px; font-size: 11px; font-weight: 800; text-transform: uppercase;
+            letter-spacing: .06em; color: var(--muted);
+        }
+        .sidebar-week-head i { color: var(--pd-lime); margin-right: 5px; }
+        .sidebar-week-select {
+            width: 100%; height: 36px; padding: 0 10px; border-radius: 9px;
+            background: var(--panel-solid); color: var(--text);
+            border: 1px solid var(--border-strong); font: 700 12.5px var(--font);
+            outline: none; cursor: pointer;
+        }
+        .sidebar-week-select:focus { border-color: var(--pd-green); }
+        .week-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+        .week-chip {
+            border: 1px solid var(--border); background: var(--input-bg); color: var(--text-2);
+            font: 700 11px var(--font); padding: 4px 9px; border-radius: 999px; cursor: pointer;
+            transition: all .18s var(--ease);
+        }
+        .week-chip:hover { border-color: var(--border-strong); color: var(--text); }
+        .week-chip.active {
+            background: linear-gradient(135deg, var(--pd-green), var(--pd-green-deep));
+            border-color: transparent; color: #fff;
+            box-shadow: 0 3px 10px rgba(95, 165, 46, 0.32);
+        }
 
         .icon-btn {
             width: 38px; height: 38px; border-radius: 11px; cursor: pointer;
@@ -575,17 +659,86 @@
             </div>
         </div>
         <div class="field">
-            <label for="loginPass">Palavra-passe</label>
+            <div class="field-head">
+                <label for="loginPass">Palavra-passe</label>
+                <button type="button" class="link-btn" id="btnForgotOpen">Esqueceu-se da palavra-passe?</button>
+            </div>
             <div class="input-wrap"><i class="fa-solid fa-lock"></i>
-                <input class="input" id="loginPass" name="password" type="password" autocomplete="current-password" required>
+                <input class="input has-toggle" id="loginPass" name="password" type="password" autocomplete="current-password" required>
+                <button type="button" class="pw-toggle" data-pw-toggle="loginPass" aria-label="Mostrar palavra-passe" aria-pressed="false" title="Mostrar/ocultar palavra-passe">
+                    <i class="fa-regular fa-eye"></i>
+                </button>
             </div>
         </div>
         <button class="btn-primary" id="loginBtn" type="submit">
             <span>Entrar</span><i class="fa-solid fa-arrow-right"></i>
         </button>
+        <div class="login-ok hidden" id="loginNotice" role="status"><i class="fa-solid fa-circle-check"></i><span></span></div>
         <div class="login-error hidden" id="loginError" role="alert"><i class="fa-solid fa-circle-exclamation"></i><span></span></div>
         <div class="login-foot"><i class="fa-solid fa-shield-halved"></i> Acesso reservado a administradores</div>
     </form>
+
+    <!-- Recuperação de Palavra-passe -->
+    <div class="login-card hidden" id="forgotCard" aria-labelledby="forgotTitle">
+        <div class="brand">
+            <div class="brand-mark"><i class="fa-solid fa-key"></i></div>
+            <div class="brand-text"><strong>PromoScanner</strong><span>Recuperação de Acesso</span></div>
+        </div>
+        <h1 id="forgotTitle">Recuperar palavra-passe</h1>
+        <p class="lead" id="forgotLead">Introduza o seu utilizador ou email de administrador para receber um código de recuperação de 6 dígitos.</p>
+
+        <!-- Passo 1: Pedir código por email -->
+        <form id="forgotRequestForm" autocomplete="on">
+            <div class="field">
+                <label for="forgotLogin">Utilizador ou email</label>
+                <div class="input-wrap"><i class="fa-regular fa-envelope"></i>
+                    <input class="input" id="forgotLogin" name="login" autocomplete="username" required>
+                </div>
+            </div>
+            <button class="btn-primary" id="forgotSendBtn" type="submit">
+                <span>Enviar código</span><i class="fa-solid fa-paper-plane"></i>
+            </button>
+        </form>
+
+        <!-- Passo 2: Validar código e definir nova palavra-passe -->
+        <form id="forgotResetForm" class="hidden" autocomplete="off">
+            <div class="field">
+                <label for="resetCode">Código de 6 dígitos (enviado por email)</label>
+                <div class="input-wrap"><i class="fa-solid fa-hashtag"></i>
+                    <input class="input" id="resetCode" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" autocomplete="one-time-code" required>
+                </div>
+            </div>
+            <div class="field">
+                <label for="resetNewPass">Nova palavra-passe</label>
+                <div class="input-wrap"><i class="fa-solid fa-lock"></i>
+                    <input class="input has-toggle" id="resetNewPass" name="new_password" type="password" minlength="6" autocomplete="new-password" required>
+                    <button type="button" class="pw-toggle" data-pw-toggle="resetNewPass" aria-label="Mostrar palavra-passe" aria-pressed="false" title="Mostrar/ocultar palavra-passe">
+                        <i class="fa-regular fa-eye"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="field">
+                <label for="resetConfirmPass">Confirmar nova palavra-passe</label>
+                <div class="input-wrap"><i class="fa-solid fa-lock"></i>
+                    <input class="input has-toggle" id="resetConfirmPass" name="confirm_password" type="password" minlength="6" autocomplete="new-password" required>
+                    <button type="button" class="pw-toggle" data-pw-toggle="resetConfirmPass" aria-label="Mostrar palavra-passe" aria-pressed="false" title="Mostrar/ocultar palavra-passe">
+                        <i class="fa-regular fa-eye"></i>
+                    </button>
+                </div>
+            </div>
+            <button class="btn-primary" id="forgotResetBtn" type="submit">
+                <span>Guardar nova palavra-passe</span><i class="fa-solid fa-check"></i>
+            </button>
+        </form>
+
+        <div class="login-ok hidden" id="forgotSuccess" role="status"><i class="fa-solid fa-circle-check"></i><span></span></div>
+        <div class="login-error hidden" id="forgotError" role="alert"><i class="fa-solid fa-circle-exclamation"></i><span></span></div>
+
+        <div class="forgot-actions">
+            <button type="button" class="link-btn" id="btnForgotBack"><i class="fa-solid fa-arrow-left" style="margin-right:5px"></i>Voltar ao login</button>
+            <button type="button" class="link-btn hidden" id="btnForgotResend">Reenviar código</button>
+        </div>
+    </div>
 </section>
 
 <!-- ============================ APP ============================ -->
@@ -602,12 +755,25 @@
 
         <div class="spacer"></div>
 
+        <div class="week-picker" id="weekPickerWrap" title="Filtrar diretamente por semana do cabaz">
+            <i class="fa-solid fa-calendar-week"></i>
+            <span class="week-prefix">Semana:</span>
+            <select id="weekSelect" aria-label="Filtrar por semana">
+                <option value="">Todas (por data)</option>
+            </select>
+        </div>
+
         <div class="segmented" role="group" aria-label="Período">
             <button id="rangeToday" data-range="TODAY" class="active">Hoje</button>
             <button id="rangeYesterday" data-range="YESTERDAY">Ontem</button>
             <button id="rangeWeek" data-range="WEEK">7 dias</button>
             <button id="range14" data-range="D14" class="hide-md">14 dias</button>
-            <label id="rangeCustomLabel" class="hide-sm" title="Escolher dia"><i class="fa-regular fa-calendar"></i><input type="date" id="rangeCustom" aria-label="Escolher dia"></label>
+            <div id="rangeCustomWrap" class="date-range-pill" title="Intervalo de datas (Início → Fim)">
+                <i class="fa-regular fa-calendar"></i>
+                <input type="date" id="rangeStart" aria-label="Data de início" title="Data de início">
+                <span class="date-sep">→</span>
+                <input type="date" id="rangeEnd" aria-label="Data de fim" title="Data de fim">
+            </div>
         </div>
 
         <button class="icon-btn" id="btnRefresh" data-tip="Atualizar agora" aria-label="Atualizar agora"><i class="fa-solid fa-arrows-rotate"></i></button>
@@ -627,6 +793,16 @@
             <div class="sidebar-scroll" id="sidebarScroll">
                 <!-- Vista: equipa -->
                 <div id="teamView">
+                    <div class="sidebar-week-box" id="sidebarWeekBox">
+                        <div class="sidebar-week-head">
+                            <span><i class="fa-solid fa-calendar-week"></i>Filtrar por Semana</span>
+                            <span id="weekModeHint" style="color:var(--pd-lime)">Por data</span>
+                        </div>
+                        <select id="sidebarWeekSelect" class="sidebar-week-select" aria-label="Filtrar por semana na barra lateral">
+                            <option value="">Todas as semanas (usar filtro de datas)</option>
+                        </select>
+                        <div class="week-chips" id="weekQuickChips"></div>
+                    </div>
                     <div class="week-label"><span id="rangeLabel">Hoje</span><span id="weekLabel"></span></div>
                     <div class="kpis" id="kpis"></div>
                     <div class="section-head"><h2>Equipa no terreno</h2><span class="count" id="teamCount">0</span></div>
@@ -707,8 +883,12 @@
         user: null,
         logs: [],
         summary: { semana: null, recolhas: [] },
+        weeks: [],
+        selectedWeek: null,
+        weekSubRange: false,
         range: 'TODAY',
-        customDay: null,
+        customStart: null,
+        customEnd: null,
         actionsOn: { LOGIN: true, DESCARREGAR: true, INICIO_RECOLHA: true, EM_RECOLHA: true, SUBMETER: true, OTHER: true },
         selected: null,
         onlyLatest: true,
@@ -718,7 +898,7 @@
         teamSearch: '',
         tableSearch: '',
         tablePage: 0,
-        fetchedDays: 0,
+        fetchedKey: '',
         countdown: REFRESH_SECONDS,
         loading: false
     };
@@ -738,6 +918,15 @@
     function savePrefs() { localStorage.setItem(PREFS_KEY, JSON.stringify({ theme: state.theme, anon: state.anon })); }
     function pad(n) { return String(n).padStart(2, '0'); }
     function isoDay(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+    function parseIsoLocal(s) {
+        if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+        var p = s.split('-');
+        return new Date(+p[0], +p[1] - 1, +p[2]);
+    }
+    function fmtShortDay(iso) {
+        if (!iso || iso.length < 10) return '';
+        return iso.slice(8, 10) + '/' + iso.slice(5, 7);
+    }
     function startOfDay(d) { var x = new Date(d); x.setHours(0, 0, 0, 0); return x; }
     function addDays(d, n) { var x = new Date(d); x.setDate(x.getDate() + n); return x; }
     function fmtTime(d) { return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
@@ -843,21 +1032,74 @@
                     throw e;
                 });
             }
-            if (!r.ok) { var e2 = new Error('http ' + r.status); e2.status = r.status; throw e2; }
+            if (!r.ok) {
+                return r.json().catch(function () { return {}; }).then(function (body) {
+                    var e2 = new Error('http ' + r.status);
+                    e2.status = r.status;
+                    e2.detail = (body && body.detail && !/cloudflare/i.test(body.detail))
+                        ? body.detail
+                        : 'O servidor não conseguiu concluir o pedido neste momento. Tente novamente.';
+                    throw e2;
+                });
+            }
             return r.json();
         });
     }
 
-    function rangeDays() {
-        if (state.range === 'TODAY') return 2;
-        if (state.range === 'YESTERDAY') return 3;
-        if (state.range === 'WEEK') return 8;
-        if (state.range === 'D14') return 15;
-        if (state.range === 'CUSTOM' && state.customDay) {
-            var diff = Math.ceil((Date.now() - state.customDay.getTime()) / 86400000) + 2;
-            return Math.min(Math.max(diff, 2), 120);
+    function isHistoricalView() {
+        var b = rangeBounds();
+        var endInc = isoDay(addDays(b.end, -1));
+        return endInc < isoDay(new Date());
+    }
+
+    function syncDateInputsFromBounds() {
+        var b = rangeBounds();
+        var sIso = isoDay(b.start);
+        var eIso = isoDay(addDays(b.end, -1));
+        if ($('rangeStart')) $('rangeStart').value = sIso;
+        if ($('rangeEnd')) $('rangeEnd').value = eIso;
+    }
+
+    function renderWeekSelectors() {
+        var cur = state.selectedWeek ? String(state.selectedWeek.semana) : '';
+        var topSel = $('weekSelect');
+        var sideSel = $('sidebarWeekSelect');
+        var topHtml = '<option value="">Todas (por data)</option>';
+        var sideHtml = '<option value="">Todas as semanas (usar filtro de datas)</option>';
+        state.weeks.forEach(function (w) {
+            var sem = String(w.semana || '');
+            var baseLbl = 'Semana ' + sem.slice(4) + ' · ' + sem.slice(0, 4);
+            var datesPart = (w.start_date && w.end_date) ? (' (' + fmtShortDay(w.start_date) + '–' + fmtShortDay(w.end_date) + ')') : '';
+            var artPart = w.artigos ? (' · ' + Number(w.artigos).toLocaleString('pt-PT') + ' art.') : '';
+            topHtml += '<option value="' + esc(sem) + '"' + (sem === cur ? ' selected' : '') + '>' + esc(baseLbl + datesPart) + '</option>';
+            sideHtml += '<option value="' + esc(sem) + '"' + (sem === cur ? ' selected' : '') + '>' + esc(baseLbl + datesPart + artPart) + '</option>';
+        });
+        if (topSel) topSel.innerHTML = topHtml;
+        if (sideSel) sideSel.innerHTML = sideHtml;
+
+        var chipsEl = $('weekQuickChips');
+        if (chipsEl) {
+            var chipsHtml = '<button type="button" class="week-chip' + (!cur ? ' active' : '') + '" data-week-chip="">Por Data</button>';
+            state.weeks.slice(0, 6).forEach(function (w) {
+                var sem = String(w.semana || '');
+                chipsHtml += '<button type="button" class="week-chip' + (sem === cur && !state.weekSubRange ? ' active' : '') + '" data-week-chip="' + esc(sem) + '">S' + esc(sem.slice(4)) + '</button>';
+            });
+            chipsEl.innerHTML = chipsHtml;
         }
-        return 2;
+        var hint = $('weekModeHint');
+        if (hint) {
+            hint.textContent = cur
+                ? ('Semana ' + cur.slice(4) + (state.weekSubRange ? ' (dias filtrados)' : ' (completa)'))
+                : 'Por data';
+        }
+        $('weekPickerWrap').classList.toggle('active', !!cur);
+    }
+
+    function loadWeeks() {
+        return api('/api/weeks').then(function (res) {
+            state.weeks = (res && Array.isArray(res.weeks)) ? res.weeks : [];
+            renderWeekSelectors();
+        }).catch(function () {});
     }
 
     function fetchAll(opts) {
@@ -866,16 +1108,34 @@
         state.loading = true;
         if (opts.showLoader) $('loader').classList.remove('hidden');
         $('btnRefresh').querySelector('i').classList.add('fa-spin');
-        var days = Math.max(rangeDays(), opts.keepDays ? state.fetchedDays : 0);
+        var b = rangeBounds();
+        var startIso = isoDay(b.start);
+        var endIso = isoDay(addDays(b.end, -1));
+        var summaryUrl, logsUrl;
+        if (state.selectedWeek) {
+            var semQ = 'semana=' + encodeURIComponent(state.selectedWeek.semana);
+            if (state.weekSubRange) {
+                var subQ = '&start=' + encodeURIComponent(startIso) + '&end=' + encodeURIComponent(endIso);
+                summaryUrl = '/api/summary?' + semQ + subQ;
+                logsUrl = '/api/logs?' + semQ + subQ;
+            } else {
+                summaryUrl = '/api/summary?' + semQ;
+                logsUrl = '/api/logs?' + semQ;
+            }
+        } else {
+            var dateQ = 'start=' + encodeURIComponent(startIso) + '&end=' + encodeURIComponent(endIso);
+            summaryUrl = '/api/summary?' + dateQ;
+            logsUrl = '/api/logs?' + dateQ;
+        }
         return Promise.all([
-            api('/api/logs?days=' + days),
-            api('/api/summary').catch(function (e) { if (e.message === 'auth') throw e; return { semana: null, recolhas: [] }; })
+            api(logsUrl),
+            api(summaryUrl).catch(function (e) { if (e.message === 'auth') throw e; return { semana: null, recolhas: [] }; })
         ]).then(function (res) {
             state.logs = (Array.isArray(res[0]) ? res[0] : []).filter(function (l) { return !HIDDEN_USERS[(l.username || '').toLowerCase()]; });
             state.logs.forEach(parseTs);
             state.summary = res[1] && Array.isArray(res[1].recolhas) ? res[1] : { semana: null, recolhas: [] };
             state.summary.recolhas = state.summary.recolhas.filter(function (r) { return !HIDDEN_USERS[(r.username || '').toLowerCase()]; });
-            state.fetchedDays = days;
+            state.fetchedKey = (state.selectedWeek ? state.selectedWeek.semana : '') + '|' + startIso + '|' + endIso;
             rebuildAliases();
             $('liveBadge').classList.remove('error');
             render({ fit: !!opts.fit });
@@ -895,19 +1155,160 @@
     /* ============================================================
        Autenticação
        ============================================================ */
-    function showLogin(msg) {
+    function resetPasswordVisibility(id) {
+        var inp = $(id);
+        if (!inp) return;
+        inp.type = 'password';
+        var btn = document.querySelector('[data-pw-toggle="' + id + '"]');
+        if (btn) {
+            btn.setAttribute('aria-pressed', 'false');
+            btn.setAttribute('aria-label', 'Mostrar palavra-passe');
+            btn.innerHTML = '<i class="fa-regular fa-eye"></i>';
+        }
+    }
+
+    document.querySelectorAll('[data-pw-toggle]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var targetId = btn.getAttribute('data-pw-toggle');
+            var inp = $(targetId);
+            if (!inp) return;
+            var reveal = inp.type === 'password';
+            inp.type = reveal ? 'text' : 'password';
+            btn.setAttribute('aria-pressed', reveal ? 'true' : 'false');
+            btn.setAttribute('aria-label', reveal ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe');
+            btn.innerHTML = '<i class="fa-regular ' + (reveal ? 'fa-eye-slash' : 'fa-eye') + '"></i>';
+            inp.focus();
+        });
+    });
+
+    function showLogin(msg, okMsg) {
         $('appView').classList.add('hidden');
         $('loginView').classList.remove('hidden');
+        $('forgotCard').classList.add('hidden');
+        $('loginForm').classList.remove('hidden');
+        resetPasswordVisibility('loginPass');
         var err = $('loginError');
+        var notice = $('loginNotice');
         if (msg) { err.querySelector('span').textContent = msg; err.classList.remove('hidden'); } else err.classList.add('hidden');
-        setTimeout(function () { $('loginUser').focus(); }, 50);
+        if (okMsg) { notice.querySelector('span').textContent = okMsg; notice.classList.remove('hidden'); } else notice.classList.add('hidden');
+        setTimeout(function () { ($(okMsg ? 'loginPass' : 'loginUser')).focus(); }, 50);
     }
+    function showForgotStep(step, infoMsg) {
+        $('loginForm').classList.add('hidden');
+        $('forgotCard').classList.remove('hidden');
+        $('forgotError').classList.add('hidden');
+        var ok = $('forgotSuccess');
+        if (infoMsg) { ok.querySelector('span').textContent = infoMsg; ok.classList.remove('hidden'); } else ok.classList.add('hidden');
+        if (step === 2) {
+            $('forgotRequestForm').classList.add('hidden');
+            $('forgotResetForm').classList.remove('hidden');
+            $('btnForgotResend').classList.remove('hidden');
+            $('forgotLead').textContent = 'Introduza o código de 6 dígitos recebido no seu email e escolha uma nova palavra-passe.';
+            setTimeout(function () { $('resetCode').focus(); }, 50);
+        } else {
+            $('forgotResetForm').classList.add('hidden');
+            $('forgotRequestForm').classList.remove('hidden');
+            $('btnForgotResend').classList.add('hidden');
+            $('forgotLead').textContent = 'Introduza o seu utilizador ou email de administrador para receber um código de recuperação de 6 dígitos.';
+            setTimeout(function () { $('forgotLogin').focus(); }, 50);
+        }
+    }
+    function setForgotError(msg) {
+        var el = $('forgotError');
+        if (msg) { el.querySelector('span').textContent = msg; el.classList.remove('hidden'); } else el.classList.add('hidden');
+    }
+
+    $('btnForgotOpen').addEventListener('click', function () {
+        $('forgotLogin').value = $('loginUser').value.trim();
+        $('resetCode').value = '';
+        $('resetNewPass').value = '';
+        $('resetConfirmPass').value = '';
+        resetPasswordVisibility('resetNewPass');
+        resetPasswordVisibility('resetConfirmPass');
+        showForgotStep(1);
+    });
+    var forgotSending = false;
+    function requestForgotCode(isResend) {
+        var loginVal = $('forgotLogin').value.trim();
+        if (!loginVal || forgotSending) return;
+        forgotSending = true;
+        var btn = $('forgotSendBtn');
+        var resendBtn = $('btnForgotResend');
+        btn.disabled = true; btn.innerHTML = '<span class="spinner" style="width:18px;height:18px;border-width:2px"></span> A enviar…';
+        if (resendBtn) resendBtn.disabled = true;
+        setForgotError(null);
+        $('forgotSuccess').classList.add('hidden');
+        api('/api/forgot-password', { method: 'POST', body: { login: loginVal } })
+            .then(function (res) {
+                if (!isResend) {
+                    $('resetCode').value = '';
+                    $('resetNewPass').value = '';
+                    $('resetConfirmPass').value = '';
+                }
+                showForgotStep(2, (res && res.message) || 'Código enviado para o seu email.');
+            })
+            .catch(function (e) {
+                setForgotError(e.detail || 'Não foi possível enviar o código de recuperação.');
+            })
+            .then(function () {
+                forgotSending = false;
+                btn.disabled = false; btn.innerHTML = '<span>Enviar código</span><i class="fa-solid fa-paper-plane"></i>';
+                if (resendBtn) resendBtn.disabled = false;
+            });
+    }
+
+    $('btnForgotBack').addEventListener('click', function () {
+        showLogin();
+    });
+    $('btnForgotResend').addEventListener('click', function () {
+        requestForgotCode(true);
+    });
+
+    $('forgotRequestForm').addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        requestForgotCode(false);
+    });
+
+    $('forgotResetForm').addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        var loginVal = $('forgotLogin').value.trim();
+        var codeVal = $('resetCode').value.trim();
+        var newPw = $('resetNewPass').value;
+        var confPw = $('resetConfirmPass').value;
+        setForgotError(null);
+        if (newPw.length < 6) {
+            setForgotError('A nova palavra-passe deve ter pelo menos 6 caracteres.');
+            return;
+        }
+        if (newPw !== confPw) {
+            setForgotError('As palavras-passe introduzidas não coincidem.');
+            return;
+        }
+        var btn = $('forgotResetBtn');
+        btn.disabled = true; btn.innerHTML = '<span class="spinner" style="width:18px;height:18px;border-width:2px"></span> A guardar…';
+        api('/api/reset-password', { method: 'POST', body: { login: loginVal, code: codeVal, new_password: newPw } })
+            .then(function (res) {
+                $('loginUser').value = loginVal;
+                $('loginPass').value = '';
+                resetPasswordVisibility('resetNewPass');
+                resetPasswordVisibility('resetConfirmPass');
+                showLogin(null, (res && res.message) || 'Palavra-passe atualizada com sucesso. Já pode iniciar sessão.');
+            })
+            .catch(function (e) {
+                setForgotError(e.detail || 'Não foi possível redefinir a palavra-passe.');
+            })
+            .then(function () {
+                btn.disabled = false; btn.innerHTML = '<span>Guardar nova palavra-passe</span><i class="fa-solid fa-check"></i>';
+            });
+    });
     function showApp() {
         $('loginView').classList.add('hidden');
         $('appView').classList.remove('hidden');
         $('userName').textContent = state.user ? state.user.username : '';
         $('userAvatar').textContent = state.user ? state.user.username.slice(0, 2).toUpperCase() : '';
         if (!map) initMap(); else map.invalidateSize();
+        syncDateInputsFromBounds();
+        loadWeeks();
         fetchAll({ fit: true, showLoader: true });
     }
     function logout(msg, skipServer) {
@@ -927,10 +1328,12 @@
         var btn = $('loginBtn');
         btn.disabled = true; btn.innerHTML = '<span class="spinner" style="width:18px;height:18px;border-width:2px"></span> A entrar…';
         $('loginError').classList.add('hidden');
+        $('loginNotice').classList.add('hidden');
         api('/api/login', { method: 'POST', body: { login: $('loginUser').value.trim(), password: $('loginPass').value } })
             .then(function (me) {
                 state.user = me;
                 $('loginPass').value = '';
+                resetPasswordVisibility('loginPass');
                 showApp();
             })
             .catch(function (e) {
@@ -946,17 +1349,38 @@
        ============================================================ */
     function rangeBounds() {
         var today = startOfDay(new Date());
+        if (state.selectedWeek && !state.weekSubRange) {
+            var ws = parseIsoLocal(state.selectedWeek.start_date) || today;
+            var we = parseIsoLocal(state.selectedWeek.end_date) || ws;
+            var sem = String(state.selectedWeek.semana || '');
+            var wlbl = 'Semana ' + sem.slice(4) + ' · ' + sem.slice(0, 4) +
+                (state.selectedWeek.start_date && state.selectedWeek.end_date ? (' (' + fmtShortDay(isoDay(ws)) + ' – ' + fmtShortDay(isoDay(we)) + ')') : '');
+            return { start: ws, end: addDays(we, 1), label: wlbl };
+        }
         switch (state.range) {
-            case 'YESTERDAY': return { start: addDays(today, -1), end: today, label: 'Ontem' };
+            case 'YESTERDAY': return { start: addDays(today, -1), end: today, label: 'Ontem · ' + fmtDayLong(addDays(today, -1)) };
             case 'WEEK': return { start: addDays(today, -6), end: addDays(today, 1), label: 'Últimos 7 dias' };
             case 'D14': return { start: addDays(today, -13), end: addDays(today, 1), label: 'Últimos 14 dias' };
             case 'CUSTOM':
-                if (state.customDay) return { start: state.customDay, end: addDays(state.customDay, 1), label: fmtDayLong(state.customDay) };
+                if (state.customStart && state.customEnd) {
+                    var cs = state.customStart, ce = state.customEnd;
+                    var sameDay = isoDay(cs) === isoDay(ce);
+                    var clbl = sameDay
+                        ? fmtDayLong(cs)
+                        : (pad(cs.getDate()) + '/' + pad(cs.getMonth() + 1) + '/' + cs.getFullYear() + ' → ' + pad(ce.getDate()) + '/' + pad(ce.getMonth() + 1) + '/' + ce.getFullYear());
+                    if (state.selectedWeek) {
+                        clbl = 'Semana ' + String(state.selectedWeek.semana).slice(4) + ' · ' + clbl;
+                    }
+                    return { start: cs, end: addDays(ce, 1), label: clbl };
+                }
             /* falls through */
             default: return { start: today, end: addDays(today, 1), label: 'Hoje · ' + fmtDayLong(today) };
         }
     }
     function logsInRange() {
+        if (state.selectedWeek && !state.weekSubRange) {
+            return state.logs.slice();
+        }
         var b = rangeBounds();
         return state.logs.filter(function (l) { var d = parseTs(l); return d >= b.start && d < b.end; });
     }
@@ -964,6 +1388,9 @@
         return logsInRange().filter(function (l) { return state.actionsOn[actionOf(l.action_type)]; });
     }
     function summaryInRange() {
+        if (state.selectedWeek && !state.weekSubRange) {
+            return state.summary.recolhas.slice();
+        }
         var b = rangeBounds();
         var s = isoDay(b.start), e = isoDay(b.end);
         return state.summary.recolhas.filter(function (r) { return r.dia && r.dia >= s && r.dia < e; });
@@ -997,11 +1424,26 @@
         renderTable();
     }
 
+    function formatSemanaBadge(s) {
+        if (!s) return '';
+        var str = String(s);
+        if (str.indexOf('..') > 0) {
+            var parts = str.split('..');
+            var a = parts[0], b = parts[1];
+            return 'Semanas <b>' + esc(a.slice(4)) + '–' + esc(b.slice(4)) + '</b> · ' + esc(b.slice(0, 4));
+        }
+        return 'Semana <b>' + esc(str.slice(4)) + '</b> · ' + esc(str.slice(0, 4));
+    }
+
     function renderHeader() {
         var b = rangeBounds();
         $('rangeLabel').textContent = b.label;
-        var s = state.summary.semana;
-        $('weekLabel').innerHTML = s ? 'Semana <b>' + esc(String(s).slice(4)) + '</b> · ' + esc(String(s).slice(0, 4)) : '';
+        $('weekLabel').innerHTML = formatSemanaBadge(state.summary.semana);
+        var hist = isHistoricalView();
+        $('liveBadge').classList.toggle('hist', hist && !$('liveBadge').classList.contains('error'));
+        if (!$('liveBadge').classList.contains('error')) {
+            $('liveText').textContent = hist ? 'Histórico' : ('Ao vivo · ' + Math.max(state.countdown, 0) + 's');
+        }
         $('anonBanner').classList.toggle('hidden', !state.anon);
         $('btnAnon').classList.toggle('active', state.anon);
     }
@@ -1106,8 +1548,9 @@
             html += '<div class="section-head"><h2>Recolhas submetidas</h2></div>';
             html += sum.map(function (r) {
                 var d = new Date(r.dia + 'T00:00:00');
+                var semTag = r.semana ? (' <span class="pill" style="--c:var(--pd-lime);padding:1px 6px;margin-left:4px">S' + esc(String(r.semana).slice(4)) + '</span>') : '';
                 return '<div class="store-card"><div class="s-icon"><i class="fa-solid fa-store"></i></div>' +
-                    '<div><div class="s-name">' + esc((r.insignia || '') + ' ' + (r.loja || '')) + '</div>' +
+                    '<div><div class="s-name">' + esc((r.insignia || '') + ' ' + (r.loja || '')) + semTag + '</div>' +
                     '<div class="s-sub">' + esc(fmtDayLong(d)) + (r.primeira ? ' · ' + esc(r.primeira) + '–' + esc(r.ultima) : '') +
                     (Number(r.promocoes) ? ' · ' + Number(r.promocoes) + ' em promoção' : '') + '</div></div>' +
                     '<div class="s-count">' + Number(r.artigos).toLocaleString('pt-PT') + '<small>artigos</small></div></div>';
@@ -1358,26 +1801,80 @@
     /* ============================================================
        Eventos
        ============================================================ */
+    function selectWeekByCode(semCode) {
+        if (!semCode) {
+            state.selectedWeek = null;
+            state.weekSubRange = false;
+            renderWeekSelectors();
+            $('rangeToday').click();
+            return;
+        }
+        var w = null;
+        for (var i = 0; i < state.weeks.length; i++) {
+            if (String(state.weeks[i].semana) === String(semCode)) { w = state.weeks[i]; break; }
+        }
+        if (!w) return;
+        state.selectedWeek = w;
+        state.weekSubRange = false;
+        state.range = 'WEEK_HIST';
+        state.customStart = null;
+        state.customEnd = null;
+        document.querySelectorAll('[data-range]').forEach(function (x) { x.classList.remove('active'); });
+        $('rangeCustomWrap').classList.remove('active');
+        renderWeekSelectors();
+        syncDateInputsFromBounds();
+        state.tablePage = 0;
+        fetchAll({ fit: true, showLoader: true });
+    }
+
     document.querySelectorAll('[data-range]').forEach(function (b) {
         b.addEventListener('click', function () {
             state.range = b.getAttribute('data-range');
-            state.customDay = null;
-            $('rangeCustom').value = '';
+            state.selectedWeek = null;
+            state.weekSubRange = false;
+            state.customStart = null;
+            state.customEnd = null;
+            renderWeekSelectors();
             document.querySelectorAll('[data-range]').forEach(function (x) { x.classList.toggle('active', x === b); });
-            $('rangeCustomLabel').classList.remove('active');
+            $('rangeCustomWrap').classList.remove('active');
+            syncDateInputsFromBounds();
             state.tablePage = 0;
-            if (rangeDays() > state.fetchedDays) fetchAll({ fit: true, showLoader: true }); else render({ fit: true });
+            fetchAll({ fit: true, showLoader: true });
         });
     });
-    $('rangeCustom').addEventListener('change', function () {
-        if (!this.value) return;
-        var p = this.value.split('-');
-        state.customDay = new Date(+p[0], +p[1] - 1, +p[2]);
+
+    function onCustomDateChange(changedEnd) {
+        var sVal = $('rangeStart').value;
+        var eVal = $('rangeEnd').value;
+        if (!sVal && !eVal) return;
+        if (!sVal) { sVal = eVal; $('rangeStart').value = sVal; }
+        if (!eVal) { eVal = sVal; $('rangeEnd').value = eVal; }
+        if (sVal > eVal) {
+            if (changedEnd) { sVal = eVal; $('rangeStart').value = sVal; }
+            else { eVal = sVal; $('rangeEnd').value = eVal; }
+        }
+        state.customStart = parseIsoLocal(sVal);
+        state.customEnd = parseIsoLocal(eVal);
+        if (!state.customStart || !state.customEnd) return;
         state.range = 'CUSTOM';
+        if (state.selectedWeek) {
+            state.weekSubRange = true;
+        }
+        renderWeekSelectors();
         document.querySelectorAll('[data-range]').forEach(function (x) { x.classList.remove('active'); });
-        $('rangeCustomLabel').classList.add('active');
+        $('rangeCustomWrap').classList.add('active');
         state.tablePage = 0;
-        if (rangeDays() > state.fetchedDays) fetchAll({ fit: true, showLoader: true }); else render({ fit: true });
+        fetchAll({ fit: true, showLoader: true });
+    }
+    $('rangeStart').addEventListener('change', function () { onCustomDateChange(false); });
+    $('rangeEnd').addEventListener('change', function () { onCustomDateChange(true); });
+
+    $('weekSelect').addEventListener('change', function () { selectWeekByCode(this.value); });
+    $('sidebarWeekSelect').addEventListener('change', function () { selectWeekByCode(this.value); });
+    $('weekQuickChips').addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-week-chip]');
+        if (!btn) return;
+        selectWeekByCode(btn.getAttribute('data-week-chip'));
     });
 
     $('legend').addEventListener('click', function (e) {
@@ -1454,10 +1951,10 @@
         else if (state.selected) { state.selected = null; render({ fit: true }); }
     });
 
-    /* Contagem decrescente do refresh automático */
+    /* Contagem decrescente do refresh automático (apenas quando o período inclui hoje) */
     setInterval(function () {
         if (!state.user || $('appView').classList.contains('hidden')) return;
-        if (document.hidden) return;
+        if (document.hidden || isHistoricalView()) return;
         state.countdown--;
         if (!$('liveBadge').classList.contains('error')) $('liveText').textContent = 'Ao vivo · ' + Math.max(state.countdown, 0) + 's';
         if (state.countdown <= 0) fetchAll({ keepDays: true });
