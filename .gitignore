@@ -12,3 +12,7 @@ node_modules/
 *.log
 __pycache__/
 *.pyc
+.expo/
+_arquivo_local/
+PromoScanner/scripts/importar_semana_51.py
+PromoScanner/scripts/importar_semana_52.py

@@ -119,46 +119,75 @@ def is_blank(v) -> bool:
 # ------------------------------------------------------------------ leitura
 def ler_lista(path):
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
-    ws = wb[SHEET_LISTA]
-    rows = []
-    for r in ws.iter_rows(min_row=2, values_only=True):
-        if r is None or len(r) <= L_E or r[L_E] is None:
-            continue
-        r = list(r) + [None] * max(0, 60 - len(r))
-        rows.append(r)
-    return rows
+    try:
+        ws = wb[SHEET_LISTA]
+        rows = []
+        blanks = 0
+        for r in ws.iter_rows(min_row=2, values_only=True):
+            if r is None or len(r) <= L_E or r[L_E] is None:
+                blanks += 1
+                if blanks > 50:
+                    break
+                continue
+            blanks = 0
+            r = list(r) + [None] * max(0, 60 - len(r))
+            rows.append(r)
+        return rows
+    finally:
+        wb.close()
 
 
 def ler_artigos(path):
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
-    ws = wb[SHEET_ARTIGOS]
-    out = []
-    for r in ws.iter_rows(min_row=4, values_only=True):
-        if r is None or len(r) < 16 or r[10] is None or s(r[10]).strip() in ("", "Cod. Artigo"):
-            continue
-        out.append({
-            "diretor": r[1], "gestor": r[2], "cod_area": r[3], "desc_area": r[4],
-            "cod_div": r[5], "div": r[6], "cat": r[7], "subcat": r[8],
-            "tipo": r[9], "artigo": r[10], "desc": r[11], "umv": r[12],
-            "peso": r[13], "pd_promo": r[14], "pd_prat": r[15],
-        })
-    return out
+    try:
+        sheet_name = SHEET_ARTIGOS if SHEET_ARTIGOS in wb.sheetnames else (
+            "PVP POR ARTIGO" if "PVP POR ARTIGO" in wb.sheetnames else wb.sheetnames[-1]
+        )
+        ws = wb[sheet_name]
+        out = []
+        blanks = 0
+        for r in ws.iter_rows(min_row=2, values_only=True):
+            if r is None or len(r) < 16 or r[10] is None:
+                blanks += 1
+                if blanks > 50 and out:
+                    break
+                continue
+            if s(r[10]).strip() in ("", "Cod. Artigo"):
+                continue
+            blanks = 0
+            out.append({
+                "diretor": r[1], "gestor": r[2], "cod_area": r[3], "desc_area": r[4],
+                "cod_div": r[5], "div": r[6], "cat": r[7], "subcat": r[8],
+                "tipo": r[9], "artigo": r[10], "desc": r[11], "umv": r[12],
+                "peso": r[13], "pd_promo": r[14], "pd_prat": r[15],
+            })
+        return out
+    finally:
+        wb.close()
 
 
 def ler_historico(path):
     """Devolve {CHAVE_RELACIONAL: {prefixo: valor}} da folha PVP de uma semana anterior."""
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
-    ws = wb[SHEET_PVP]
-    idx = {p: cidx(c) - 1 for p, c in CUR_COL.items()}
-    out = {}
-    for r in ws.iter_rows(min_row=2, values_only=True):
-        if not r or r[0] is None:
-            continue
-        k = u(r[0])
-        if k in out:
-            continue  # XLOOKUP devolve a primeira ocorrência
-        out[k] = {p: (r[i] if i < len(r) else None) for p, i in idx.items()}
-    return out
+    try:
+        ws = wb[SHEET_PVP]
+        idx = {p: cidx(c) - 1 for p, c in CUR_COL.items()}
+        out = {}
+        blanks = 0
+        for r in ws.iter_rows(min_row=2, values_only=True):
+            if not r or r[0] is None:
+                blanks += 1
+                if blanks > 50:
+                    break
+                continue
+            blanks = 0
+            k = u(r[0])
+            if k in out:
+                continue  # XLOOKUP devolve a primeira ocorrência
+            out[k] = {p: (r[i] if i < len(r) else None) for p, i in idx.items()}
+        return out
+    finally:
+        wb.close()
 
 
 # ------------------------------------------------------------------ cálculo

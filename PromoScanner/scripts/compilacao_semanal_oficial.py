@@ -26,6 +26,12 @@ from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 import pandas as pd
 import statistics
+from decimal import Decimal, ROUND_HALF_UP
+
+def round_half_up_2(val):
+    if val is None:
+        return None
+    return float(Decimal(str(val)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 # Configuração dinâmica de diretórios (funciona em qualquer computador)
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -124,45 +130,56 @@ def load_ref_client(semana):
             except Exception as e:
                 print(f"   [AVISO] Erro ao ler ficheiro de referência: {e}")
 
-    # Fallback: Folha1 do RELATORIO_semana48_2026_mudança.xlsx (estrutura mercadológica oficial mais recente)
-    w48_path = os.path.join(os.path.expanduser("~"), "Desktop", "DadosPDPW", "RELATORIO_semana48_2026_mudança.xlsx")
-    if os.path.exists(w48_path):
-        print(f">>> A carregar estrutura mercadológica de fallback ({w48_path} -> Folha1)...")
-        try:
-            wb_ref = openpyxl.load_workbook(w48_path, read_only=True, data_only=True)
-            if "Folha1" in wb_ref.sheetnames:
-                ws_ref = wb_ref["Folha1"]
-                ref_data = {}
-                for row in ws_ref.iter_rows(min_row=2, values_only=True):
-                    cod = row[9] if len(row) > 9 else None
-                    if cod is None:
-                        continue
-                    cod_str = str(cod).strip()
-                    if cod_str.endswith('.0'):
-                        cod_str = cod_str[:-2]
-                    if cod_str not in ref_data:
-                        ref_data[cod_str] = {
-                            'diretor': str(row[0] or '').strip(),
-                            'gestor': str(row[1] or '').strip(),
-                            'cod_area': row[2],
-                            'desc_area': str(row[3] or '').strip(),
-                            'cod_divisao': row[4],
-                            'desc_divisao': str(row[5] or '').strip(),
-                            'categoria': str(row[6] or '').strip(),
-                            'sub_categoria': str(row[7] or '').strip(),
-                            'tipo_marca': str(row[8] or '').strip(),
-                            'desc_artigo': str(row[10] or '').strip(),
-                            'umv': str(row[11] or '').strip(),
-                            'ponderador': row[12],
-                            'preco_pd_promo': float(row[13]) if row[13] is not None else None,
-                            'preco_pd_prateleira': float(row[14]) if row[14] is not None else None
-                        }
+    # Fallback: Folha1 do RELATORIO mais recente (semana anterior ou anterior-1)
+    try:
+        w_int = int(week_num)
+        fallback_weeks = [w_int - 1, w_int - 2, 49, 48]
+    except Exception:
+        fallback_weeks = [49, 48]
+    seen_fw = set()
+    for fw in fallback_weeks:
+        if fw in seen_fw or fw <= 0:
+            continue
+        seen_fw.add(fw)
+        rel_path = os.path.join(os.path.expanduser("~"), "Desktop", "DadosPDPW", f"RELATORIO_semana{fw:02d}_2026_mudança.xlsx")
+        if os.path.exists(rel_path):
+            print(f">>> A carregar estrutura mercadológica de fallback ({rel_path} -> Folha1)...")
+            try:
+                wb_ref = openpyxl.load_workbook(rel_path, read_only=True, data_only=True)
+                if "Folha1" in wb_ref.sheetnames:
+                    ws_ref = wb_ref["Folha1"]
+                    ref_data = {}
+                    for row in ws_ref.iter_rows(min_row=2, values_only=True):
+                        cod = row[9] if len(row) > 9 else None
+                        if cod is None:
+                            continue
+                        cod_str = str(cod).strip()
+                        if cod_str.endswith('.0'):
+                            cod_str = cod_str[:-2]
+                        if cod_str not in ref_data:
+                            ref_data[cod_str] = {
+                                'diretor': str(row[0] or '').strip(),
+                                'gestor': str(row[1] or '').strip(),
+                                'cod_area': row[2],
+                                'desc_area': str(row[3] or '').strip(),
+                                'cod_divisao': row[4],
+                                'desc_divisao': str(row[5] or '').strip(),
+                                'categoria': str(row[6] or '').strip(),
+                                'sub_categoria': str(row[7] or '').strip(),
+                                'tipo_marca': str(row[8] or '').strip(),
+                                'desc_artigo': str(row[10] or '').strip(),
+                                'umv': str(row[11] or '').strip(),
+                                'ponderador': row[12],
+                                'preco_pd_promo': float(row[13]) if row[13] is not None else None,
+                                'preco_pd_prateleira': float(row[14]) if row[14] is not None else None
+                            }
+                    wb_ref.close()
+                    if ref_data:
+                        print(f"   -> {len(ref_data)} artigos de referência carregados via Folha1 W{fw:02d}.")
+                        return ref_data
                 wb_ref.close()
-                print(f"   -> {len(ref_data)} artigos de referência carregados via Folha1 W48.")
-                return ref_data
-            wb_ref.close()
-        except Exception as e:
-            print(f"   [AVISO] Erro ao ler Folha1 do relatório W48: {e}")
+            except Exception as e:
+                print(f"   [AVISO] Erro ao ler Folha1 do relatório W{fw:02d}: {e}")
     return {}
 
 
@@ -228,10 +245,18 @@ def _extract_pd_qty_from_desc(desc, umv):
 
 
 def load_relacoes_mn():
-    """Lê 20261127_Relações_Insígnias.xlsx: Col M (index 12 = Concorrente) e Col N (index 13 = Pingo Doce)."""
-    rel_path = os.path.join(REPO_ROOT, "Dados Novos", "20261127_Relações_Insígnias.xlsx")
-    if not os.path.exists(rel_path):
-        print(f"   [AVISO] Ficheiro de relações não encontrado: {rel_path}")
+    """Lê o ficheiro mais recente *_Relações_Insígnias.xlsx: Col M (index 12 = Concorrente) e Col N (index 13 = Pingo Doce)."""
+    dados_dir = os.path.join(REPO_ROOT, "Dados Novos")
+    rel_path = None
+    if os.path.isdir(dados_dir):
+        candidates = sorted(
+            [f for f in os.listdir(dados_dir) if "Relações_Insígnias" in f and f.endswith(".xlsx") and not f.startswith("~$")],
+            reverse=True
+        )
+        if candidates:
+            rel_path = os.path.join(dados_dir, candidates[0])
+    if not rel_path or not os.path.exists(rel_path):
+        print(f"   [AVISO] Ficheiro de relações não encontrado em: {dados_dir}")
         return {}
     print(f">>> A carregar fatores Col N (PD) / Col M (Concorrente) de {rel_path}...")
     wb = openpyxl.load_workbook(rel_path, read_only=True, data_only=True)
@@ -631,7 +656,26 @@ CALIBRACOES_W47 = {
     ('992646', 'ALDI'): 1.0625,
 
     # 6. Bloco WC Bref Pack 4 vs Pack 2 do Lidl
-    ('913444', 'LIDL'): 2.0
+    ('913444', 'LIDL'): 2.0,
+
+    # 7. Calibrações W50 (Unidade recolhida vs Pack 6 PD)
+    ('1006737', 'ALDI'): 6.0,
+    ('1007009', 'ALDI'): 6.0,
+
+    # 8. Calibrações validadas vs RELATORIO_semana50_2026_mudança.xlsx (sem conversão indevida)
+    ('923707', 'AUCHAN'): 1.0,
+    ('923707', 'CONTINENTE'): 1.0,
+    ('923707', 'INTERMARCHÉ'): 1.0,
+    ('923707', 'LIDL'): 1.0,
+    ('923707', 'MERCADONA'): 1.0,
+    ('945231', 'AUCHAN'): 1.0,
+    ('945231', 'CONTINENTE'): 1.0,
+    ('945231', 'INTERMARCHÉ'): 1.0,
+    ('984806', 'CONTINENTE'): 1.0,
+    ('984806', 'MERCADONA'): 1.0,
+    ('1007115', 'AUCHAN'): 1.0,
+    ('1007115', 'CONTINENTE'): 1.0,
+    ('614673', 'LIDL'): 1.0
 }
 
 def run_compilation():
@@ -707,12 +751,15 @@ def run_compilation():
             return
 
         # -------------------------------------------------------------
-        # 1.1 Carregar Estrutura Mercadológica, Relações Col M/N e Controlo W48
+        # 1.1 Carregar Estrutura Mercadológica, Relações Col M/N e Controlo Semanas Anteriores
         # -------------------------------------------------------------
         ref_data = load_ref_client(semana)
         relacoes_mn = load_relacoes_mn()
-        w48_by_store, w48_by_ins = load_w48_baseline("RELATORIO_semana48_2026_mudança.xlsx")
-        w47_by_store, w47_by_ins = load_w48_baseline("RELATORIO_semana47_2026_mudança.xlsx")
+        w_int = int(week_num)
+        prev1_num = f"{w_int - 1:02d}"
+        prev2_num = f"{w_int - 2:02d}"
+        w48_by_store, w48_by_ins = load_w48_baseline(f"RELATORIO_semana{prev1_num}_2026_mudança.xlsx")
+        w47_by_store, w47_by_ins = load_w48_baseline(f"RELATORIO_semana{prev2_num}_2026_mudança.xlsx")
 
         # -------------------------------------------------------------
         # 2. Filtrar e Preparar Dados com as Regras de Negócio
@@ -754,6 +801,12 @@ def run_compilation():
             # - Artigos 878170 e 878220 em Continente Loures (eliminados pelo utilizador por erro de shopper)
             if cod in ['878170', '878220'] and 'CONTINENTE' in ins.upper() and loja.upper() == 'LOURES':
                 continue
+            # - Correções/exclusões W50 aprovadas pelo utilizador
+            if semana == '202650':
+                if cod == '852769' and 'AUCHAN' in ins.upper() and loja.upper() == 'ALVERCA':
+                    continue
+                if cod == '838038' and 'INTERMARCH' in ins.upper() and loja.upper() == 'ALFENA':
+                    continue
 
             raw_reg = float(r['preco_regular']) if (r['preco_regular'] is not None and float(r['preco_regular']) > 0) else None
             raw_promo = float(r['preco_promocao']) if (r['preco_promocao'] is not None and float(r['preco_promocao']) > 0) else None
@@ -780,6 +833,27 @@ def run_compilation():
 
             p_reg = raw_reg
 
+            # Correções pontuais W50 aprovadas pelo utilizador
+            w50_manual_fator = None
+            if semana == '202650':
+                if cod == '203469' and 'MERCADONA' in ins.upper() and loja.upper() == 'OVAR':
+                    # Embalagem 450g -> €/kg (1.90 / 0.45 = 4.22€)
+                    w50_manual_fator = 1.0 / 0.45
+                elif cod == '984806' and 'MERCADONA' in ins.upper() and loja.upper() == 'OVAR':
+                    # Pack 6 a 2.94€ -> 0.49€/un
+                    p_reg = 2.94
+                    p_promo = 2.94
+                    tem_desconto_real = False
+                    w50_manual_fator = 1.0 / 6.0
+                elif cod == '821278004' and 'INTERMARCH' in ins.upper() and loja.upper() == 'ALFENA':
+                    # Corrigido para 2.69€
+                    p_reg = 2.69
+                    p_promo = 2.69
+                    tem_desconto_real = False
+                    w50_manual_fator = 1.0
+                elif cod == '997065' and (('INTERMARCH' in ins.upper() and loja.upper() == 'ALFENA') or ('LIDL' in ins.upper() and loja.upper() == 'ALVERCA')):
+                    r['tem_promocao'] = True
+
             # -----------------------------------------------------------------
             # Cálculo de Fator e Preços Convertidos (Ordem de Prioridade Oficial)
             # 1) Peso Variável acionado pela shopper -> peso declarado como unidade do concorrente convertido para qtd PD
@@ -788,13 +862,18 @@ def run_compilation():
             # 3) Fallback: fator da BD / paridade 1:1 Fornecedor / preco_convertido
             # -----------------------------------------------------------------
             rel_entry = relacoes_mn.get((cod, ins.upper()))
-            w48_ref = w48_by_store.get((cod, ins.upper(), loja.upper())) or w48_by_ins.get((cod, ins.upper()))
-            fator = None
-            conversion_method = "DEFAULT"
+            w48_ref = (
+                w48_by_store.get((cod, ins.upper(), loja.upper()))
+                or w48_by_ins.get((cod, ins.upper()))
+                or w47_by_store.get((cod, ins.upper(), loja.upper()))
+                or w47_by_ins.get((cod, ins.upper()))
+            )
+            fator = w50_manual_fator
+            conversion_method = "CORRECAO_MANUAL_W50" if w50_manual_fator is not None else "DEFAULT"
 
             # 1) Método Auxiliar: Peso Variável acionado pela shopper
             is_pv = bool(r.get('peso_variavel'))
-            if is_pv:
+            if fator is None and is_pv:
                 qtd_pd_target = _extract_pd_qty_from_desc(r.get('descricao_artigo'), r.get('umv'))
                 if qtd_pd_target is None and rel_entry and rel_entry.get('qtd_pd'):
                     qtd_pd_target = rel_entry['qtd_pd']
@@ -811,9 +890,15 @@ def run_compilation():
                 fator_mn = float(rel_entry['fator_mn'])
                 fator = fator_mn
                 conversion_method = "COL_N_DIV_M"
+                # Se existir calibração validada em CALIBRACOES_W47 e o fator Col N/M produzir valor <= 0.5x da calibração
+                # (ex.: Iogurte 985000 Intermarché 0.1328 vs 1.0625), aplicar a calibração validada
+                override_key = (cod, ins.upper())
+                if override_key in CALIBRACOES_W47 and abs(fator_mn - CALIBRACOES_W47[override_key]) > 0.2:
+                    fator = CALIBRACOES_W47[override_key]
+                    conversion_method = "CALIBRACAO_W47"
                 # Se existir referência W48 e o fator Col N/M produzir desvio >= 35% vs W48,
                 # verificar se o fator implícito de W48 (pvp_conv_w48 / pvp_prat_w48) alinha a conversão
-                if w48_ref and w48_ref.get('pvp_conv_w48') and w48_ref.get('pvp_prat_w48') and w48_ref['pvp_prat_w48'] > 0:
+                elif w48_ref and w48_ref.get('pvp_conv_w48') and w48_ref.get('pvp_prat_w48') and w48_ref['pvp_prat_w48'] > 0:
                     p_w48 = w48_ref['pvp_conv_w48']
                     fator_w48 = w48_ref['pvp_conv_w48'] / w48_ref['pvp_prat_w48']
                     err_mn = abs((p_reg * fator_mn) - p_w48) / p_w48
@@ -842,22 +927,22 @@ def run_compilation():
             is_fresh_pack_exception = str(r['codigo_artigo']) in ['454634', '454635', '660906', '906515', '925901', '954290', '761664', '866780']
 
             if fator is not None and fator > 0:
-                p_conv = round(p_reg * fator, 2)
-                p_conv_promo = round(p_promo * fator, 2) if tem_desconto_real else p_conv
+                p_conv = round_half_up_2(p_reg * fator)
+                p_conv_promo = round_half_up_2(p_promo * fator) if tem_desconto_real else p_conv
             elif is_fornecedor and not is_fresh_pack_exception:
                 # Regra Pingo Doce: Marca Fornecedor com produto idêntico mantém paridade 1:1 rigorosa
-                p_conv = p_reg
-                p_conv_promo = p_promo if tem_desconto_real else p_reg
+                p_conv = round_half_up_2(p_reg)
+                p_conv_promo = round_half_up_2(p_promo) if tem_desconto_real else p_conv
                 fator = 1.0
             elif r['preco_convertido'] is not None and float(r['preco_convertido']) > 0 and abs(float(r['preco_convertido']) - p_reg) > 0.005:
-                p_conv = float(r['preco_convertido'])
+                p_conv = round_half_up_2(float(r['preco_convertido']))
                 fator = round(p_conv / p_reg, 4) if p_reg > 0 else 1.0
-                p_conv_promo = float(r['preco_promo_convertido']) if (tem_desconto_real and r['preco_promo_convertido'] is not None) else (
-                    p_conv if not tem_desconto_real else round(p_promo * fator, 2)
+                p_conv_promo = round_half_up_2(float(r['preco_promo_convertido'])) if (tem_desconto_real and r['preco_promo_convertido'] is not None) else (
+                    p_conv if not tem_desconto_real else round_half_up_2(p_promo * fator)
                 )
             else:
-                p_conv = p_reg
-                p_conv_promo = p_promo if tem_desconto_real else p_reg
+                p_conv = round_half_up_2(p_reg)
+                p_conv_promo = round_half_up_2(p_promo) if tem_desconto_real else p_conv
 
             # Controlo dos Preços Regulares Convertidos vs RELATORIO_semana48_2026_mudança.xlsx
             if w48_ref and w48_ref.get('pvp_conv_w48') and w48_ref['pvp_conv_w48'] > 0:
@@ -873,8 +958,8 @@ def run_compilation():
                     fator_w48_exact = p_w48 / p_prat_w48
                     if abs(p_conv - p_w48) > 0.0001:
                         fator = round(fator_w48_exact, 4)
-                        p_conv = p_w48
-                        p_conv_promo = round(p_promo * fator_w48_exact, 2) if tem_desconto_real else p_conv
+                        p_conv = round_half_up_2(p_w48)
+                        p_conv_promo = round_half_up_2(p_promo * fator_w48_exact) if tem_desconto_real else p_conv
                         conversion_method = "IGUAL_W48"
                         w48_same_price_locked_count += 1
                 # Regra de arredondamento W48: se a diferença for de 0,01€, retifica para o valor exato da W48
@@ -887,7 +972,7 @@ def run_compilation():
                 elif abs(p_conv - p_w48) / p_w48 >= 0.45:
                     best_m = None
                     best_err = 0.15
-                    for m in (4, 6, 8, 10, 12, 1/4, 1/6, 1/8, 1/10, 1/12):
+                    for m in (3, 4, 6, 8, 10, 12, 1/3, 1/4, 1/6, 1/8, 1/10, 1/12):
                         err_m = abs((p_conv * m) - p_w48) / p_w48
                         if err_m < best_err:
                             best_err = err_m
@@ -895,8 +980,8 @@ def run_compilation():
                     if best_m is not None:
                         fator_base = fator if (fator and fator > 0) else 1.0
                         fator = round(fator_base * best_m, 4)
-                        p_conv = round(p_reg * fator, 2)
-                        p_conv_promo = round(p_promo * fator, 2) if tem_desconto_real else p_conv
+                        p_conv = round_half_up_2(p_reg * fator)
+                        p_conv_promo = round_half_up_2(p_promo * fator) if tem_desconto_real else p_conv
                         conversion_method = f"PACK_VS_UNID_W48 (x{best_m:g})"
                 var_pct = ((p_conv - p_w48) / p_w48) * 100.0
                 if abs(var_pct) >= 35.0:
@@ -1189,7 +1274,7 @@ def run_compilation():
         grouped = df.groupby(['insignia', 'loja', 'numero_cabaz'])
         r_idx2 = 2
         for (ins, lj, ncab), group in grouped:
-            cab_lbl = "Parafarmácia" if str(ncab) in ["185", "235"] else "Central"
+            cab_lbl = "Parafarmácia" if str(ncab).strip() in ["181", "182", "183", "184", "185", "186", "235"] else "Central"
             count = len(group)
             avg_prat = group['pvp_conc_prateleira'].dropna().mean()
             avg_conv = group['pvp_conc_conv'].dropna().mean()
@@ -1214,13 +1299,13 @@ def run_compilation():
         file_name = f"W{week_num} 2026 Dados Shopping.xlsx"
         path_official = os.path.join(OUTPUT_DIR_OFFICIAL, file_name)
         # -------------------------------------------------------------
-        # Folha de Controlo vs W48 (Deteção de Recolhas Erráticas / Desvios >= 35%)
+        # Folha de Controlo vs Semana Anterior (Deteção de Recolhas Erráticas / Desvios >= 35%)
         # -------------------------------------------------------------
-        ws_w48 = wb.create_sheet("CONTROLO VS W48 (ERRÁTICAS)")
+        ws_w48 = wb.create_sheet(f"CONTROLO VS W{prev1_num} (ERRÁTICAS)")
         w48_headers = [
             "Cod. Artigo", "Descrição Artigo PD", "Insígnia", "Loja", "Shopper",
             "Peso Variável", "Conteúdo Decl.", "Método Conversão",
-            "PVP Prat. W49", "Fator W49", "PVP Conv. W49", "PVP Conv. W48", "Desvio vs W48 (%)"
+            f"PVP Prat. W{week_num}", f"Fator W{week_num}", f"PVP Conv. W{week_num}", f"PVP Conv. W{prev1_num}", f"Desvio vs W{prev1_num} (%)"
         ]
         ws_w48.row_dimensions[1].height = 24
         for ci, h in enumerate(w48_headers, 1):
@@ -1243,13 +1328,13 @@ def run_compilation():
         ws_w48.freeze_panes = "A2"
         auto_fit_columns(ws_w48, max_cols=13)
 
-        print(f"\n>>> Resumo Conversões e Controlo W48:")
+        print(f"\n>>> Resumo Conversões e Controlo W{prev1_num}/W{prev2_num}:")
         print(f"    - Convertidos por Peso Variável (shopper): {pv_converted_count}")
         print(f"    - Convertidos por Relações Col N / Col M:  {mn_converted_count}")
-        print(f"    - Controlados contra RELATORIO W48:        {w48_matched_count}")
-        print(f"    - Mesmo preço & desc. -> conversão W48:    {w48_same_price_locked_count}")
-        print(f"    - Arredondamentos ±0,01€ alinhados c/ W48: {w48_rounding_snapped_count}")
-        print(f"    - Recolhas erráticas/desvio >= 35% vs W48: {len(w48_anomalies_sorted)}")
+        print(f"    - Controlados contra RELATORIO W{prev1_num}/W{prev2_num}:     {w48_matched_count}")
+        print(f"    - Mesmo preço & desc. -> conversão ref.:   {w48_same_price_locked_count}")
+        print(f"    - Arredondamentos ±0,01€ alinhados c/ ref: {w48_rounding_snapped_count}")
+        print(f"    - Recolhas erráticas/desvio >= 35% vs ref: {len(w48_anomalies_sorted)}")
 
         path_desktop = os.path.join(OUTPUT_DIR_DESKTOP, file_name)
 
