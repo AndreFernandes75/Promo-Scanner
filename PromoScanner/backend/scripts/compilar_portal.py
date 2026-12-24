@@ -349,7 +349,9 @@ def _extract_single_wb_into(
         wb.close()
 
 
-def cmd_extract_ref(xlsx_args: list[str]):
+def cmd_extract_ref(xlsx_args):
+    if isinstance(xlsx_args, (str, os.PathLike)):
+        xlsx_args = [str(xlsx_args)]
     by_store = {}
     by_ins = {}
     seen_store = set()
