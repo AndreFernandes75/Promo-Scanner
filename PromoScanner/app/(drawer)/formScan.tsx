@@ -4,8 +4,9 @@ import React, { useEffect, useState, useCallback, useRef } from "react";
 import { useSafeAreaInsets, SafeAreaView } from "react-native-safe-area-context";
 // @ts-ignore
 import Checkbox from "expo-checkbox";
-import { Keyboard, ActivityIndicator, Alert, Platform, BackHandler } from "react-native";
-import PriceKeyboardModal from "../components/PriceKeyboardModal";
+import { Keyboard, ActivityIndicator, Alert, Platform, BackHandler, Vibration } from "react-native";
+import * as Haptics from "expo-haptics";
+import PriceKeyboardModal, { BlockedScanWarning } from "../components/PriceKeyboardModal";
 import {
   TouchableOpacity,
   View,
@@ -106,10 +107,85 @@ export default function FormScan() {
   }, [modalScannerInput]);
 
   const notFoundInputRef = useRef<TextInput>(null);
+  const bgScannerRef = useRef<TextInput>(null);
+  const bgScanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const bgHardwareBufferRef = useRef("");
+  const bgLastCharTimeRef = useRef(0);
+  const lastBlockedAlertAtRef = useRef(0);
+  const [blockedScanWarning, setBlockedScanWarning] = useState<BlockedScanWarning | null>(null);
 
-  const handleContinuousScan = (_newEan: string) => {
-    // Feature 1: Scanner is blocked during price input.
-    // Silently absorb any hardware triggers without popping disruptive alerts.
+  const shouldCaptureBackgroundScan =
+    !loading &&
+    form.activePriceField === null &&
+    !showNotFoundModal &&
+    !showObsInput &&
+    !keyboardVisible;
+
+  useEffect(() => {
+    if (shouldCaptureBackgroundScan) {
+      bgHardwareBufferRef.current = "";
+      bgScannerRef.current?.clear();
+      const t = setTimeout(() => {
+        bgScannerRef.current?.focus();
+      }, 80);
+      return () => clearTimeout(t);
+    }
+    return () => {
+      if (bgScanTimerRef.current) {
+        clearTimeout(bgScanTimerRef.current);
+        bgScanTimerRef.current = null;
+      }
+    };
+  }, [shouldCaptureBackgroundScan, blockedScanWarning]);
+
+  const handleContinuousScan = (newEan: string) => {
+    // Feature 1: Strict scanner lock during price input + immediate visual & haptic alert
+    const now = Date.now();
+    if (blockedScanWarning || now - lastBlockedAlertAtRef.current < 500) {
+      return;
+    }
+    lastBlockedAlertAtRef.current = now;
+
+    if (Platform.OS !== "web") {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+      try {
+        Vibration.vibrate([0, 120, 80, 160]);
+      } catch {}
+    }
+
+    const activeFieldLabel =
+      form.activePriceField === "promocao"
+        ? "PREÇO PROMOÇÃO"
+        : form.activePriceField === "prateleira"
+        ? "PREÇO NORMAL"
+        : form.activePriceField === "conteudoLiquido"
+        ? (pesoVariavel ? "PESO VARIÁVEL" : "CONTEÚDO LÍQUIDO")
+        : form.activePriceField === "ean"
+        ? "CÓDIGO EAN"
+        : "POR GUARDAR";
+
+    const currentProductName =
+      product?.descricaoArtigo?.trim() ||
+      product?.descricaoArtigoConcorrente?.trim() ||
+      form.nomeProduto?.trim() ||
+      "Artigo atual";
+
+    const cleanScanned = String(newEan || "").trim();
+    const currentCode = String(form.codigoEan || product?.ean || ean || "").trim();
+    const isSameCode =
+      cleanScanned.length > 0 &&
+      currentCode.length > 0 &&
+      cleanScanned.replace(/^0+/, "") === currentCode.replace(/^0+/, "");
+
+    setBlockedScanWarning({
+      title: "ATENÇÃO — ARTIGO POR CONCLUIR",
+      message: isSameCode
+        ? "Voltou a picar o código de barras, mas este artigo ainda não foi concluído."
+        : `Picou um novo produto (EAN ${cleanScanned}), mas o novo artigo NÃO foi aberto porque ainda está a preencher:`,
+      productName: currentProductName,
+      activeFieldLabel,
+      scannedEan: cleanScanned,
+    });
   };
 
   const showPromoField = isChecked || form.activePriceField === "promocao" || (!!form.precoPromocao && form.precoPromocao !== "");
@@ -1820,10 +1896,118 @@ export default function FormScan() {
           <View style={{ height: Platform.OS === "android" ? 120 : 70 }} />
         )}
       </ScrollView>
+      {/* Background hardware scanner trap when PriceKeyboardModal is closed so accidental scans still alert */}
+      {shouldCaptureBackgroundScan ? (
+        <TextInput
+          ref={bgScannerRef}
+          style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, padding: 0 }}
+          autoFocus={true}
+          focusable={true}
+          blurOnSubmit={false}
+          showSoftInputOnFocus={false}
+          caretHidden={true}
+          contextMenuHidden={true}
+          disableFullscreenUI={true}
+          selectTextOnFocus={false}
+          importantForAccessibility="no"
+          onBlur={() => {
+            if (shouldCaptureBackgroundScan) {
+              requestAnimationFrame(() => bgScannerRef.current?.focus());
+            }
+          }}
+          onChangeText={(text) => {
+            const now = Date.now();
+            const elapsed = now - bgLastCharTimeRef.current;
+            bgLastCharTimeRef.current = now;
+
+            if (bgScanTimerRef.current) {
+              clearTimeout(bgScanTimerRef.current);
+              bgScanTimerRef.current = null;
+            }
+
+            let incoming = text;
+            if (
+              elapsed > 300 &&
+              bgHardwareBufferRef.current.length > 0 &&
+              text.startsWith(bgHardwareBufferRef.current)
+            ) {
+              incoming = text.slice(bgHardwareBufferRef.current.length);
+            }
+            bgHardwareBufferRef.current = incoming;
+
+            if (!incoming) {
+              bgScannerRef.current?.clear();
+              bgHardwareBufferRef.current = "";
+              return;
+            }
+
+            const submitBgScan = (raw: string) => {
+              if (bgScanTimerRef.current) {
+                clearTimeout(bgScanTimerRef.current);
+                bgScanTimerRef.current = null;
+              }
+              bgHardwareBufferRef.current = "";
+              bgScannerRef.current?.clear();
+              const valid = cleanAndValidateBarcode(raw);
+              if (valid) {
+                handleContinuousScan(valid);
+              }
+              requestAnimationFrame(() => bgScannerRef.current?.focus());
+            };
+
+            if (incoming.includes("\n") || incoming.includes("\r") || incoming.includes("\t")) {
+              submitBgScan(incoming);
+              return;
+            }
+
+            if (isQrOr2DCode(undefined, incoming) || incoming.length > 14) {
+              bgHardwareBufferRef.current = "";
+              bgScannerRef.current?.clear();
+              return;
+            }
+
+            const cleanDigits = incoming.replace(/\D/g, "");
+            if (cleanDigits.length >= 13) {
+              const valid = cleanAndValidateBarcode(incoming);
+              if (valid) {
+                submitBgScan(valid);
+                return;
+              }
+            }
+
+            const valid = cleanAndValidateBarcode(incoming);
+            if (valid) {
+              bgScanTimerRef.current = setTimeout(() => {
+                submitBgScan(valid);
+              }, 120);
+            } else {
+              bgScanTimerRef.current = setTimeout(() => {
+                bgHardwareBufferRef.current = "";
+                bgScannerRef.current?.clear();
+              }, 300);
+            }
+          }}
+          onSubmitEditing={(e) => {
+            const text = e.nativeEvent.text || "";
+            bgHardwareBufferRef.current = "";
+            bgScannerRef.current?.clear();
+            if (isQrOr2DCode(undefined, text) || text.length > 14) {
+              return;
+            }
+            const valid = cleanAndValidateBarcode(text);
+            if (valid) {
+              handleContinuousScan(valid);
+            }
+          }}
+        />
+      ) : null}
+
       <PriceKeyboardModal
         visible={form.activePriceField !== null}
         onClose={() => form.setActivePriceField(null)}
         onHardwareScan={handleContinuousScan}
+        scanWarning={blockedScanWarning}
+        onDismissScanWarning={() => setBlockedScanWarning(null)}
         onKeyPress={(key) => {
           if (key === "enter") {
             const shelf = parseFloat(form.precoPrateleira.replace(",", "."));
@@ -1921,6 +2105,109 @@ export default function FormScan() {
         }
       />
     
+      {blockedScanWarning && form.activePriceField === null && (
+        <View
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: "rgba(0,0,0,0.68)",
+            justifyContent: "center",
+            alignItems: "center",
+            paddingHorizontal: 18,
+            zIndex: 1100,
+          }}
+        >
+          <View
+            style={{
+              width: "100%",
+              maxWidth: 400,
+              backgroundColor: COLORS.white,
+              borderRadius: 16,
+              overflow: "hidden",
+              borderWidth: 2,
+              borderColor: "#DC2626",
+              elevation: 16,
+            }}
+          >
+            <View
+              style={{
+                backgroundColor: "#DC2626",
+                paddingVertical: 12,
+                paddingHorizontal: 14,
+                flexDirection: "row",
+                alignItems: "center",
+              }}
+            >
+              <Ionicons name="warning" size={26} color={COLORS.white} style={{ marginRight: 8 }} />
+              <Text style={{ flex: 1, color: COLORS.white, fontSize: 16, fontWeight: "800" }}>
+                {blockedScanWarning.title}
+              </Text>
+            </View>
+            <View style={{ padding: 16 }}>
+              <Text style={{ color: "#111827", fontSize: 14.5, lineHeight: 20, fontWeight: "600" }}>
+                {blockedScanWarning.message}
+              </Text>
+              {blockedScanWarning.productName ? (
+                <View
+                  style={{
+                    marginTop: 12,
+                    backgroundColor: "#FEF2F2",
+                    borderWidth: 1.5,
+                    borderColor: "#FCA5A5",
+                    borderRadius: 10,
+                    padding: 12,
+                  }}
+                >
+                  <Text style={{ color: "#991B1B", fontSize: 11.5, fontWeight: "800", marginBottom: 4 }}>
+                    ARTIGO AINDA EM EDIÇÃO:
+                  </Text>
+                  <Text style={{ color: "#111827", fontSize: 16.5, lineHeight: 21, fontWeight: "800" }} numberOfLines={3}>
+                    {blockedScanWarning.productName}
+                  </Text>
+                  {blockedScanWarning.activeFieldLabel ? (
+                    <View
+                      style={{
+                        marginTop: 8,
+                        alignSelf: "flex-start",
+                        backgroundColor: "#DC2626",
+                        paddingHorizontal: 10,
+                        paddingVertical: 4,
+                        borderRadius: 6,
+                      }}
+                    >
+                      <Text style={{ color: COLORS.white, fontSize: 13, fontWeight: "800" }}>
+                        Estado: {blockedScanWarning.activeFieldLabel}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
+              <Text style={{ marginTop: 12, color: "#374151", fontSize: 13.5, lineHeight: 19, fontWeight: "600" }}>
+                Conclua primeiro este artigo (prima GUARDAR) antes de picar o próximo produto.
+              </Text>
+              <TouchableOpacity
+                style={{
+                  marginTop: 16,
+                  backgroundColor: COLORS.darkPrimary,
+                  paddingVertical: 13,
+                  borderRadius: 10,
+                  alignItems: "center",
+                }}
+                activeOpacity={0.8}
+                onPress={() => setBlockedScanWarning(null)}
+              >
+                <Text style={{ color: COLORS.white, fontSize: 16, fontWeight: "800", letterSpacing: 0.6 }}>
+                  ENTENDIDO
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      )}
+
       {showNotFoundModal && (
         <View style={{
           position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,

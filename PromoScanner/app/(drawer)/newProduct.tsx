@@ -4,8 +4,9 @@ import React, { useEffect, useState, useRef, useCallback } from "react";
 import { useSafeAreaInsets, SafeAreaView } from "react-native-safe-area-context";
 // @ts-ignore
 import Checkbox from "expo-checkbox";
-import { Keyboard, Alert, Platform, ActivityIndicator, BackHandler } from "react-native";
-import PriceKeyboardModal from "../components/PriceKeyboardModal";
+import { Keyboard, Alert, Platform, ActivityIndicator, BackHandler, Vibration } from "react-native";
+import * as Haptics from "expo-haptics";
+import PriceKeyboardModal, { BlockedScanWarning } from "../components/PriceKeyboardModal";
 import {
   TouchableOpacity,
   View,
@@ -75,6 +76,38 @@ export default function NewProduct() {
   const [umvDropdownOpen, setUmvDropdownOpen] = useState(false);
   const [packDropdownOpen, setPackDropdownOpen] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
+  const [blockedScanWarning, setBlockedScanWarning] = useState<BlockedScanWarning | null>(null);
+  const lastBlockedAlertAtRef = useRef(0);
+
+  const handleBlockedHardwareScan = (newEan: string) => {
+    const now = Date.now();
+    if (blockedScanWarning || now - lastBlockedAlertAtRef.current < 500) {
+      return;
+    }
+    lastBlockedAlertAtRef.current = now;
+
+    if (Platform.OS !== "web") {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+      try {
+        Vibration.vibrate([0, 120, 80, 160]);
+      } catch {}
+    }
+
+    const activeFieldLabel =
+      form.activePriceField === "promocao"
+        ? "PREÇO PROMOÇÃO"
+        : form.activePriceField === "prateleira"
+        ? "PREÇO NORMAL"
+        : "CONTEÚDO LÍQUIDO";
+
+    setBlockedScanWarning({
+      title: "ATENÇÃO — ARTIGO POR CONCLUIR",
+      message: `Picou um novo código (EAN ${String(newEan || "").trim()}), mas ainda está a preencher:`,
+      productName: form.nomeProduto?.trim() || "Novo artigo em criação",
+      activeFieldLabel,
+      scannedEan: String(newEan || "").trim(),
+    });
+  };
 
   const normalizeScannedCode = (value?: string) => {
     if (!value) return "";
@@ -1137,6 +1170,9 @@ export default function NewProduct() {
       <PriceKeyboardModal
         visible={form.activePriceField !== null}
         onClose={() => form.setActivePriceField(null)}
+        onHardwareScan={handleBlockedHardwareScan}
+        scanWarning={blockedScanWarning}
+        onDismissScanWarning={() => setBlockedScanWarning(null)}
         onKeyPress={(key) => {
           if (key === "enter") {
             if (form.activePriceField === "prateleira") {
