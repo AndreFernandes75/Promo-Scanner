@@ -138,4 +138,18 @@ public class DriveController {
                     .body(Map.of("error", "Erro ao eliminar no MinIO: " + e.getMessage()));
         }
     }
+
+    @PostMapping("/rename")
+    public ResponseEntity<?> rename(@RequestBody Map<String, String> body) {
+        try {
+            String key = body.get("key");
+            String newName = body.get("newName");
+            storageService.renameEntry(key, newName);
+            return ResponseEntity.ok(Map.of("status", "ok"));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(500).body(Map.of("error", e.getMessage() != null ? e.getMessage() : "Erro ao renomear"));
+        }
+    }
 }

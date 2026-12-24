@@ -386,4 +386,64 @@ public class MinioStorageService {
         }
         return input.replaceAll("[^\\x20-\\x7E]", "");
     }
+
+    public void renameEntry(String oldKey, String newName) throws Exception {
+        if (oldKey == null || oldKey.isBlank()) {
+            throw new IllegalArgumentException("Key de origem inválida.");
+        }
+        String cleanName = newName == null ? "" : newName.trim().replace("/", "").replace("\\", "");
+        if (cleanName.isEmpty() || cleanName.equals(".") || cleanName.equals("..")) {
+            throw new IllegalArgumentException("Novo nome inválido.");
+        }
+        MinioClient client = getClient();
+        boolean isFolder = oldKey.endsWith("/");
+        if (isFolder) {
+            String trimmed = oldKey.substring(0, oldKey.length() - 1);
+            int lastSlash = trimmed.lastIndexOf('/');
+            String parent = lastSlash >= 0 ? trimmed.substring(0, lastSlash + 1) : "";
+            String newPrefix = parent + cleanName + "/";
+            if (newPrefix.equals(oldKey)) {
+                return;
+            }
+            List<String> keysToMove = new ArrayList<>();
+            Iterable<Result<Item>> results = client.listObjects(
+                    ListObjectsArgs.builder().bucket(bucket).prefix(oldKey).recursive(true).build());
+            for (Result<Item> r : results) {
+                keysToMove.add(r.get().objectName());
+            }
+            if (keysToMove.isEmpty()) {
+                // Pasta vazia sem marcador explícito: cria novo marcador
+                client.putObject(PutObjectArgs.builder()
+                        .bucket(bucket)
+                        .object(newPrefix + ".keep")
+                        .stream(new ByteArrayInputStream(new byte[0]), 0, -1)
+                        .build());
+                return;
+            }
+            for (String srcKey : keysToMove) {
+                String dstKey = newPrefix + srcKey.substring(oldKey.length());
+                client.copyObject(CopyObjectArgs.builder()
+                        .bucket(bucket)
+                        .object(dstKey)
+                        .source(CopySource.builder().bucket(bucket).object(srcKey).build())
+                        .build());
+            }
+            for (String srcKey : keysToMove) {
+                client.removeObject(RemoveObjectArgs.builder().bucket(bucket).object(srcKey).build());
+            }
+        } else {
+            int lastSlash = oldKey.lastIndexOf('/');
+            String parent = lastSlash >= 0 ? oldKey.substring(0, lastSlash + 1) : "";
+            String newKey = parent + cleanName;
+            if (newKey.equals(oldKey)) {
+                return;
+            }
+            client.copyObject(CopyObjectArgs.builder()
+                    .bucket(bucket)
+                    .object(newKey)
+                    .source(CopySource.builder().bucket(bucket).object(oldKey).build())
+                    .build());
+            client.removeObject(RemoveObjectArgs.builder().bucket(bucket).object(oldKey).build());
+        }
+    }
 }

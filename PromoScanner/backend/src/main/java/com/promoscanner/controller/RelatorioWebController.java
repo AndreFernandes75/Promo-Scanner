@@ -13,16 +13,26 @@ import org.apache.poi.xssf.eventusermodel.XSSFReader;
 import org.apache.poi.xssf.eventusermodel.XSSFSheetXMLHandler;
 import org.apache.poi.xssf.model.StylesTable;
 import org.apache.poi.xssf.usermodel.XSSFComment;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.web.bind.annotation.*;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
 import org.xml.sax.XMLReader;
 
+import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 /**
  * API JSON para o Relatório Web (HTML) do Backoffice.
@@ -37,19 +47,103 @@ public class RelatorioWebController {
     private static final String SHEET_PVP = "PVP POR ARTIGO PROMO=\"_\"";
     private static final String SHEET_LISTA = "LISTA DETALHADA LEVANTAMENTOS";
     public static final String WEB_PREFIX = "Relatorios-Oficiais/web/";
+    public static final String CLIENTE_PREFIX = "Relatorios-Oficiais/cliente/";
 
     private final MinioStorageService storageService;
+    private final String reportWebBaseUrl;
 
     private final Map<String, String> cachedVersions = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<String, Map<String, Object>> cachedPayloads = new java.util.concurrent.ConcurrentHashMap<>();
 
     public RelatorioWebController(MinioStorageService storageService) {
+        this(storageService, "https://relatorios.levelsourcelda.com");
+    }
+
+    @Autowired
+    public RelatorioWebController(
+            MinioStorageService storageService,
+            @Value("${app.report-web.base-url:${REPORT_WEB_BASE_URL:https://relatorios.levelsourcelda.com}}") String reportWebBaseUrl) {
         this.storageService = storageService;
+        this.reportWebBaseUrl = (reportWebBaseUrl == null || reportWebBaseUrl.isBlank())
+                ? "https://relatorios.levelsourcelda.com"
+                : reportWebBaseUrl.trim().replaceAll("/+$", "");
         IOUtils.setByteArrayMaxOverride(300_000_000);
     }
 
+    static boolean isClientSsoAuth(Authentication auth) {
+        if (auth == null || auth.getAuthorities() == null) {
+            return false;
+        }
+        boolean hasReportViewer = false;
+        for (GrantedAuthority ga : auth.getAuthorities()) {
+            String role = ga.getAuthority();
+            if ("ROLE_ADMIN".equals(role) || "ROLE_OPERATOR".equals(role) || "ROLE_VIEWER".equals(role)) {
+                return false;
+            }
+            if ("ROLE_REPORT_VIEWER".equals(role)) {
+                hasReportViewer = true;
+            }
+        }
+        return hasReportViewer;
+    }
+
+    private List<String> validateReportSheets(String sourceKey) throws Exception {
+        Set<String> foundSheets = new HashSet<>();
+        try (InputStream raw = storageService.downloadObject(sourceKey).stream();
+             ZipInputStream zis = new ZipInputStream(raw)) {
+            ZipEntry entry;
+            while ((entry = zis.getNextEntry()) != null) {
+                if ("xl/workbook.xml".equals(entry.getName())) {
+                    DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+                    dbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+                    dbf.setFeature("http://xml.org/sax/features/external-general-entities", false);
+                    dbf.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+                    Document doc = dbf.newDocumentBuilder().parse(zis);
+                    NodeList nodes = doc.getElementsByTagName("sheet");
+                    for (int i = 0; i < nodes.getLength(); i++) {
+                        Element el = (Element) nodes.item(i);
+                        String name = el.getAttribute("name");
+                        if (name != null && !name.isBlank()) {
+                            foundSheets.add(name);
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        List<String> missing = new ArrayList<>();
+        if (!foundSheets.contains(SHEET_LISTA)) missing.add(SHEET_LISTA);
+        if (!foundSheets.contains(SHEET_PVP)) missing.add(SHEET_PVP);
+        return missing;
+    }
+
     @PostMapping("/publicar")
-    public ResponseEntity<?> publicarWeb(@RequestBody(required = false) Map<String, String> body) {
+    public ResponseEntity<?> publicarWeb(
+            @RequestBody(required = false) Map<String, String> body,
+            Authentication auth) {
+        if (isClientSsoAuth(auth)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", "Sem permissões para publicar relatórios."));
+        }
+        return publishToPrefix(body, WEB_PREFIX, "published_bo", "webKey");
+    }
+
+    @PostMapping("/publicar-cliente")
+    public ResponseEntity<?> publicarCliente(
+            @RequestBody(required = false) Map<String, String> body,
+            Authentication auth) {
+        if (isClientSsoAuth(auth)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", "Sem permissões para publicar relatórios."));
+        }
+        return publishToPrefix(body, CLIENTE_PREFIX, "published_cliente", "clienteKey");
+    }
+
+    private ResponseEntity<?> publishToPrefix(
+            Map<String, String> body,
+            String targetPrefix,
+            String statusLabel,
+            String keyField) {
         String sourceKey = body == null ? null : body.get("sourceKey");
         if (sourceKey == null || sourceKey.isBlank() || !sourceKey.toLowerCase(Locale.ROOT).endsWith(".xlsx")) {
             return ResponseEntity.badRequest()
@@ -61,72 +155,80 @@ public class RelatorioWebController {
                 return ResponseEntity.status(HttpStatus.NOT_FOUND)
                         .body(Map.of("error", "Ficheiro não encontrado: " + sourceKey));
             }
+            List<String> missing = validateReportSheets(sourceKey);
+            if (!missing.isEmpty()) {
+                return ResponseEntity.badRequest()
+                        .body(Map.of(
+                                "error", "O ficheiro .xlsx não contém as folhas obrigatórias do relatório",
+                                "missingSheets", missing
+                        ));
+            }
             String semanaInput = body.get("semana");
             Integer weekNum = extractWeekNumber(semanaInput);
             if (weekNum == null) weekNum = extractWeekNumber(stat.getName());
             if (weekNum == null) {
                 return ResponseEntity.badRequest()
-                        .body(Map.of("error", "Não foi possível identificar o número da semana (ex.: 47, 48, 202649)."));
+                        .body(Map.of("error", "Não foi possível identificar o número da semana (ex.: 47, 48, 202651)."));
             }
-            String targetKey = String.format("%sSEMANA_%02d.xlsx", WEB_PREFIX, weekNum);
+            String targetKey = String.format("%sSEMANA_%02d.xlsx", targetPrefix, weekNum);
             storageService.copyObject(sourceKey, targetKey);
             cachedPayloads.remove(targetKey);
             cachedVersions.remove(targetKey);
 
             Map<String, Object> resp = new LinkedHashMap<>();
-            resp.put("status", "published_web");
+            resp.put("status", statusLabel);
             resp.put("semanaNum", weekNum);
             resp.put("sourceKey", sourceKey);
-            resp.put("webKey", targetKey);
+            resp.put(keyField, targetKey);
+            resp.put("portalBaseUrl", reportWebBaseUrl);
             return ResponseEntity.ok(resp);
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Erro ao publicar no Portal Web: " + e.getMessage()));
+                    .body(Map.of("error", "Erro ao publicar relatório: " + e.getMessage()));
+        }
+    }
+
+    private void addWeeksFromPrefix(String prefix, TreeMap<Integer, Map<String, Object>> byWeek, boolean skipGenerated3Abas) throws Exception {
+        DriveListResponseDTO list = storageService.listObjects(prefix);
+        if (list == null || list.getFiles() == null) return;
+        for (DriveEntryDTO f : list.getFiles()) {
+            String fname = f.getName();
+            if (fname == null || !fname.toLowerCase(Locale.ROOT).endsWith(".xlsx")) continue;
+            if (skipGenerated3Abas && (fname.toLowerCase(Locale.ROOT).contains("_3abas")
+                    || fname.matches("20\\d{4}_20\\d{6}_\\d{6}\\.xlsx"))) {
+                continue;
+            }
+            Integer w = extractWeekNumber(fname);
+            if (w == null || byWeek.containsKey(w)) continue;
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("semanaNum", w);
+            item.put("semanaLabel", String.valueOf(w));
+            item.put("key", f.getKey());
+            item.put("name", fname);
+            item.put("updatedAt", f.getLastModified());
+            item.put("atual", false);
+            byWeek.put(w, item);
         }
     }
 
     @GetMapping("/semanas")
-    public ResponseEntity<?> getSemanas() {
+    public ResponseEntity<?> getSemanas(
+            @RequestParam(value = "escopo", required = false) String escopo,
+            Authentication auth) {
         try {
+            boolean clienteOnly = isClientSsoAuth(auth) || "cliente".equalsIgnoreCase(escopo);
             TreeMap<Integer, Map<String, Object>> byWeek = new TreeMap<>();
 
-            // 1. Prioridade: ficheiros publicados explicitamente para o Portal Web (Relatorios-Oficiais/web/SEMANA_XX.xlsx)
-            DriveListResponseDTO webList = storageService.listObjects(WEB_PREFIX);
-            if (webList != null && webList.getFiles() != null) {
-                for (DriveEntryDTO f : webList.getFiles()) {
-                    if (f.getName() == null || !f.getName().toLowerCase(Locale.ROOT).endsWith(".xlsx")) continue;
-                    Integer w = extractWeekNumber(f.getName());
-                    if (w == null || byWeek.containsKey(w)) continue;
-                    Map<String, Object> item = new LinkedHashMap<>();
-                    item.put("semanaNum", w);
-                    item.put("semanaLabel", String.valueOf(w));
-                    item.put("key", f.getKey());
-                    item.put("name", f.getName());
-                    item.put("updatedAt", f.getLastModified());
-                    item.put("atual", false);
-                    byWeek.put(w, item);
-                }
+            if (clienteOnly) {
+                // Portal externo da cliente (cPanel SSO): mostra EXCLUSIVAMENTE relatórios publicados pelo botão 'Publicar' (ícone globo)
+                addWeeksFromPrefix(CLIENTE_PREFIX, byWeek, false);
+            } else {
+                // Backoffice interno: 1) Publicar BO (web/), 2) Publicar Cliente (cliente/), 3) Histórico oficial (historico/)
+                addWeeksFromPrefix(WEB_PREFIX, byWeek, false);
+                addWeeksFromPrefix(CLIENTE_PREFIX, byWeek, false);
+                addWeeksFromPrefix(RelatorioPowerBiController.HISTORY_PREFIX, byWeek, true);
             }
 
-            // 2. Fallback: histórico de relatórios publicados (cada semana aponta SEMPRE para o seu próprio ficheiro!)
-            DriveListResponseDTO hist = storageService.listObjects(RelatorioPowerBiController.HISTORY_PREFIX);
-            if (hist != null && hist.getFiles() != null) {
-                for (DriveEntryDTO f : hist.getFiles()) {
-                    if (f.getName() == null || !f.getName().toLowerCase(Locale.ROOT).endsWith(".xlsx")) continue;
-                    Integer w = extractWeekNumber(f.getName());
-                    if (w == null || byWeek.containsKey(w)) continue;
-                    Map<String, Object> item = new LinkedHashMap<>();
-                    item.put("semanaNum", w);
-                    item.put("semanaLabel", String.valueOf(w));
-                    item.put("key", f.getKey());
-                    item.put("name", f.getName());
-                    item.put("updatedAt", f.getLastModified());
-                    item.put("atual", false);
-                    byWeek.put(w, item);
-                }
-            }
-
-            // Marcar apenas a semana mais recente como ATUAL (sem nunca trocar a key de uma semana pela de outra!)
             if (!byWeek.isEmpty()) {
                 byWeek.lastEntry().getValue().put("atual", true);
             }
@@ -138,7 +240,7 @@ public class RelatorioWebController {
         }
     }
 
-    private Integer extractWeekNumber(String name) {
+    static Integer extractWeekNumber(String name) {
         if (name == null || name.isBlank()) return null;
         String t = name.trim();
         if (t.matches("\\d{1,2}")) {
@@ -155,14 +257,99 @@ public class RelatorioWebController {
         return null;
     }
 
+    static String resolveEffectiveSemana(String fileName, String targetKey, String sheetSemana, String listaSemana) {
+        String cleanSheet = cleanSemanaToken(sheetSemana);
+        String cleanLista = cleanSemanaToken(listaSemana);
+
+        Integer fileWeek = extractWeekNumber(fileName);
+        if (fileWeek == null) {
+            fileWeek = extractWeekNumber(targetKey);
+        }
+        if (fileWeek != null && fileWeek >= 1 && fileWeek <= 53) {
+            Integer year = extractExplicitYear(fileName);
+            if (year == null) {
+                year = extractExplicitYear(targetKey);
+            }
+            if (year == null && cleanLista.matches("20\\d{2}\\d{2}")) {
+                int lYear = Integer.parseInt(cleanLista.substring(0, 4));
+                int lWeek = Integer.parseInt(cleanLista.substring(4, 6));
+                if (lWeek == fileWeek) {
+                    year = lYear;
+                } else if (fileWeek == 1 && lWeek >= 52) {
+                    year = lYear + 1;
+                } else {
+                    year = lYear;
+                }
+            }
+            if (year == null && cleanSheet.matches("20\\d{2}\\d{2}")) {
+                int sYear = Integer.parseInt(cleanSheet.substring(0, 4));
+                int sWeek = Integer.parseInt(cleanSheet.substring(4, 6));
+                if (fileWeek == 1 && sWeek >= 52) {
+                    year = sYear + 1;
+                } else {
+                    year = sYear;
+                }
+            }
+            if (year == null) {
+                year = java.time.Year.now().getValue();
+            }
+            return String.format("%04d%02d", year, fileWeek);
+        }
+        if (!cleanSheet.isBlank()) return cleanSheet;
+        return cleanLista;
+    }
+
+    private static String cleanSemanaToken(String raw) {
+        if (raw == null) return "";
+        String s = raw.trim();
+        if (s.endsWith(".0")) {
+            s = s.substring(0, s.length() - 2);
+        }
+        return s;
+    }
+
+    private static Integer extractExplicitYear(String text) {
+        if (text == null || text.isBlank()) return null;
+        java.util.regex.Matcher mIso = java.util.regex.Pattern.compile("(20\\d{2})\\d{2}").matcher(text);
+        if (mIso.find()) {
+            return Integer.parseInt(mIso.group(1));
+        }
+        java.util.regex.Matcher mYear = java.util.regex.Pattern.compile("(?<!\\d)(20\\d{2})(?!\\d)").matcher(text);
+        if (mYear.find()) {
+            return Integer.parseInt(mYear.group(1));
+        }
+        return null;
+    }
+
     @GetMapping("/dados")
     public ResponseEntity<?> getDados(
             @RequestParam(value = "refresh", defaultValue = "false") boolean forceRefresh,
-            @RequestParam(value = "key", required = false) String key) {
+            @RequestParam(value = "key", required = false) String key,
+            @RequestParam(value = "escopo", required = false) String escopo,
+            Authentication auth) {
         try {
-            String targetKey = (key != null && !key.isBlank()) ? key.trim() : RelatorioPowerBiController.PUBLISHED_KEY;
-            if (!targetKey.startsWith("Relatorios-Oficiais/") || !targetKey.toLowerCase(Locale.ROOT).endsWith(".xlsx")) {
+            boolean clienteOnly = isClientSsoAuth(auth) || "cliente".equalsIgnoreCase(escopo);
+            String targetKey;
+            if (key != null && !key.isBlank()) {
+                targetKey = key.trim();
+            } else if (clienteOnly) {
+                TreeMap<Integer, Map<String, Object>> byWeek = new TreeMap<>();
+                addWeeksFromPrefix(CLIENTE_PREFIX, byWeek, false);
+                if (byWeek.isEmpty()) {
+                    return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                            .body(Map.of("error", "Ainda não existem relatórios publicados para o Portal Cliente."));
+                }
+                targetKey = String.valueOf(byWeek.lastEntry().getValue().get("key"));
+            } else {
+                targetKey = RelatorioPowerBiController.PUBLISHED_KEY;
+            }
+
+            if (!targetKey.startsWith("Relatorios-Oficiais/") || !targetKey.toLowerCase(Locale.ROOT).endsWith(".xlsx") || targetKey.contains("..")) {
                 return ResponseEntity.badRequest().body(Map.of("error", "Chave de relatório inválida."));
+            }
+            if (clienteOnly && !targetKey.startsWith(CLIENTE_PREFIX)) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(Map.of("error", "Este relatório não está publicado para acesso externo."));
             }
 
             DriveEntryDTO stat = storageService.statObjectOrNull(targetKey);
@@ -176,7 +363,7 @@ public class RelatorioWebController {
             }
 
             byte[] bytes = storageService.readObjectBytes(targetKey);
-            Map<String, Object> parsed = parseStreaming(bytes, stat);
+            Map<String, Object> parsed = parseStreaming(bytes, stat, targetKey);
             if (cachedPayloads.size() >= 4) {
                 cachedPayloads.clear();
                 cachedVersions.clear();
@@ -190,10 +377,11 @@ public class RelatorioWebController {
         }
     }
 
-    private Map<String, Object> parseStreaming(byte[] bytes, DriveEntryDTO stat) throws Exception {
+    private Map<String, Object> parseStreaming(byte[] bytes, DriveEntryDTO stat, String targetKey) throws Exception {
         List<Map<String, Object>> artigos = new ArrayList<>();
         List<Map<String, Object>> levantamentos = new ArrayList<>();
         String[] semanaHolder = new String[]{""};
+        String[] listaSemanaHolder = new String[]{""};
 
         Path tmp = Files.createTempFile("relatorio_web_", ".xlsx");
         try {
@@ -355,6 +543,9 @@ public class RelatorioWebController {
                             l.put("diretor", getStr(cols, headers, "Nome Director", 27));
                             l.put("gestor", getStr(cols, headers, "Nome Category Manager", 28));
                             l.put("area", getStr(cols, headers, "Descricao Area", 30));
+                            if (listaSemanaHolder[0].isBlank()) {
+                                listaSemanaHolder[0] = getStr(cols, headers, "Semana", 1);
+                            }
                             levantamentos.add(l);
                         });
                     }
@@ -368,8 +559,15 @@ public class RelatorioWebController {
 
         enriquecerComLista(artigos, levantamentos);
 
+        String effectiveSemana = resolveEffectiveSemana(
+                stat != null ? stat.getName() : null,
+                targetKey,
+                semanaHolder[0],
+                listaSemanaHolder[0]
+        );
+
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("semana", semanaHolder[0]);
+        out.put("semana", effectiveSemana);
         out.put("updatedAt", stat.getLastModified());
         out.put("totalArtigos", artigos.size());
         out.put("totalLevantamentos", levantamentos.size());

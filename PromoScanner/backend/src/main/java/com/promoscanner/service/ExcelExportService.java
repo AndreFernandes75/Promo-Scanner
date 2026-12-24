@@ -103,7 +103,14 @@ public class ExcelExportService {
             "FROM cabaz_recolha r " +
             "JOIN cabaz_semanal c ON r.cabaz_semanal_id = c.id " +
             "JOIN lojas_insignias li ON r.loja_insignia_id = li.id " +
-            "LEFT JOIN artigos_concorrencia ac ON c.codigo_artigo = ac.codigo_artigo AND LOWER(TRIM(ac.insignia)) = LOWER(TRIM(li.insignia)) " +
+            "LEFT JOIN LATERAL (" +
+            "    SELECT STRING_AGG(DISTINCT TRIM(ac0.descricao_artigo_concorrente), ' / ') FILTER (WHERE ac0.descricao_artigo_concorrente IS NOT NULL AND TRIM(ac0.descricao_artigo_concorrente) <> '') AS descricao_artigo_concorrente, " +
+            "           (ARRAY_AGG(ac0.quantidade_liquida_pd ORDER BY ac0.id DESC))[1] AS quantidade_liquida_pd, " +
+            "           (ARRAY_AGG(ac0.quantidade_liquida ORDER BY ac0.id DESC))[1] AS quantidade_liquida, " +
+            "           (ARRAY_AGG(ac0.fator_conversao ORDER BY ac0.id DESC))[1] AS fator_conversao " +
+            "    FROM artigos_concorrencia ac0 " +
+            "    WHERE ac0.codigo_artigo = c.codigo_artigo AND LOWER(TRIM(ac0.insignia)) = LOWER(TRIM(li.insignia)) " +
+            ") ac ON TRUE " +
             "WHERE (c.semana = :semana OR c.semana = :cleanSemana) AND r.recolhido = true " +
             "ORDER BY c.descricao_categoria, c.codigo_artigo, li.insignia, li.loja";
 

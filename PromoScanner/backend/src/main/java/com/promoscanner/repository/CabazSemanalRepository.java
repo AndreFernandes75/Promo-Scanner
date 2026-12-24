@@ -35,8 +35,13 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                    "       CASE WHEN c.descricao_divisao = 'PADARIA/PASTELARIA' OR c.descricao_familia ILIKE '%PADARIA%' THEN true ELSE COALESCE(ac.peso_variavel_permitido, false) END as peso_variavel_permitido, " +
                    "       COALESCE(NULLIF(r.pack, ''), 'UN') as pack " +
                    "FROM cabaz_semanal c " +
-                   "LEFT JOIN artigos_concorrencia ac ON c.codigo_artigo = ac.codigo_artigo " +
-                   "                                 AND LOWER(TRIM(ac.insignia)) = LOWER(TRIM(:insignia)) " +
+                   "LEFT JOIN LATERAL (" +
+                   "    SELECT STRING_AGG(DISTINCT TRIM(ac0.descricao_artigo_concorrente), ' / ') FILTER (WHERE ac0.descricao_artigo_concorrente IS NOT NULL AND TRIM(ac0.descricao_artigo_concorrente) <> '') AS descricao_artigo_concorrente, " +
+                   "           (ARRAY_AGG(ac0.quantidade_liquida ORDER BY ac0.id DESC))[1] AS quantidade_liquida, " +
+                   "           BOOL_OR(COALESCE(ac0.peso_variavel_permitido, false)) AS peso_variavel_permitido " +
+                   "    FROM artigos_concorrencia ac0 " +
+                   "    WHERE ac0.codigo_artigo = c.codigo_artigo AND LOWER(TRIM(ac0.insignia)) = LOWER(TRIM(:insignia)) " +
+                   ") ac ON TRUE " +
                    "LEFT JOIN cabaz_recolha r ON c.id = r.cabaz_semanal_id " +
                    "                         AND r.user_id = :userId " +
                    "                         AND r.semana = :semana " +
@@ -99,8 +104,13 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                    "       CASE WHEN c.descricao_divisao = 'PADARIA/PASTELARIA' OR c.descricao_familia ILIKE '%PADARIA%' THEN true ELSE COALESCE(ac.peso_variavel_permitido, false) END as peso_variavel_permitido, " +
                    "       COALESCE(NULLIF(r.pack, ''), 'UN') as pack " +
                    "FROM cabaz_semanal c " +
-                   "LEFT JOIN artigos_concorrencia ac ON c.codigo_artigo = ac.codigo_artigo " +
-                   "                                 AND LOWER(TRIM(ac.insignia)) = LOWER(TRIM(:insignia)) " +
+                   "LEFT JOIN LATERAL (" +
+                   "    SELECT STRING_AGG(DISTINCT TRIM(ac0.descricao_artigo_concorrente), ' / ') FILTER (WHERE ac0.descricao_artigo_concorrente IS NOT NULL AND TRIM(ac0.descricao_artigo_concorrente) <> '') AS descricao_artigo_concorrente, " +
+                   "           (ARRAY_AGG(ac0.quantidade_liquida ORDER BY ac0.id DESC))[1] AS quantidade_liquida, " +
+                   "           BOOL_OR(COALESCE(ac0.peso_variavel_permitido, false)) AS peso_variavel_permitido " +
+                   "    FROM artigos_concorrencia ac0 " +
+                   "    WHERE ac0.codigo_artigo = c.codigo_artigo AND LOWER(TRIM(ac0.insignia)) = LOWER(TRIM(:insignia)) " +
+                   ") ac ON TRUE " +
                    "LEFT JOIN cabaz_recolha r ON c.id = r.cabaz_semanal_id " +
                    "                         AND r.user_id = :userId " +
                    "                         AND r.semana = :semana " +
