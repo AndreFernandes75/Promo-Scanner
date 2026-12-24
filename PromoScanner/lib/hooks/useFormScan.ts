@@ -169,17 +169,40 @@ export function useFormScan() {
       return;
     }
 
-    const isPriceOrWeightField =
-      activePriceField === "prateleira" || activePriceField === "promocao" || activePriceField === "conteudoLiquido";
+    const isPriceField =
+      activePriceField === "prateleira" || activePriceField === "promocao";
 
-    if (isPriceOrWeightField) {
+    if (isPriceField) {
+      if (/^\d$/.test(key)) {
+        setValue((v) => {
+          const sepIndex = Math.max(v.indexOf("."), v.indexOf(","));
+          if (sepIndex !== -1 && v.slice(sepIndex + 1).length >= 2) {
+            return v;
+          }
+          return v + key;
+        });
+      }
+
+      if (key === "." || key === ",") {
+        setValue((v) => {
+          if (v.includes(".") || v.includes(",")) return v;
+          return v + ".";
+        });
+      }
+
+      return;
+    }
+
+    if (activePriceField === "conteudoLiquido") {
       if (/^\d$/.test(key)) {
         setValue((v) => v + key);
       }
 
-      if (key === ".") {
-        if (current.includes(".")) return;
-        setValue((v) => v + ".");
+      if (key === "." || key === ",") {
+        setValue((v) => {
+          if (v.includes(".") || v.includes(",")) return v;
+          return v + ".";
+        });
       }
 
       return;
