@@ -57,4 +57,10 @@ public class ArtigoConcorrencia {
 
     public Boolean getPesoVariavelPermitido() { return pesoVariavelPermitido != null ? pesoVariavelPermitido : false; }
     public void setPesoVariavelPermitido(Boolean pesoVariavelPermitido) { this.pesoVariavelPermitido = pesoVariavelPermitido; }
+
+    @Column(name = "ean")
+    private String ean;
+
+    public String getEan() { return ean; }
+    public void setEan(String ean) { this.ean = ean; }
 }

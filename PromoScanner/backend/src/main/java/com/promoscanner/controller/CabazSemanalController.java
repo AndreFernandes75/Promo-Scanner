@@ -55,18 +55,38 @@ public class CabazSemanalController {
     @GetMapping("/offline-dictionary")
     public ResponseEntity<List<Map<String, Object>>> getOfflineDictionary() {
         String sql = "WITH latest_cabaz AS (" +
-                     "    SELECT codigo_artigo, descricao_artigo, quantidade_liquida, tipo_marca, numero_cabaz " +
+                     "    SELECT codigo_artigo, " +
+                     "           MAX(descricao_artigo) AS descricao_artigo, " +
+                     "           MAX(quantidade_liquida) AS quantidade_liquida, " +
+                     "           MAX(NULLIF(tipo_marca, '')) AS tipo_marca, " +
+                     "           MAX(numero_cabaz) AS numero_cabaz " +
                      "    FROM cabaz_semanal " +
-                     "    WHERE semana = (SELECT MAX(semana) FROM cabaz_semanal)" +
+                     "    WHERE semana = (SELECT MAX(semana) FROM cabaz_semanal) " +
+                     "    GROUP BY codigo_artigo" +
                      ") " +
                      "SELECT e.ean, e.codigo_artigo, " +
-                     "       COALESCE(MAX(c.descricao_artigo_concorrente), MAX(cs.descricao_artigo)) as nome, " +
-                     "       COALESCE(MAX(c.quantidade_liquida), MAX(cs.quantidade_liquida)) as conteudo, " +
-                     "       COALESCE(MAX(NULLIF(cs.tipo_marca, '')), 'FORNECEDOR') as tipo_marca, " +
+                     "       COALESCE(" +
+                     "           MAX(c_exact.descricao_artigo_concorrente), " +
+                     "           NULLIF(STRING_AGG(DISTINCT TRIM(c_ins.descricao_artigo_concorrente), ' / '), ''), " +
+                     "           MAX(cs.descricao_artigo)" +
+                     "       ) as nome, " +
+                     "       COALESCE(" +
+                     "           MAX(c_exact.quantidade_liquida), " +
+                     "           MAX(c_ins.quantidade_liquida), " +
+                     "           MAX(cs.quantidade_liquida)" +
+                     "       ) as conteudo, " +
+                     "       COALESCE(MAX(cs.tipo_marca), 'FORNECEDOR') as tipo_marca, " +
                      "       COALESCE(MAX(cs.numero_cabaz), '230') as numero_cabaz, " +
                      "       STRING_AGG(DISTINCT e.insignia, ',') as insignias " +
                      "FROM artigos_ean e " +
-                     "LEFT JOIN artigos_concorrencia c ON e.codigo_artigo = c.codigo_artigo AND LOWER(TRIM(e.insignia)) = LOWER(TRIM(c.insignia)) " +
+                     "LEFT JOIN artigos_concorrencia c_exact " +
+                     "       ON e.codigo_artigo = c_exact.codigo_artigo " +
+                     "      AND LOWER(TRIM(e.insignia)) = LOWER(TRIM(c_exact.insignia)) " +
+                     "      AND c_exact.ean IS NOT NULL AND TRIM(c_exact.ean) <> '' " +
+                     "      AND LTRIM(TRIM(c_exact.ean), '0') = LTRIM(TRIM(e.ean), '0') " +
+                     "LEFT JOIN artigos_concorrencia c_ins " +
+                     "       ON e.codigo_artigo = c_ins.codigo_artigo " +
+                     "      AND LOWER(TRIM(e.insignia)) = LOWER(TRIM(c_ins.insignia)) " +
                      "LEFT JOIN latest_cabaz cs ON e.codigo_artigo = cs.codigo_artigo " +
                      "WHERE e.ean IS NOT NULL AND TRIM(e.ean) != '' " +
                      "GROUP BY e.ean, e.codigo_artigo";
@@ -226,6 +246,12 @@ public class CabazSemanalController {
             dto.setPack(row[40] != null ? (String) row[40] : "UN");
         } else {
             dto.setPack("UN");
+        }
+        if (row.length > 41) {
+            dto.setAlternativasConcorrente(row[41] != null ? String.valueOf(row[41]) : null);
+        }
+        if (row.length > 42) {
+            dto.setEansConcorrente(row[42] != null ? String.valueOf(row[42]) : null);
         }
         return dto;
     }
@@ -976,7 +1002,7 @@ public class CabazSemanalController {
         }
 
         try {
-            boolean isPesoVariavel = Boolean.TRUE.equals(recolha != null ? recolha.getPesoVariavel() : (item != null ? item.getPesoVariavel() : false));
+            boolean isPesoVariavel = Boolean.TRUE.equals(recolha != null ? recolha.getPesoVariavel() : (item != null ? item.getPesoVariavel() : Boolean.FALSE));
 
             // Custom quantity entered by shopper (e.g. from weight scale or manual variation)
             String customShopperQty = null;
@@ -1002,24 +1028,31 @@ public class CabazSemanalController {
                 }
             }
 
-            // Retrieve ArtigoConcorrencia
+            // Retrieve ArtigoConcorrencia (preferring exact collected EAN when multiple regional relations exist)
             String insignia = (item != null && item.getInsignia() != null && !item.getInsignia().trim().isEmpty())
                     ? item.getInsignia().trim() : insigniaFallback;
             String codigoArtigo = master != null && master.getCodigoArtigo() != null ? master.getCodigoArtigo().trim() : (item != null ? item.getCodigoArtigo() : null);
+            String collectedEan = (item != null && item.getEan() != null && !item.getEan().trim().isEmpty())
+                    ? item.getEan().trim() : null;
 
             ArtigoConcorrencia ac = null;
+            List<ArtigoConcorrencia> allAcForInsignia = null;
             if (insignia != null && codigoArtigo != null) {
-                String key = insignia.toLowerCase() + "|" + codigoArtigo;
+                String cleanEanKey = collectedEan != null ? collectedEan.replaceFirst("^0+", "") : "";
+                String key = insignia.toLowerCase() + "|" + codigoArtigo + "|" + cleanEanKey;
                 Optional<ArtigoConcorrencia> acOpt = acCache.computeIfAbsent(key, k -> {
                     try {
-                        return artigoConcorrenciaRepository.findByInsigniaIgnoreCaseAndCodigoArtigo(insignia, codigoArtigo);
+                        return artigoConcorrenciaRepository.findByInsigniaIgnoreCaseAndCodigoArtigoPreferringEan(insignia, codigoArtigo, collectedEan);
                     } catch (Exception ex) {
                         return Optional.empty();
                     }
                 });
-                if (acOpt.isPresent()) {
+                if (acOpt != null && acOpt.isPresent()) {
                     ac = acOpt.get();
                 }
+                try {
+                    allAcForInsignia = artigoConcorrenciaRepository.findAllByInsigniaIgnoreCaseAndCodigoArtigo(insignia, codigoArtigo);
+                } catch (Exception ignored) {}
             }
 
             // Competitor description
@@ -1033,7 +1066,16 @@ public class CabazSemanalController {
             // 1. If shopper entered custom quantity (e.g. peso variavel or manual override)
             boolean isCustomQtyDifferentFromCompetitor = false;
             if (customShopperQty != null && ac != null && ac.getQuantidadeLiquida() != null) {
-                isCustomQtyDifferentFromCompetitor = !customShopperQty.equalsIgnoreCase(ac.getQuantidadeLiquida().trim());
+                boolean matchesAnyMappedQty = customShopperQty.equalsIgnoreCase(ac.getQuantidadeLiquida().trim());
+                if (!matchesAnyMappedQty && !isPesoVariavel && allAcForInsignia != null && allAcForInsignia.size() > 1) {
+                    for (ArtigoConcorrencia sibling : allAcForInsignia) {
+                        if (sibling.getQuantidadeLiquida() != null && customShopperQty.equalsIgnoreCase(sibling.getQuantidadeLiquida().trim())) {
+                            matchesAnyMappedQty = true;
+                            break;
+                        }
+                    }
+                }
+                isCustomQtyDifferentFromCompetitor = !matchesAnyMappedQty;
             }
 
             if ((isPesoVariavel || isCustomQtyDifferentFromCompetitor) && customShopperQty != null) {

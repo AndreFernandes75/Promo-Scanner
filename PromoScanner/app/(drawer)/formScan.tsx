@@ -46,6 +46,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { cleanAndValidateBarcode, isQrOr2DCode } from "@/lib/barcodeValidation";
 import { recordArticleCollectionGps } from "@/lib/services/gpsService";
 import { ALLOWED_PACKS, detectPackFromDescription } from "@/lib/packUtils";
+import { resolveScannedAlternative } from "@/lib/competitorAlternatives";
 
 export default function FormScan() {
   const navigation = useNavigation();
@@ -78,6 +79,8 @@ export default function FormScan() {
   const [notFoundProductName, setNotFoundProductName] = useState("");
   const [modalScannerInput, setModalScannerInput] = useState("");
   const [storeContext, setStoreContext] = useState<{ insignia: string; loja: string; basketId: string } | null>(null);
+  const [scannedDictEntry, setScannedDictEntry] = useState<any>(null);
+  const [selectedAltIndex, setSelectedAltIndex] = useState<number | null>(null);
 
   useEffect(() => {
     if (modalScannerInput.length >= 6) {
@@ -201,22 +204,41 @@ export default function FormScan() {
     return String(value).trim().replace(/[^0-9]/g, "");
   };
 
-  const applyFoundProductToForm = (foundProduct: any, fallbackEan?: string) => {
+  const applyFoundProductToForm = (foundProduct: any, fallbackEan?: string, dictEntry?: any) => {
     setProduct(foundProduct);
+    setScannedDictEntry(dictEntry || null);
+
+    const { matched, all } = resolveScannedAlternative(foundProduct, fallbackEan, dictEntry);
+    if (fallbackEan && matched && all.length > 1) {
+      const idx = all.findIndex(
+        (a) => a.descricao === matched.descricao && a.ean === matched.ean
+      );
+      setSelectedAltIndex(idx >= 0 ? idx : 0);
+    } else if (!fallbackEan && all.length > 1 && foundProduct?.recolhido && foundProduct?.ean) {
+      const cleanSaved = String(foundProduct.ean).trim().replace(/^0+/, "");
+      const savedIdx = all.findIndex(
+        (a) => a.ean && a.ean.replace(/^0+/, "") === cleanSaved
+      );
+      setSelectedAltIndex(savedIdx >= 0 ? savedIdx : null);
+    } else {
+      setSelectedAltIndex(null);
+    }
 
     const defaultEan =
       fallbackEan
         ? String(fallbackEan)
-        : (foundProduct.ean || (foundProduct.codigoArtigo ? String(foundProduct.codigoArtigo) : ""));
+        : (matched?.ean || foundProduct.ean || (foundProduct.codigoArtigo ? String(foundProduct.codigoArtigo) : ""));
 
     form.setcodigoEan(defaultEan);
     form.setNomeProduto(foundProduct.descricaoArtigo || "");
     form.setTipoMarca(foundProduct.tipoMarca || "");
-    form.setConteudoLiquido(
-      foundProduct.conteudoLiquido || foundProduct.quantidadeLiquida || "",
-    );
+    const resolvedQty =
+      (!foundProduct.recolhido && fallbackEan && matched?.quantidadeLiquida)
+        ? matched.quantidadeLiquida
+        : (foundProduct.conteudoLiquido || matched?.quantidadeLiquida || foundProduct.quantidadeLiquida || "");
+    form.setConteudoLiquido(resolvedQty);
     form.setUmv(foundProduct.umv || "");
-    const initialPack = foundProduct.pack || detectPackFromDescription(foundProduct.descricaoArtigo || foundProduct.descricaoArtigoConcorrente || "");
+    const initialPack = foundProduct.pack || detectPackFromDescription(foundProduct.descricaoArtigo || matched?.descricao || foundProduct.descricaoArtigoConcorrente || "");
     form.setPack(initialPack);
     setSemEtiqueta(!!foundProduct.semEtiqueta);
     
@@ -352,9 +374,18 @@ export default function FormScan() {
               const desc = String(p.descricaoArtigo || "");
               const concDesc = String(p.descricaoArtigoConcorrente || "");
 
-              // 1. Direct EAN or article code match
+              // 1. Direct EAN, secondary competitor EANs, or article code match
               if (prodEan && (prodEan === targetEan || cleanProdEan === cleanTargetEan)) return true;
               if (prodCod && (prodCod === targetEan || cleanProdCod === cleanTargetEan)) return true;
+              if (p.eansConcorrente) {
+                const extraEans = String(p.eansConcorrente).split(",");
+                for (const rawExtra of extraEans) {
+                  const trimmedExtra = rawExtra.trim();
+                  if (trimmedExtra && (trimmedExtra === targetEan || trimmedExtra.replace(/^0+/, "") === cleanTargetEan)) {
+                    return true;
+                  }
+                }
+              }
 
               // 2. Offline dictionary bridge match (only if valid for current insignia)
               if (dictCod && (prodCod === dictCod || cleanProdCod === cleanDictCod) && isEanValidForInsignia(dictEntry, insignia, targetEan)) return true;
@@ -489,7 +520,7 @@ export default function FormScan() {
             return;
           }
 
-          applyFoundProductToForm(foundProduct, ean ? String(ean) : "");
+          applyFoundProductToForm(foundProduct, ean ? String(ean) : "", dictEntry);
           const formatPrice = (val: any) => {
             if (val === undefined || val === null || val === "") return "";
             if (typeof val === "number") return val.toFixed(2);
@@ -681,7 +712,7 @@ export default function FormScan() {
         }
 
         if (found) {
-          applyFoundProductToForm(found, typedEan);
+          applyFoundProductToForm(found, typedEan, dictEntry);
           setNaoEncontrado(false);
           setIsAutoLookupLoading(false);
           return;
@@ -1258,57 +1289,220 @@ export default function FormScan() {
               >
                 {product.descricaoArtigo}
               </Text>
-              {product.descricaoArtigoConcorrente ? (
-                <View
-                  style={{
-                    backgroundColor: "#f0f8ff",
-                    borderColor: COLORS.primary,
-                    borderWidth: 1,
-                    borderRadius: 8,
-                    paddingVertical: 3,
-                    paddingHorizontal: 8,
-                    marginTop: 3,
-                    width: "100%",
-                    alignItems: "flex-start",
-                  }}
-                >
-                  <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 1 }}>
-                    <Ionicons name="storefront-outline" size={12} color={COLORS.primary} style={{ marginRight: 4 }} />
-                    <Text
+              {(() => {
+                const { matched: scannedMatchedAlt, all: allCompAlts } = resolveScannedAlternative(
+                  product,
+                  ean ? String(ean) : null,
+                  scannedDictEntry
+                );
+                const hasMultipleAlts = allCompAlts.length > 1;
+                const isDirectBarcodeMatch = !!(ean && hasMultipleAlts && scannedMatchedAlt);
+
+                if (allCompAlts.length === 0 && !product.descricaoArtigoConcorrente) {
+                  return null;
+                }
+
+                // Case A: Scanned a specific barcode among multiple regional alternatives -> show ONLY the scanned product cleanly
+                if (isDirectBarcodeMatch && scannedMatchedAlt) {
+                  const singleDesc = scannedMatchedAlt.descricao;
+                  return (
+                    <View
                       style={{
-                        color: COLORS.primary,
-                        fontSize: 11,
-                        fontWeight: "bold",
-                        textTransform: "uppercase",
-                        letterSpacing: 0.4,
+                        backgroundColor: "#f0f8ff",
+                        borderColor: COLORS.primary,
+                        borderWidth: 1,
+                        borderRadius: 8,
+                        paddingVertical: 3,
+                        paddingHorizontal: 8,
+                        marginTop: 3,
+                        width: "100%",
+                        alignItems: "flex-start",
                       }}
                     >
-                      Artigo Concorrente
-                    </Text>
-                  </View>
-                  <Text
+                      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", width: "100%", marginBottom: 1 }}>
+                        <View style={{ flexDirection: "row", alignItems: "center" }}>
+                          <Ionicons name="storefront-outline" size={12} color={COLORS.primary} style={{ marginRight: 4 }} />
+                          <Text
+                            style={{
+                              color: COLORS.primary,
+                              fontSize: 11,
+                              fontWeight: "bold",
+                              textTransform: "uppercase",
+                              letterSpacing: 0.4,
+                            }}
+                          >
+                            Artigo Concorrente
+                          </Text>
+                        </View>
+                        <Text style={{ color: COLORS.primary, fontSize: 10.5, fontWeight: "700" }}>
+                          1 de {allCompAlts.length} opções
+                        </Text>
+                      </View>
+                      <Text
+                        style={{
+                          color: "#111827",
+                          fontSize: singleDesc.length > 55 ? 14.5 : singleDesc.length > 40 ? 15.5 : 16.5,
+                          fontWeight: "700",
+                          textAlign: "left",
+                          lineHeight: singleDesc.length > 55 ? 18 : singleDesc.length > 40 ? 19.5 : 21,
+                        }}
+                      >
+                        {singleDesc}
+                      </Text>
+                    </View>
+                  );
+                }
+
+                // Case B: Opened from List (no specific barcode matched) and 2+ regional alternatives exist -> show all compact & selectable
+                if (hasMultipleAlts) {
+                  const hasDistinctMetadata = allCompAlts.some((a) => !!a.ean || !!a.quantidadeLiquida);
+                  return (
+                    <View
+                      style={{
+                        backgroundColor: "#f0f8ff",
+                        borderColor: COLORS.primary,
+                        borderWidth: 1,
+                        borderRadius: 8,
+                        paddingVertical: 4,
+                        paddingHorizontal: 8,
+                        marginTop: 3,
+                        width: "100%",
+                        alignItems: "flex-start",
+                      }}
+                    >
+                      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", width: "100%", marginBottom: 2 }}>
+                        <View style={{ flexDirection: "row", alignItems: "center" }}>
+                          <Ionicons name="storefront-outline" size={12} color={COLORS.primary} style={{ marginRight: 4 }} />
+                          <Text
+                            style={{
+                              color: COLORS.primary,
+                              fontSize: 11,
+                              fontWeight: "bold",
+                              textTransform: "uppercase",
+                              letterSpacing: 0.4,
+                            }}
+                          >
+                            Artigos Concorrentes ({allCompAlts.length})
+                          </Text>
+                        </View>
+                        {hasDistinctMetadata && (
+                          <Text style={{ color: "#4B5563", fontSize: 10.5, fontWeight: "600" }}>
+                            Toque para selecionar
+                          </Text>
+                        )}
+                      </View>
+                      {allCompAlts.map((alt, idx) => {
+                        const isSelected = selectedAltIndex === idx;
+                        return (
+                          <TouchableOpacity
+                            key={`${alt.ean || idx}-${alt.descricao}`}
+                            activeOpacity={hasDistinctMetadata ? 0.7 : 1}
+                            disabled={!hasDistinctMetadata}
+                            onPress={() => {
+                              setSelectedAltIndex(idx);
+                              if (alt.ean) {
+                                form.setcodigoEan(alt.ean);
+                              }
+                              if (alt.quantidadeLiquida) {
+                                form.setConteudoLiquido(alt.quantidadeLiquida);
+                              }
+                            }}
+                            style={{
+                              flexDirection: "row",
+                              alignItems: "center",
+                              width: "100%",
+                              paddingVertical: 2,
+                              paddingHorizontal: 4,
+                              marginTop: idx === 0 ? 0 : 2,
+                              borderRadius: 5,
+                              backgroundColor: isSelected ? "rgba(107, 148, 53, 0.14)" : "transparent",
+                            }}
+                          >
+                            {hasDistinctMetadata ? (
+                              <Ionicons
+                                name={isSelected ? "checkmark-circle" : "ellipse-outline"}
+                                size={14}
+                                color={isSelected ? COLORS.primary : "#6B7280"}
+                                style={{ marginRight: 5 }}
+                              />
+                            ) : (
+                              <Text style={{ color: COLORS.primary, fontSize: 13, fontWeight: "800", marginRight: 5 }}>
+                                •
+                              </Text>
+                            )}
+                            <Text
+                              style={{
+                                flex: 1,
+                                color: "#111827",
+                                fontSize: 14.5,
+                                lineHeight: 18,
+                                fontWeight: isSelected ? "800" : "700",
+                              }}
+                              numberOfLines={allCompAlts.length > 2 ? 1 : 2}
+                            >
+                              {alt.descricao}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  );
+                }
+
+                // Case C: Single competitor description
+                const singleCompDesc = allCompAlts[0]?.descricao || product.descricaoArtigoConcorrente;
+                return (
+                  <View
                     style={{
-                      color: "#111827",
-                      fontSize:
-                        product.descricaoArtigoConcorrente.length > 55
-                          ? 14.5
-                          : product.descricaoArtigoConcorrente.length > 40
-                          ? 15.5
-                          : 16.5,
-                      fontWeight: "700",
-                      textAlign: "left",
-                      lineHeight:
-                        product.descricaoArtigoConcorrente.length > 55
-                          ? 18
-                          : product.descricaoArtigoConcorrente.length > 40
-                          ? 19.5
-                          : 21,
+                      backgroundColor: "#f0f8ff",
+                      borderColor: COLORS.primary,
+                      borderWidth: 1,
+                      borderRadius: 8,
+                      paddingVertical: 3,
+                      paddingHorizontal: 8,
+                      marginTop: 3,
+                      width: "100%",
+                      alignItems: "flex-start",
                     }}
                   >
-                    {product.descricaoArtigoConcorrente}
-                  </Text>
-                </View>
-              ) : null}
+                    <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 1 }}>
+                      <Ionicons name="storefront-outline" size={12} color={COLORS.primary} style={{ marginRight: 4 }} />
+                      <Text
+                        style={{
+                          color: COLORS.primary,
+                          fontSize: 11,
+                          fontWeight: "bold",
+                          textTransform: "uppercase",
+                          letterSpacing: 0.4,
+                        }}
+                      >
+                        Artigo Concorrente
+                      </Text>
+                    </View>
+                    <Text
+                      style={{
+                        color: "#111827",
+                        fontSize:
+                          singleCompDesc.length > 55
+                            ? 14.5
+                            : singleCompDesc.length > 40
+                            ? 15.5
+                            : 16.5,
+                        fontWeight: "700",
+                        textAlign: "left",
+                        lineHeight:
+                          singleCompDesc.length > 55
+                            ? 18
+                            : singleCompDesc.length > 40
+                            ? 19.5
+                            : 21,
+                      }}
+                    >
+                      {singleCompDesc}
+                    </Text>
+                  </View>
+                );
+              })()}
             </>
           ) : (
             <Text style={{ textAlign: "left", fontSize: 16, fontWeight: "600", color: COLORS.black }}>

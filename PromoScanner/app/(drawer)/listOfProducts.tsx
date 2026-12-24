@@ -54,6 +54,10 @@ import {
   deleteStoreProgressAndCache,
   deduplicateArticles,
 } from "@/lib/storage/offlineService";
+import {
+  getCompetitorAlternatives,
+  getProductCompetitorEans,
+} from "@/lib/competitorAlternatives";
 
 const norm = (s: any) => String(s ?? "").trim();
 
@@ -641,13 +645,18 @@ export default function ListOfProducts() {
     }
 
     return displayProducts.filter((item: any) => {
+      const altTexts = getCompetitorAlternatives(item)
+        .map((a) => `${a.descricao} ${a.ean}`)
+        .join(" ");
       const targetStr = normalizeString(
         [
           getDisplayName(item),
           item.descricaoArtigo,
           item.descricaoArtigoConcorrente,
+          altTexts,
           item.codigoArtigo,
           item.ean,
+          item.eansConcorrente,
         ].join(" ")
       );
       return searchWords.every((word) => targetStr.includes(word));
@@ -1090,7 +1099,15 @@ export default function ListOfProducts() {
                 )}
               </View>
             }
-            renderItem={({ item }) => (
+            renderItem={({ item }) => {
+              const compEans = getProductCompetitorEans(item);
+              const primaryEan = compEans[0] || item.ean || "";
+              const extraEanCount = compEans.length > 1 ? compEans.length - 1 : 0;
+              const compAlts = getCompetitorAlternatives(item).filter(
+                (alt) => alt.descricao && alt.descricao !== item.descricaoArtigo
+              );
+
+              return (
               <TouchableOpacity
                 style={{
                   width: "100%",
@@ -1127,7 +1144,7 @@ export default function ListOfProducts() {
                   >
                     {getDisplayName(item)}
                   </Text>
-                  {(!!item.codigoArtigo || !!item.ean || !!item.tipoMarca) && (
+                  {(!!item.codigoArtigo || !!primaryEan || !!item.tipoMarca) && (
                     <Text
                       style={{
                         fontSize: 12.5,
@@ -1137,14 +1154,14 @@ export default function ListOfProducts() {
                       }}
                     >
                       {item.codigoArtigo ? `Cód: ${item.codigoArtigo}` : ""}
-                      {item.codigoArtigo && item.ean ? " | " : ""}
-                      {item.ean ? `EAN: ${item.ean}` : ""}
-                      {(item.codigoArtigo || item.ean) && item.tipoMarca ? " • " : ""}
+                      {item.codigoArtigo && primaryEan ? " | " : ""}
+                      {primaryEan ? `EAN: ${primaryEan}${extraEanCount > 0 ? ` (+${extraEanCount})` : ""}` : ""}
+                      {(item.codigoArtigo || primaryEan) && item.tipoMarca ? " • " : ""}
                       {item.tipoMarca ? `${item.tipoMarca}` : ""}
                     </Text>
                   )}
-                  {/* Competitor Description Below Item Description */}
-                  {!!item.descricaoArtigoConcorrente && item.descricaoArtigoConcorrente !== item.descricaoArtigo && (
+                  {/* Competitor Description(s) Below Item Description */}
+                  {compAlts.length === 1 && (
                     <View style={{ flexDirection: "row", alignItems: "center", marginTop: 2 }}>
                       <Ionicons
                         name="storefront-outline"
@@ -1162,8 +1179,41 @@ export default function ListOfProducts() {
                         }}
                         numberOfLines={2}
                       >
-                        {item.descricaoArtigoConcorrente}
+                        {compAlts[0].descricao}
                       </Text>
+                    </View>
+                  )}
+                  {compAlts.length > 1 && (
+                    <View style={{ marginTop: 2 }}>
+                      {compAlts.map((alt, altIdx) => (
+                        <View
+                          key={`${alt.ean || altIdx}-${alt.descricao}`}
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            marginTop: altIdx === 0 ? 0 : 1,
+                          }}
+                        >
+                          <Ionicons
+                            name="storefront-outline"
+                            size={12}
+                            color={item.recolhido ? "#999999" : COLORS.primary}
+                            style={{ marginRight: 4 }}
+                          />
+                          <Text
+                            style={{
+                              flex: 1,
+                              color: item.recolhido ? "#999999" : COLORS.primary,
+                              fontSize: 13.5,
+                              lineHeight: 16.5,
+                              fontWeight: "600",
+                            }}
+                            numberOfLines={1}
+                          >
+                            {alt.descricao}
+                          </Text>
+                        </View>
+                      ))}
                     </View>
                   )}
                   {cabazType === "livre" && item.precoRegular && (
@@ -1214,7 +1264,8 @@ export default function ListOfProducts() {
                   />
                 ) : null}
               </TouchableOpacity>
-            )}
+              );
+            }}
           />
 
           {cabazType === "livre" && products.length > 0 && (

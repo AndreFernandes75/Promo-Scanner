@@ -182,4 +182,13 @@ public class CabazSemanalDTO {
 
     public String getPack() { return pack; }
     public void setPack(String pack) { this.pack = pack; }
+
+    private String alternativasConcorrente;
+    private String eansConcorrente;
+
+    public String getAlternativasConcorrente() { return alternativasConcorrente; }
+    public void setAlternativasConcorrente(String alternativasConcorrente) { this.alternativasConcorrente = alternativasConcorrente; }
+
+    public String getEansConcorrente() { return eansConcorrente; }
+    public void setEansConcorrente(String eansConcorrente) { this.eansConcorrente = eansConcorrente; }
 }

@@ -33,10 +33,24 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                    "       phb.preco_medio_prateleira, phb.historico_reg, phb.historico_promo, " +
                    "       r.sem_etiqueta, r.preco_convertido, r.preco_promo_convertido, " +
                    "       CASE WHEN c.descricao_divisao = 'PADARIA/PASTELARIA' OR c.descricao_familia ILIKE '%PADARIA%' THEN true ELSE COALESCE(ac.peso_variavel_permitido, false) END as peso_variavel_permitido, " +
-                   "       COALESCE(NULLIF(r.pack, ''), 'UN') as pack " +
+                   "       COALESCE(NULLIF(r.pack, ''), 'UN') as pack, " +
+                   "       ac.alternativas_concorrente, " +
+                   "       ae_agg.eans_concorrente " +
                    "FROM cabaz_semanal c " +
-                   "LEFT JOIN artigos_concorrencia ac ON c.codigo_artigo = ac.codigo_artigo " +
-                   "                                 AND LOWER(TRIM(ac.insignia)) = LOWER(TRIM(:insignia)) " +
+                   "LEFT JOIN LATERAL (" +
+                   "    SELECT STRING_AGG(DISTINCT TRIM(ac0.descricao_artigo_concorrente), ' / ') FILTER (WHERE ac0.descricao_artigo_concorrente IS NOT NULL AND TRIM(ac0.descricao_artigo_concorrente) <> '') AS descricao_artigo_concorrente, " +
+                   "           MAX(NULLIF(TRIM(ac0.quantidade_liquida), '')) AS quantidade_liquida, " +
+                   "           BOOL_OR(COALESCE(ac0.peso_variavel_permitido, false)) AS peso_variavel_permitido, " +
+                   "           COALESCE(CAST(jsonb_agg(jsonb_build_object('id', ac0.id, 'ean', COALESCE(TRIM(ac0.ean), ''), 'descricao', COALESCE(TRIM(ac0.descricao_artigo_concorrente), ''), 'quantidadeLiquida', COALESCE(TRIM(ac0.quantidade_liquida), ''), 'fatorConversao', ac0.fator_conversao)) FILTER (WHERE (ac0.descricao_artigo_concorrente IS NOT NULL AND TRIM(ac0.descricao_artigo_concorrente) <> '') OR (ac0.ean IS NOT NULL AND TRIM(ac0.ean) <> '')) AS text), '[]') AS alternativas_concorrente " +
+                   "    FROM artigos_concorrencia ac0 " +
+                   "    WHERE ac0.codigo_artigo = c.codigo_artigo AND LOWER(TRIM(ac0.insignia)) = LOWER(TRIM(:insignia)) " +
+                   ") ac ON TRUE " +
+                   "LEFT JOIN LATERAL (" +
+                   "    SELECT STRING_AGG(DISTINCT TRIM(ae0.ean), ',') FILTER (WHERE ae0.ean IS NOT NULL AND TRIM(ae0.ean) <> '') AS eans_concorrente " +
+                   "    FROM artigos_ean ae0 " +
+                   "    WHERE ae0.codigo_artigo = c.codigo_artigo " +
+                   "      AND (LOWER(TRIM(ae0.insignia)) = LOWER(TRIM(:insignia)) OR (LOWER(TRIM(:insignia)) IN ('continente', 'cnt bom dia', 'cnt modelo') AND LOWER(TRIM(ae0.insignia)) IN ('continente', 'cnt bom dia', 'cnt modelo'))) " +
+                   ") ae_agg ON TRUE " +
                    "LEFT JOIN cabaz_recolha r ON c.id = r.cabaz_semanal_id " +
                    "                         AND r.user_id = :userId " +
                    "                         AND r.semana = :semana " +
@@ -51,7 +65,8 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                    "  OR LOWER(c.descricao_categoria) LIKE LOWER(CONCAT('%', :query, '%')) " +
                    "  OR LOWER(c.descricao_familia) LIKE LOWER(CONCAT('%', :query, '%')) " +
                    "  OR LOWER(c.descricao_artigo) LIKE LOWER(CONCAT('%', :query, '%')) " +
-                   "  OR LOWER(ac.descricao_artigo_concorrente) LIKE LOWER(CONCAT('%', :query, '%'))) " +
+                   "  OR LOWER(COALESCE(ac.descricao_artigo_concorrente, '')) LIKE LOWER(CONCAT('%', :query, '%')) " +
+                   "  OR COALESCE(ae_agg.eans_concorrente, '') LIKE CONCAT('%', :query, '%')) " +
                    "  AND (:recolhido IS NULL OR COALESCE(r.recolhido, false) = :recolhido) " +
                    "  AND ((COALESCE(c.descricao_sub_categoria, '') NOT IN ('CRIADO_APP', 'Artigos Criados') AND COALESCE(c.descricao_area, '') != 'Outros') OR r.id IS NOT NULL)",
            countQuery = "SELECT COUNT(c.id) " +
@@ -97,10 +112,24 @@ public interface CabazSemanalRepository extends JpaRepository<CabazSemanal, Long
                    "       phb.preco_medio_prateleira, phb.historico_reg, phb.historico_promo, " +
                    "       r.sem_etiqueta, r.preco_convertido, r.preco_promo_convertido, " +
                    "       CASE WHEN c.descricao_divisao = 'PADARIA/PASTELARIA' OR c.descricao_familia ILIKE '%PADARIA%' THEN true ELSE COALESCE(ac.peso_variavel_permitido, false) END as peso_variavel_permitido, " +
-                   "       COALESCE(NULLIF(r.pack, ''), 'UN') as pack " +
+                   "       COALESCE(NULLIF(r.pack, ''), 'UN') as pack, " +
+                   "       ac.alternativas_concorrente, " +
+                   "       ae_agg.eans_concorrente " +
                    "FROM cabaz_semanal c " +
-                   "LEFT JOIN artigos_concorrencia ac ON c.codigo_artigo = ac.codigo_artigo " +
-                   "                                 AND LOWER(TRIM(ac.insignia)) = LOWER(TRIM(:insignia)) " +
+                   "LEFT JOIN LATERAL (" +
+                   "    SELECT STRING_AGG(DISTINCT TRIM(ac0.descricao_artigo_concorrente), ' / ') FILTER (WHERE ac0.descricao_artigo_concorrente IS NOT NULL AND TRIM(ac0.descricao_artigo_concorrente) <> '') AS descricao_artigo_concorrente, " +
+                   "           MAX(NULLIF(TRIM(ac0.quantidade_liquida), '')) AS quantidade_liquida, " +
+                   "           BOOL_OR(COALESCE(ac0.peso_variavel_permitido, false)) AS peso_variavel_permitido, " +
+                   "           COALESCE(CAST(jsonb_agg(jsonb_build_object('id', ac0.id, 'ean', COALESCE(TRIM(ac0.ean), ''), 'descricao', COALESCE(TRIM(ac0.descricao_artigo_concorrente), ''), 'quantidadeLiquida', COALESCE(TRIM(ac0.quantidade_liquida), ''), 'fatorConversao', ac0.fator_conversao)) FILTER (WHERE (ac0.descricao_artigo_concorrente IS NOT NULL AND TRIM(ac0.descricao_artigo_concorrente) <> '') OR (ac0.ean IS NOT NULL AND TRIM(ac0.ean) <> '')) AS text), '[]') AS alternativas_concorrente " +
+                   "    FROM artigos_concorrencia ac0 " +
+                   "    WHERE ac0.codigo_artigo = c.codigo_artigo AND LOWER(TRIM(ac0.insignia)) = LOWER(TRIM(:insignia)) " +
+                   ") ac ON TRUE " +
+                   "LEFT JOIN LATERAL (" +
+                   "    SELECT STRING_AGG(DISTINCT TRIM(ae0.ean), ',') FILTER (WHERE ae0.ean IS NOT NULL AND TRIM(ae0.ean) <> '') AS eans_concorrente " +
+                   "    FROM artigos_ean ae0 " +
+                   "    WHERE ae0.codigo_artigo = c.codigo_artigo " +
+                   "      AND (LOWER(TRIM(ae0.insignia)) = LOWER(TRIM(:insignia)) OR (LOWER(TRIM(:insignia)) IN ('continente', 'cnt bom dia', 'cnt modelo') AND LOWER(TRIM(ae0.insignia)) IN ('continente', 'cnt bom dia', 'cnt modelo'))) " +
+                   ") ae_agg ON TRUE " +
                    "LEFT JOIN cabaz_recolha r ON c.id = r.cabaz_semanal_id " +
                    "                         AND r.user_id = :userId " +
                    "                         AND r.semana = :semana " +

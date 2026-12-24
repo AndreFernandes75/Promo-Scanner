@@ -75,7 +75,7 @@ const compactProduct = (product) => {
     "precoPromocao", "temPromocao", "ean", "conteudoLiquido",
     "observacoes", "recolhido", "dataRecolha", "diaRecolha",
     "pesoVariavel", "pesoVariavelPermitido", "cabazSemanalId", "numeroCabaz", "descricaoCabaz", "historicoReg", "historicoPromo",
-    "semEtiqueta", "naoEncontrado"
+    "semEtiqueta", "naoEncontrado", "alternativasConcorrente", "eansConcorrente"
   ];
   return Object.fromEntries(
     fields
@@ -1426,9 +1426,18 @@ export const findProductInBasket = async (barcode, semana, insignia, loja, baske
         const desc = String(p.descricaoArtigo || "");
         const concDesc = String(p.descricaoArtigoConcorrente || "");
 
-        // A. Direct EAN or article code match
+        // A. Direct EAN, secondary competitor EANs, or article code match
         if (prodEan && (prodEan === targetEan || cleanProdEan === cleanTargetEan)) return true;
         if (prodCod && (prodCod === targetEan || cleanProdCod === cleanTargetEan)) return true;
+        if (p.eansConcorrente) {
+          const extraEans = String(p.eansConcorrente).split(",");
+          for (let i = 0; i < extraEans.length; i++) {
+            const rawExtra = extraEans[i].trim();
+            if (rawExtra && (rawExtra === targetEan || rawExtra.replace(/^0+/, "") === cleanTargetEan)) {
+              return true;
+            }
+          }
+        }
 
         // B. Offline dictionary bridge match (only if valid for current insignia)
         if (dictCod && (prodCod === dictCod || cleanProdCod === cleanDictCod) && isEanValidForInsignia(dictEntry, insignia, targetEan)) return true;
@@ -1532,9 +1541,18 @@ export const findProductInBasket = async (barcode, semana, insignia, loja, baske
         const desc = String(p.descricaoArtigo || "");
         const concDesc = String(p.descricaoArtigoConcorrente || "");
 
-        // A. Direct EAN or article code match
+        // A. Direct EAN, secondary competitor EANs, or article code match
         if (prodEan && (prodEan === targetEan || cleanProdEan === cleanTargetEan)) return true;
         if (prodCod && (prodCod === targetEan || cleanProdCod === cleanTargetEan)) return true;
+        if (p.eansConcorrente) {
+          const extraEans = String(p.eansConcorrente).split(",");
+          for (let i = 0; i < extraEans.length; i++) {
+            const rawExtra = extraEans[i].trim();
+            if (rawExtra && (rawExtra === targetEan || rawExtra.replace(/^0+/, "") === cleanTargetEan)) {
+              return true;
+            }
+          }
+        }
 
         // B. Offline dictionary bridge match (only if valid for current insignia)
         if (dictCod && (prodCod === dictCod || cleanProdCod === cleanDictCod) && isEanValidForInsignia(dictEntry, insignia, targetEan)) return true;
